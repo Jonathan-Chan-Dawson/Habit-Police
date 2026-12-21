@@ -10,9 +10,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { BottomTabInset } from '@/constants/theme';
+import { CelebrationModal, type Celebration } from '@/features/academy/celebration-modal';
 import { fakeRecruits, rankedUpThisWeek, weeklyGoal, type Recruit } from '@/features/academy/fake-recruits';
 import { Palette } from '@/features/academy/palette';
-import { ranks } from '@/features/academy/ranks';
+import { getRank, ranks } from '@/features/academy/ranks';
 import { RecruitCard } from '@/features/academy/recruit-card';
 
 export default function AcademyScreen() {
@@ -22,6 +23,7 @@ export default function AcademyScreen() {
   const [recruits, setRecruits] = useState<Recruit[]>(fakeRecruits);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showRanks, setShowRanks] = useState(false);
+  const [celebrations, setCelebrations] = useState<Celebration[]>([]);
 
   const checkedInCount = recruits.filter((recruit) => recruit.checkedInToday).length;
   const goalPercent = Math.round((weeklyGoal.daysDone / weeklyGoal.daysTotal) * 100);
@@ -30,14 +32,43 @@ export default function AcademyScreen() {
     setExpandedId((current) => (current === id ? null : id));
   }
 
-  function checkIn(id: string) {
-    setRecruits((current) =>
-      current.map((recruit) =>
-        recruit.id === id && !recruit.checkedInToday
-          ? { ...recruit, streak: recruit.streak + 1, checkedInToday: true }
-          : recruit,
-      ),
+      function checkIn(id: string) {
+    const target = recruits.find((recruit) => recruit.id === id);
+    if (!target || target.checkedInToday) {
+      return;
+    }
+
+    const newStreak = target.streak + 1;
+    const rankBefore = getRank(target.streak);
+    const rankAfter = getRank(newStreak);
+
+    const updated = recruits.map((recruit) =>
+      recruit.id === id ? { ...recruit, streak: newStreak, checkedInToday: true } : recruit,
     );
+    setRecruits(updated);
+
+    // A single check-in can earn more than one celebration, so they are shown one after another.
+    const newCelebrations: Celebration[] = [];
+
+    if (rankAfter.name !== rankBefore.name) {
+      newCelebrations.push({
+        emoji: '🎉',
+        title: 'Rank up!',
+        message: `${target.name} is now a ${rankAfter.name}.`,
+      });
+    }
+
+    if (updated.every((recruit) => recruit.checkedInToday)) {
+      newCelebrations.push({
+        emoji: '🏅',
+        title: 'Full roster!',
+        message: 'Every cadet checked in today. Great work, Officer!',
+      });
+    }
+
+    if (newCelebrations.length > 0) {
+      setCelebrations((current) => [...current, ...newCelebrations]);
+    }
   }
 
   return (
@@ -130,6 +161,10 @@ export default function AcademyScreen() {
 
           <Text style={styles.finePrint}>Sample cadets shown while the app is being built.</Text>
         </View>
+                        <CelebrationModal
+          celebration={celebrations[0] ?? null}
+          onClose={() => setCelebrations((current) => current.slice(1))}
+        />
       </SafeAreaView>
     </ScrollView>
   );
