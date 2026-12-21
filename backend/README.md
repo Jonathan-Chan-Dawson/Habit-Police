@@ -1,0 +1,108 @@
+# Habit Police backend
+
+FastAPI + Postgres (Supabase) + LangChain. A report goes in, the AI finds habits, evidence adds
+up, and after 3 different days the app announces a suspect or recruit that the user can promote.
+
+## Run it locally (no Supabase account needed)
+
+You need [uv](https://docs.astral.sh/uv/) and Docker Desktop. Run everything from `backend/`.
+
+1. Copy the variables you need from `.env.example` into `.env`, and fill in the `LLM_*` ones.
+   Keep `DEV_MODE=true`, so requests without a token act as the dev user.
+2. Run:
+
+```bash
+uv sync
+docker compose up -d --wait              # Postgres on port 5433
+uv run python -m scripts.migrate_local   # create the tables
+uv run python -m scripts.check_ai        # check the AI settings with one test call
+uv run python -m scripts.seed            # reset the dev user, add 5 sample reports
+uv run uvicorn app.main:app --reload
+```
+
+Open http://127.0.0.1:8000/docs to try the API. To reach it from a phone running Expo, add
+`--host 0.0.0.0` and use your computer's LAN address. With `DEV_MODE=true` anyone on that
+network can use the dev user.
+
+Restart the server after any change to `.env`: `--reload` only watches the code.
+
+### AI settings
+
+Any OpenAI-compatible API works. We use xkiro with `qwen/qwen3.7-max:free`:
+
+- `LLM_BASE_URL` is required. Copy it from the provider's dashboard.
+- The key can be named `LLM_API_KEY` or `XKIRO_API_KEY`.
+- `LLM_STRUCTURED_METHOD=json_mode` is recommended for this model. With `function_calling` it
+  sometimes leaves out a required field.
+- An unusable answer is retried, up to 3 attempts in total. xkiro appears to cache identical
+  requests, so each retry is made slightly different.
+- Calls often take 10 to 20 seconds, so the app should show a loading state.
+
+## Demo: "Suspect found!"
+
+After the seed, two habits have evidence on 2 days each.
+
+1. `POST /reports` with `{"text": "I was scrolling in bed until 1am again", "mood": 2}`.
+   `newly_ready_leads` contains "Suspect found!".
+2. `GET /leads?status=ready` and copy the `id`.
+3. `POST /leads/{id}/promote` creates the character and its first mission.
+4. `GET /jail` lists it, and `GET /characters/{id}` shows its evidence and missions.
+5. `POST /missions/{id}/result` with `{"result": "worked"}`.
+
+For a recruit, report a morning walk instead and look in `GET /academy`.
+
+## Tests
+
+```bash
+uv run pytest
+uv run ruff check . && uv run ruff format --check .
+```
+
+The database from `docker compose` must be running. Each run creates and drops its own database.
+The AI is mocked, so no key is needed.
+
+## Use a hosted Supabase project
+
+Supabase is Postgres plus user accounts. You need it for real logins.
+
+1. Create a project at https://supabase.com.
+2. Create the tables, either way:
+   - paste `supabase/migrations/20261221000000_foundation.sql` into the SQL Editor and run it, or
+   - run `npx supabase init`, `npx supabase login`, `npx supabase link`, `npx supabase db push`.
+3. In `.env`, set `DATABASE_URL` (from the Connect button) and `SUPABASE_URL`, and set
+   `DEV_MODE=false`. Set `SUPABASE_JWT_SECRET` only if the project still uses the legacy secret.
+4. The app sends the user's access token as `Authorization: Bearer <token>`.
+
+Never run `migrate_local` or `supabase/local/auth_shim.sql` against a hosted project.
+
+Supabase can also run fully in Docker (`npx supabase start`), but that downloads its own Postgres
+and several other images.
+
+## Rules worth knowing
+
+| Rule | Behavior |
+|---|---|
+| Day | The user's local day. Send `timezone` (like `Asia/Karachi`) with each report; default UTC. |
+| Ready | Evidence on 3 different days (`READY_THRESHOLD_DAYS`). |
+| Dismissed | Suggested again only after 3 new days of evidence. |
+| Clean day | A day with a report that does not mention the habit. Days without a report do not count. |
+| Suspect | 3 clean days: contained. 7: closed. Seen again after either: jailbreak. |
+| Recruit | Rank follows consecutive days: 3 private, 5 corporal, 7 sergeant. A missed day resets the streak, never the rank. The stored streak updates with the next report. |
+| Safety flag | The report is saved, but adds no evidence and does not count as a clean day. |
+| AI failure | `POST /reports` and promote return 503 and save nothing, so the app can retry. |
+
+## Endpoints
+
+| Method and path | What it does |
+|---|---|
+| `GET /health` | Server check, no login needed |
+| `POST /reports` | Send a report: `{text, mood, timezone?}` |
+| `GET /reports` | Report history, newest first |
+| `GET /leads?status=ready` | Habits being tracked; `status` is optional |
+| `POST /leads/{id}/promote` | Create the character |
+| `POST /leads/{id}/dismiss` | Dismiss the lead |
+| `GET /jail`, `GET /academy` | Suspects, recruits |
+| `GET /characters/{id}` | Character with its evidence and missions |
+| `POST /missions/{id}/result` | `{result: "worked" \| "partly" \| "didnt"}` |
+
+`mission_update` is only a label for now. Mission results change only through their endpoint.

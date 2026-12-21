@@ -1,0 +1,77 @@
+from uuid import UUID
+
+from psycopg import Connection
+
+
+def insert(
+    conn: Connection,
+    user_id: UUID,
+    lead: dict,
+    *,
+    name: str,
+    description: str,
+    triggers: list[str],
+) -> dict:
+    is_suspect = lead["kind"] == "bad"
+    return conn.execute(
+        """
+        insert into characters
+          (user_id, lead_id, kind, name, title, description, triggers, status, rank, streak)
+        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning *
+        """,
+        (
+            user_id,
+            lead["id"],
+            "suspect" if is_suspect else "recruit",
+            name,
+            lead["label"],
+            description,
+            triggers,
+            "investigating" if is_suspect else "active",
+            None if is_suspect else "recruit",
+            0 if is_suspect else 1,
+        ),
+    ).fetchone()
+
+
+def list_for_user(conn: Connection, user_id: UUID, kind: str | None = None) -> list[dict]:
+    """Includes the lead's habit_key and last_seen, which the AI and the rules need."""
+    return conn.execute(
+        """
+        select c.*, l.habit_key, l.last_seen
+        from characters c join leads l on l.id = c.lead_id
+        where c.user_id = %(user)s and (%(kind)s::text is null or c.kind = %(kind)s)
+        order by c.created_at desc
+        """,
+        {"user": user_id, "kind": kind},
+    ).fetchall()
+
+
+def get(conn: Connection, user_id: UUID, character_id: UUID) -> dict | None:
+    return conn.execute(
+        "select * from characters where id = %s and user_id = %s", (character_id, user_id)
+    ).fetchone()
+
+
+def get_by_lead(conn: Connection, user_id: UUID, lead_id: UUID) -> dict | None:
+    return conn.execute(
+        "select * from characters where lead_id = %s and user_id = %s", (lead_id, user_id)
+    ).fetchone()
+
+
+def update_progress(
+    conn: Connection,
+    character_id: UUID,
+    *,
+    status: str,
+    rank: str | None,
+    streak: int,
+    clean_days: int,
+) -> dict:
+    return conn.execute(
+        """
+        update characters set status = %s, rank = %s, streak = %s, clean_days = %s
+        where id = %s returning *
+        """,
+        (status, rank, streak, clean_days, character_id),
+    ).fetchone()

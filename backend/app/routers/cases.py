@@ -1,0 +1,58 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends
+
+from app.ai.client import HabitAI, get_ai
+from app.auth import UserId
+from app.db import transaction
+from app.repositories import characters, leads
+from app.schemas import (
+    Character,
+    CharacterDetail,
+    Lead,
+    LeadStatus,
+    Mission,
+    MissionResultBody,
+)
+from app.services import cases
+
+router = APIRouter()
+
+
+@router.get("/leads", response_model=list[Lead], tags=["leads"])
+def list_leads(user_id: UserId, status: LeadStatus | None = None):
+    with transaction() as conn:
+        return leads.list_for_user(conn, user_id, status)
+
+
+@router.post("/leads/{lead_id}/promote", response_model=CharacterDetail, tags=["leads"])
+def promote_lead(lead_id: UUID, user_id: UserId, ai: Annotated[HabitAI, Depends(get_ai)]):
+    return cases.promote(user_id, lead_id, ai)
+
+
+@router.post("/leads/{lead_id}/dismiss", response_model=Lead, tags=["leads"])
+def dismiss_lead(lead_id: UUID, user_id: UserId):
+    return cases.dismiss(user_id, lead_id)
+
+
+@router.get("/jail", response_model=list[Character], tags=["characters"])
+def jail(user_id: UserId):
+    with transaction() as conn:
+        return characters.list_for_user(conn, user_id, "suspect")
+
+
+@router.get("/academy", response_model=list[Character], tags=["characters"])
+def academy(user_id: UserId):
+    with transaction() as conn:
+        return characters.list_for_user(conn, user_id, "recruit")
+
+
+@router.get("/characters/{character_id}", response_model=CharacterDetail, tags=["characters"])
+def get_character(character_id: UUID, user_id: UserId):
+    return cases.character_detail(user_id, character_id)
+
+
+@router.post("/missions/{mission_id}/result", response_model=Mission, tags=["missions"])
+def mission_result(mission_id: UUID, body: MissionResultBody, user_id: UserId):
+    return cases.record_mission_result(user_id, mission_id, body.result)

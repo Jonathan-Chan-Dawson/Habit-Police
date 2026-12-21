@@ -1,0 +1,40 @@
+from datetime import UTC, datetime
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Query
+
+from app.ai.client import HabitAI, get_ai
+from app.auth import UserId
+from app.config import Settings, get_settings
+from app.db import transaction
+from app.repositories import reports
+from app.schemas import Report, ReportCreate, ReportResult
+from app.services.reports import submit_report
+
+router = APIRouter(prefix="/reports", tags=["reports"])
+
+
+def get_now() -> datetime:
+    """A dependency so tests can move through several days."""
+    return datetime.now(UTC)
+
+
+@router.post("", status_code=201, response_model=ReportResult)
+def create_report(
+    body: ReportCreate,
+    user_id: UserId,
+    ai: Annotated[HabitAI, Depends(get_ai)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    now: Annotated[datetime, Depends(get_now)],
+):
+    return submit_report(user_id, body, ai, settings, now)
+
+
+@router.get("", response_model=list[Report])
+def list_reports(
+    user_id: UserId,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    with transaction() as conn:
+        return reports.list_for_user(conn, user_id, limit, offset)

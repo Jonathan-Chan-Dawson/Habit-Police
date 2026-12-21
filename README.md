@@ -4,13 +4,34 @@ Habit Police is a playful, serious-minded companion for noticing recurring
 behavior patterns, changing unwanted habits, and practicing positive ones
 through personalized missions and experiments.
 
-Phase 1 is an interactive frontend demo. Start at HQ, combine a draft with
-suggestions, send it and choose **Just log it**. Open the clipboard and
-choose **Police Report** to see the session log. All characters and XP are
-fixtures. Reports and settings reset on reload. No AI, storage or network
-service is connected.
+The backend accepts a short daily report with a mood score. An AI finds the habits in
+it, and each report adds evidence. After evidence on 3 different days, a bad
+habit becomes a suspect (Jail) or a good habit becomes a recruit (Academy), if
+the user chooses to open the case.
 
-## App structure
+## Status
+
+This is an early hackathon build, not a finished product.
+
+- **Backend:** the first full flow works, from report to evidence to "Suspect
+  found!" to character and first mission.
+- **Frontend:** the interactive demo works offline with local fixtures.
+  Start at HQ, combine a draft with suggestions, send it and choose
+  **Just log it**. Open the clipboard and choose **Police Report** to see
+  the session log. Reports and settings reset on reload. The demo never
+  sends reports to the server.
+
+## Repository layout
+
+```
+habit-police/
+  backend/    FastAPI + Postgres (Supabase) + LangChain, managed with uv
+  frontend/   Expo / React Native app
+```
+
+## Frontend structure
+
+Paths in this section and the next are relative to `frontend/`.
 
 - `src/app/_layout.tsx` wraps the tab group and full-screen profiles in one
   stack. `src/app/(tabs)/` keeps Jail, HQ and Academy at `/jail`, `/` and
@@ -31,8 +52,8 @@ service is connected.
   and their profiles in `roster.tsx`, and menu and Dispatch in `panels.tsx`.
   Detective preferences and profile live in `personal.tsx`.
 - Keep session writes in `src/features/session.tsx`. Review the
-  [proposed integration boundary](docs/frontend-contract.md) before
-  replacing the demo service. No shared endpoints are assumed.
+  [integration handoff](docs/frontend-contract.md) before replacing
+  the demo service. The API client is available for isolated checks.
 
 ## App icon and images
 
@@ -51,17 +72,32 @@ uses the same Habit Police app icon configured for the project.
 
 ## Development
 
-Run `npm start` and choose a platform, or use `npm run ios`, `npm run android`,
-or `npm run web`.
+Run frontend commands inside `frontend/`, including after moving from a
+root-level checkout. Run `npm ci`, then `npm start` and choose a platform,
+or use `npm run ios`, `npm run android` or `npm run web`. Use an SDK 58
+compatible client for native testing. Run `npx expo lint`,
+`npx tsc --noEmit` and `node --test tests/api.test.mjs` (Node 24) before sharing.
 
-Use `npm ci` on a fresh checkout. Use an SDK 58 compatible client for
-native testing. Run `npx expo lint` and `npx tsc --noEmit` before sharing.
+Backend: you need uv and Docker Desktop. Copy the variables you need from
+`backend/.env.example` into `backend/.env`, then run from `backend/`:
+
+```bash
+uv sync
+docker compose up -d --wait
+uv run python -m scripts.migrate_local
+uv run python -m scripts.seed
+uv run uvicorn app.main:app --reload
+```
+
+The API docs are then at http://127.0.0.1:8000/docs. See
+[backend/README.md](backend/README.md) for AI settings, the demo steps, tests,
+and Supabase setup.
 
 ## Vercel
 
 The web export is configured for static rendering. Import this repository into
-Vercel; `vercel.json` builds the Expo web app and publishes `dist/`. To check a
-production-style build locally, run `npx expo export --platform web` followed
+Vercel; `vercel.json` builds the Expo web app and publishes `frontend/dist/`. To check a
+production-style build locally, from `frontend/` run `npx expo export --platform web` followed
 by `npx expo serve`.
 
 ## Team and project links
