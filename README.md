@@ -4,22 +4,31 @@ Habit Police is a playful, serious-minded companion for noticing recurring
 behavior patterns, changing unwanted habits, and practicing positive ones
 through personalized missions and experiments.
 
-This repository is an early Expo / React Native foundation, not a finished
-product. The public landing page introduces the concept; the HQ, Jail, and
-Academy tabs are lightweight entry points and do not yet contain habit
-tracking, AI, or user data.
+Users write a short daily report with a mood score. An AI finds the habits in
+it, and each report adds evidence. After evidence on 3 different days, a bad
+habit becomes a suspect (Jail) or a good habit becomes a recruit (Academy), if
+the user chooses to open the case.
+
+## Status
+
+This is an early hackathon build, not a finished product.
+
+- **Backend:** the first full flow works, from report to evidence to "Suspect
+  found!" to character and first mission.
+- **Frontend:** the landing page and the HQ, Jail, and Academy tabs are
+  lightweight entry points. They are not connected to the backend yet.
 
 ## Repository layout
 
 ```
 habit-police/
-  backend/    Python API (managed with uv)
+  backend/    FastAPI + Postgres (Supabase) + LangChain, managed with uv
   frontend/   Expo / React Native app
 ```
 
-Frontend paths below are relative to `frontend/`.
+## Frontend structure
 
-## App structure
+Paths in this section and the next are relative to `frontend/`.
 
 - `src/app/_layout.tsx` is the root tab navigator. HQ, Jail, and Academy are
   the three app tabs at `/`, `/jail`, and `/academy`.
@@ -56,7 +65,20 @@ uses the same Habit Police app icon configured for the project.
 Frontend: run `cd frontend` and `npm install`, then run `npm start` and choose a platform, or use `npm run ios`, `npm run android`,
 or `npm run web`.
 
-Backend: run `cd backend`, then `uv sync`.
+Backend: you need uv and Docker Desktop. Copy the variables you need from
+`backend/.env.example` into `backend/.env`, then run from `backend/`:
+
+```bash
+uv sync
+docker compose up -d --wait
+uv run python -m scripts.migrate_local
+uv run python -m scripts.seed
+uv run uvicorn app.main:app --reload
+```
+
+The API docs are then at http://127.0.0.1:8000/docs. See
+[backend/README.md](backend/README.md) for AI settings, the demo steps, tests,
+and Supabase setup.
 
 ## Vercel
 
