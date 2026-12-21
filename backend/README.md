@@ -24,8 +24,19 @@ Open http://127.0.0.1:8000/docs to try the API. To reach it from a phone running
 `--host 0.0.0.0` and use your computer's LAN address. With `DEV_MODE=true` anyone on that
 network can use the dev user.
 
-If `check_ai` fails because the model does not support tools or `tool_choice`, set
-`LLM_STRUCTURED_METHOD=json_mode` (or `json_schema`).
+Restart the server after any change to `.env`: `--reload` only watches the code.
+
+### AI settings
+
+Any OpenAI-compatible API works. We use xkiro with `qwen/qwen3.7-max:free`:
+
+- `LLM_BASE_URL` is required. Copy it from the provider's dashboard.
+- The key can be named `LLM_API_KEY` or `XKIRO_API_KEY`.
+- `LLM_STRUCTURED_METHOD=json_mode` is recommended for this model. With `function_calling` it
+  sometimes leaves out a required field.
+- An unusable answer is retried, up to 3 attempts in total. xkiro appears to cache identical
+  requests, so each retry is made slightly different.
+- Calls often take 10 to 20 seconds, so the app should show a loading state.
 
 ## Demo: "Suspect found!"
 
@@ -78,6 +89,20 @@ and several other images.
 | Suspect | 3 clean days: contained. 7: closed. Seen again after either: jailbreak. |
 | Recruit | Rank follows consecutive days: 3 private, 5 corporal, 7 sergeant. A missed day resets the streak, never the rank. The stored streak updates with the next report. |
 | Safety flag | The report is saved, but adds no evidence and does not count as a clean day. |
-| AI failure | `POST /reports` returns 503 and saves nothing, so the app can retry. |
+| AI failure | `POST /reports` and promote return 503 and save nothing, so the app can retry. |
+
+## Endpoints
+
+| Method and path | What it does |
+|---|---|
+| `GET /health` | Server check, no login needed |
+| `POST /reports` | Send a report: `{text, mood, timezone?}` |
+| `GET /reports` | Report history, newest first |
+| `GET /leads?status=ready` | Habits being tracked; `status` is optional |
+| `POST /leads/{id}/promote` | Create the character |
+| `POST /leads/{id}/dismiss` | Dismiss the lead |
+| `GET /jail`, `GET /academy` | Suspects, recruits |
+| `GET /characters/{id}` | Character with its evidence and missions |
+| `POST /missions/{id}/result` | `{result: "worked" \| "partly" \| "didnt"}` |
 
 `mission_update` is only a label for now. Mission results change only through their endpoint.
