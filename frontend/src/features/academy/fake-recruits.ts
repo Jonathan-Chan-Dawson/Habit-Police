@@ -1,49 +1,28 @@
 export type Recruit = {
   id: string;
   name: string;
-  level: number;
-  xp: number; // 0-100, progress toward the next level
-  focus: string;
-  motto: string;
-  lastTrained: string;
+  habit: string;
+  emoji: string;
+  streak: number;
+  checkedInToday: boolean;
+  isNew?: boolean;
 };
 
 // Sample data for building the screen. The real data will come from the backend.
 export const fakeRecruits: Recruit[] = [
-  {
-    id: '1',
-    name: 'Hydration Cadet',
-    level: 2,
-    xp: 60,
-    focus: 'Health',
-    motto: 'Drink water, stay sharp.',
-    lastTrained: 'today',
-  },
-  {
-    id: '2',
-    name: 'Study Rookie',
-    level: 1,
-    xp: 25,
-    focus: 'School',
-    motto: 'Ten minutes is a start.',
-    lastTrained: 'yesterday',
-  },
-  {
-    id: '3',
-    name: 'Early Bird Officer',
-    level: 3,
-    xp: 80,
-    focus: 'Routine',
-    motto: 'Up before the criminals.',
-    lastTrained: 'today',
-  },
+  { id: '1', name: 'Cadet Sprint', habit: 'Morning walk', emoji: '🏃', streak: 6, checkedInToday: true },
+  { id: '2', name: 'Cadet Bookworm', habit: 'Reading', emoji: '📚', streak: 4, checkedInToday: false },
+  { id: '3', name: 'Cadet Splash', habit: 'Drinking water', emoji: '💧', streak: 2, checkedInToday: false },
   {
     id: '4',
-    name: 'Stretch Sergeant',
-    level: 1,
-    xp: 10,
-    focus: 'Health',
-    motto: 'Loosen up, lock in.',
-    lastTrained: '3 days ago',
+    name: 'Cadet Lights Out',
+    habit: 'Sleeping before 11 pm',
+    emoji: '😴',
+    streak: 1,
+    checkedInToday: true,
+    isNew: true,
   },
 ];
+
+export const weeklyGoal = { daysDone: 5, daysTotal: 7 };
+export const rankedUpThisWeek = 2;
