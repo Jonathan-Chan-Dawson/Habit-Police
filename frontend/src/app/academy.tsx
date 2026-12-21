@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import {
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -91,7 +92,12 @@ export default function AcademyScreen() {
 
           <View style={styles.officerCard}>
             <View style={styles.officerRow}>
-              <Text style={styles.officerEmoji}>👮</Text>
+                            <Image
+                source={require('@/assets/images/officer.png')}
+                style={styles.officerImage}
+                resizeMode="contain"
+                accessibilityLabel="Habit Police officer"
+              />
               <View style={styles.bubble}>
                 <Text style={styles.bubbleText}>
                   Great work, Officer! {rankedUpThisWeek} cadets ranked up this week.
@@ -222,8 +228,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  officerEmoji: {
-    fontSize: 48,
+    officerImage: {
+    width: 64,
+    height: 83,
   },
   bubble: {
     flex: 1,

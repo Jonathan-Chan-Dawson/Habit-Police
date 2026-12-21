@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Animated, Image, Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Palette } from '@/features/academy/palette';
 
@@ -33,8 +33,15 @@ export function CelebrationModal({ celebration, onClose }: CelebrationModalProps
       <View style={styles.backdrop}>
         <Animated.View style={[styles.card, { transform: [{ scale }] }]}>
           <Text style={styles.confetti}>✨ 🎊 ✨</Text>
-          <Text style={styles.emoji}>{celebration?.emoji}</Text>
-          <Text style={styles.title}>{celebration?.title}</Text>
+                    <Image
+            source={require('@/assets/images/officer.png')}
+            style={styles.officer}
+            resizeMode="contain"
+            accessibilityLabel="Habit Police officer"
+          />
+          <Text style={styles.title}>
+            {celebration?.emoji} {celebration?.title}
+          </Text>
           <Text style={styles.message}>{celebration?.message}</Text>
           <Pressable accessibilityRole="button" onPress={onClose} style={styles.button}>
             <Text style={styles.buttonText}>Nice!</Text>
@@ -65,8 +72,9 @@ const styles = StyleSheet.create({
   confetti: {
     fontSize: 22,
   },
-  emoji: {
-    fontSize: 56,
+    officer: {
+    width: 120,
+    height: 156,
   },
   title: {
     color: Palette.darkText,
