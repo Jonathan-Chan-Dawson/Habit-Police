@@ -1,6 +1,7 @@
 {
-  "buildCommand": "npx expo export -p web",
-  "outputDirectory": "dist",
+  "installCommand": "cd frontend && npm install",
+  "buildCommand": "cd frontend && npx expo export -p web",
+  "outputDirectory": "frontend/dist",
   "framework": null,
   "cleanUrls": true
 }
