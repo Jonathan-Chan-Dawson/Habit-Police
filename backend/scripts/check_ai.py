@@ -17,5 +17,7 @@ if __name__ == "__main__":
             }
         )
     except AIUnavailable as exc:
-        raise SystemExit(f"AI check failed: {exc.__cause__ or 'see the message above'}") from None
+        raise SystemExit(
+            f"AI check failed: {exc.__cause__ or exc or 'see the message above'}"
+        ) from None
     print(analysis.model_dump_json(indent=2))

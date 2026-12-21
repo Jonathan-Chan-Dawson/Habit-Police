@@ -4,6 +4,7 @@ import json
 import logging
 from functools import lru_cache
 from typing import Any
+from uuid import uuid4
 
 from langchain_core.exceptions import OutputParserException
 from langchain_core.language_models import BaseChatModel
@@ -16,6 +17,9 @@ from app.ai.models import RecruitProfile, ReportAnalysis, SuspectProfile
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
+
+MAX_ATTEMPTS = 3
+RETRY_NOTE = "Your last answer was invalid. Answer again and include every required field."
 
 
 class AIUnavailable(Exception):
@@ -46,24 +50,25 @@ class HabitAI:
             SystemMessage(system),
             HumanMessage(json.dumps(payload, default=str, ensure_ascii=False)),
         ]
-        try:
-            # Smaller models sometimes return broken JSON, so allow one more attempt.
-            result = (
-                self._model.with_structured_output(schema, method=self._method)
-                .with_retry(
-                    retry_if_exception_type=(OutputParserException, ValidationError),
-                    stop_after_attempt=2,
-                )
-                .invoke(messages)
-            )
-        except Exception as exc:
-            # Log only the type: provider errors can echo the user's private report.
-            logger.error("AI call %s failed: %s", schema.__name__, type(exc).__name__)
-            raise AIUnavailable from exc
-        if not isinstance(result, schema):
-            logger.error("AI call %s returned no structured output", schema.__name__)
-            raise AIUnavailable
-        return result
+        model = self._model.with_structured_output(schema, method=self._method)
+        for attempt in range(MAX_ATTEMPTS):
+            # Some providers cache answers, so a retry must differ from the request that failed.
+            retry = [HumanMessage(f"{RETRY_NOTE} (retry {uuid4().hex})")] if attempt else []
+            try:
+                result = model.invoke(messages + retry)
+            except (OutputParserException, ValidationError) as exc:
+                logger.warning("AI call %s was invalid: %s", schema.__name__, type(exc).__name__)
+                continue
+            except Exception as exc:
+                # Log only the type: provider errors can echo the user's private report.
+                logger.error("AI call %s failed: %s", schema.__name__, type(exc).__name__)
+                raise AIUnavailable from exc
+            if isinstance(result, schema):
+                return result
+            # Happens when the model answers in plain text or leaves out a required field.
+            logger.warning("AI call %s returned no structured output", schema.__name__)
+        logger.error("AI call %s gave up after %s attempts", schema.__name__, MAX_ATTEMPTS)
+        raise AIUnavailable("the model did not return the requested structure")
 
 
 @lru_cache

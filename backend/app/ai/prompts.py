@@ -46,7 +46,7 @@ CREATE_SUSPECT = (
     + """\
 This is a bad habit, so the character is a mischievous suspect.
 - triggers: one to four short situations that seem to set the habit off. Use only what the
-  evidence supports.
+  evidence supports. Always include this field, with an empty list if nothing fits.
 - first_mission: one small, safe, concrete action the user can finish today in a few minutes.
 """
 )
