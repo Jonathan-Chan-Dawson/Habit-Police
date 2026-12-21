@@ -1,0 +1,177 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { Portrait } from '@/components/art/portrait';
+import { Icon, Insignia } from '@/components/art/symbols';
+import { Label, Button, Segments, Screen, center, row } from '@/components/ui';
+import { colors, palette } from '@/constants/precinct';
+import type { Member } from '@/services/precinct';
+import { useSession } from './session';
+
+function Progress({ member: m }: { member: Member }) {
+  if (m.kind === 'jail') {
+    const color = m.stage === 'Contained' ? palette.academy.accent : palette.jail.accent;
+    return (
+      <View
+        style={{
+          alignSelf: 'flex-start',
+          borderRadius: 12,
+          paddingHorizontal: 9,
+          paddingVertical: 3,
+          backgroundColor: color + '19',
+        }}
+      >
+        <Label size={12} weight="bold" color={color}>
+          {m.stage}
+        </Label>
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: 5, width: '100%', maxWidth: 250 }}>
+      <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
+        <Label size={13} color={colors.gold} weight="bold">
+          Level {m.level}
+        </Label>
+        <Label size={12} color={colors.muted}>
+          {m.xp}/100 XP
+        </Label>
+      </View>
+      <View style={{ backgroundColor: '#102724', height: 6, borderRadius: 6 }}>
+        <View
+          style={{
+            backgroundColor: palette.academy.accent,
+            height: 6,
+            borderRadius: 6,
+            width: `${m.xp}%`,
+          }}
+        />
+      </View>
+    </View>
+  );
+}
+export function MemberLink({ member: m }: { member: Member }) {
+  const theme = palette[m.kind];
+  return (
+    <Button
+      onPress={() => router.push({ pathname: '/character', params: { id: m.id } })}
+      style={[
+        row,
+        {
+          paddingHorizontal: 12,
+          paddingVertical: 8,
+          borderRadius: 20,
+          backgroundColor: theme.panel,
+          borderWidth: 1,
+          borderColor: colors.line,
+          gap: 12,
+        },
+      ]}
+    >
+      <View
+        style={[
+          center,
+          { backgroundColor: theme.bg, borderRadius: 15, width: 82, height: 84, overflow: 'hidden' },
+        ]}
+      >
+        {m.kind === 'jail' &&
+          [14, 30, 46, 62].map((top) => (
+            <View
+              key={top}
+              style={{
+                height: 1,
+                backgroundColor: '#ffffff29',
+                position: 'absolute',
+                top,
+                width: '100%',
+              }}
+            />
+          ))}
+        <Portrait face={m.portrait} />
+      </View>
+      <View style={{ flex: 1, gap: 3 }}>
+        <Label weight="heavy" size={17}>
+          {m.name}
+        </Label>
+        <Label color={colors.muted} size={14} style={{ marginBottom: 3 }}>
+          {m.habit}
+        </Label>
+        <Progress member={m} />
+      </View>
+      <Icon name="right" size={16} color={colors.muted} />
+    </Button>
+  );
+}
+export function Roster({ kind }: { kind: Member['kind'] }) {
+  const { data } = useSession();
+  const jail = kind === 'jail';
+  const [filter, select] = useState('All');
+  const members = data?.members.filter((m) => m.kind === kind) ?? [];
+  const visible = members.filter(
+    (m) =>
+      filter === 'All' ||
+      (m.kind === 'jail' ? m.stage === filter : filter === (m.level >= 4 ? 'Level 4+' : 'Level 1–3')),
+  );
+  return (
+    <Screen title={jail ? 'Jail' : 'Academy'} area={kind} contentContainerStyle={{ gap: 11 }}>
+      <View style={[row, { paddingVertical: 8 }]}>
+        <Insignia kind={kind} size={50} />
+        <View style={{ flex: 1 }}>
+          <Label weight="bold" size={12} color={palette[kind].accent} style={{ letterSpacing: 1.5 }}>
+            DEMO ROSTER
+          </Label>
+          <Label weight="heavy" size={25}>
+            {members.length} {jail ? 'suspects' : 'recruits'}
+          </Label>
+        </View>
+      </View>
+      <Segments
+        current={filter}
+        items={jail ? ['All', 'Investigating', 'Contained'] : ['All', 'Level 1–3', 'Level 4+']}
+        area={kind}
+        onChange={select}
+      />
+      {visible.map((m) => (
+        <MemberLink key={m.id} member={m} />
+      ))}
+      {!visible.length && <Label>No matches in this group.</Label>}
+    </Screen>
+  );
+}
+
+export function CharacterProfile() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const { data } = useSession();
+  const m = data?.members.find((m) => m.id === id);
+  if (!m)
+    return (
+      <Screen title="Profile" back>
+        <Label>Character unavailable.</Label>
+      </Screen>
+    );
+  const theme = palette[m.kind];
+  return (
+    <Screen title={m.kind === 'jail' ? 'Suspect profile' : 'Recruit profile'} area={m.kind} back>
+      <View style={[center, { gap: 7, paddingVertical: 12 }]}>
+        <Label size={12} color={theme.accent} weight="bold">
+          DEMO · {m.kind === 'jail' ? 'JAIL' : 'ACADEMY'}
+        </Label>
+        <Portrait face={m.portrait} size={174} />
+        <Label weight="heavy" size={28} style={{ textAlign: 'center' }}>
+          {m.name}
+        </Label>
+        <Label color={colors.muted}>{m.habit}</Label>
+        <View style={{ marginVertical: 8, width: m.kind === 'academy' ? 240 : undefined }}>
+          <Progress member={m} />
+        </View>
+        <Label style={{ textAlign: 'center' }}>“{m.quote}”</Label>
+      </View>
+      <View style={{ padding: 20, borderRadius: 18, backgroundColor: theme.panel, gap: 6 }}>
+        <Label size={18} weight="heavy" color={theme.accent}>
+          {m.kind === 'jail' ? 'One thing to try' : m.ability}
+        </Label>
+        <Label>{m.tip}</Label>
+      </View>
+    </Screen>
+  );
+}

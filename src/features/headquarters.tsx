@@ -1,0 +1,265 @@
+import { router } from 'expo-router';
+import { useRef, useState } from 'react';
+import { Keyboard, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import { Officer } from '@/components/art/officer';
+import { Portrait } from '@/components/art/portrait';
+import { Insignia, Icon } from '@/components/art/symbols';
+import { Label, Button, Screen, center, row } from '@/components/ui';
+import { colors, palette, typeface } from '@/constants/precinct';
+import type { Member } from '@/services/precinct';
+import { useSession } from './session';
+
+type Department = Member['kind'];
+function Previews({ open, setOpen }: { open?: Department; setOpen: (value?: Department) => void }) {
+  const { data } = useSession();
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 345 || fontScale > 1.2;
+  const members = data?.members ?? [];
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        {(['jail', 'academy'] as const).map((kind) => {
+          const jail = kind === 'jail';
+          const count = members.filter((m) => m.kind === kind).length;
+          const expanded = open === kind;
+          return (
+            <Button
+              key={kind}
+              accessibilityState={{ expanded }}
+              onPress={() => setOpen(expanded ? undefined : kind)}
+              style={[
+                row,
+                stacked && { flexDirection: 'column' },
+                {
+                  flex: 1,
+                  borderRadius: 18,
+                  backgroundColor: palette.hq.panel,
+                  paddingVertical: 14,
+                  paddingHorizontal: width < 380 ? 9 : 12,
+                  gap: 6,
+                  borderColor: expanded ? palette[kind].accent : colors.line,
+                  borderWidth: 1,
+                },
+              ]}
+            >
+              <Insignia kind={kind} size={width < 380 ? 30 : 35} />
+              <View style={stacked ? { alignItems: 'center' } : { flex: 1 }}>
+                <Label size={16} weight="heavy">
+                  {jail ? 'Jail' : 'Academy'}
+                </Label>
+                <Label size={13} color={colors.muted}>
+                  {count} {jail ? 'suspect' : 'recruit'}
+                  {count === 1 ? '' : 's'}
+                </Label>
+              </View>
+              <Icon name={expanded ? 'up' : 'down'} size={14} color={colors.muted} />
+            </Button>
+          );
+        })}
+      </View>
+      {open && (
+        <View
+          style={{
+            backgroundColor: palette.hq.panel,
+            borderRadius: 16,
+            paddingHorizontal: 14,
+            paddingTop: 6,
+          }}
+        >
+          {members
+            .filter((m) => m.kind === open)
+            .slice(0, 2)
+            .map((m) => (
+              <Button
+                key={m.id}
+                style={[row, { paddingVertical: 4 }]}
+                onPress={() => router.push({ pathname: '/character', params: { id: m.id } })}
+              >
+                <Portrait face={m.portrait} size={40} />
+                <Label size={14} weight="bold" style={{ flex: 1 }}>
+                  {m.name}
+                </Label>
+                <Label color={colors.muted} size={13}>
+                  {m.kind === 'jail' ? m.stage : `Level ${m.level}`}
+                </Label>
+              </Button>
+            ))}
+          <Button
+            style={[row, { borderTopWidth: 1, borderColor: colors.line }]}
+            onPress={() => {
+              setOpen(undefined);
+              router.navigate(open === 'jail' ? '/jail' : '/academy');
+            }}
+          >
+            <Label weight="bold" size={14} color={palette[open].accent}>
+              See all {open === 'jail' ? 'suspects' : 'recruits'}
+            </Label>
+            <Icon name="right" size={14} color={palette[open].accent} />
+          </Button>
+        </View>
+      )}
+    </View>
+  );
+}
+const chips = ['Bored', 'Distracted', 'Stressed', 'Small win'];
+function Composer({ input }: { input: React.RefObject<React.ComponentRef<typeof TextInput> | null> }) {
+  const { draft, setDraft, log, suggestions } = useSession();
+  const [focused, focus] = useState(false);
+  const [pending, save] = useState(false);
+  const [failed, fail] = useState(false);
+  const lock = useRef(false);
+  const { width } = useWindowDimensions();
+  async function submit() {
+    if (lock.current || !draft.trim()) return;
+    lock.current = true;
+    Keyboard.dismiss();
+    save(true);
+    fail(false);
+    try {
+      await log(draft.trim());
+    } catch {
+      fail(true);
+    } finally {
+      save(false);
+      lock.current = false;
+    }
+  }
+  return (
+    <View style={{ gap: 9 }}>
+      {failed && <Label>Couldn’t log that. Try again.</Label>}
+      <View
+        style={[
+          row,
+          {
+            backgroundColor: '#293b56',
+            padding: 8,
+            paddingLeft: 16,
+            borderWidth: 1.5,
+            borderColor: focused ? colors.blue : '#486182',
+            borderRadius: 23,
+          },
+        ]}
+      >
+        <TextInput
+          ref={input}
+          onFocus={() => focus(true)}
+          onBlur={() => focus(false)}
+          editable={!pending}
+          value={draft}
+          onChangeText={setDraft}
+          accessibilityLabel="Report anything"
+          placeholder="Report anything…"
+          placeholderTextColor={colors.muted}
+          onSubmitEditing={submit}
+          returnKeyType="send"
+          style={{
+            fontSize: 17,
+            color: colors.paper,
+            fontFamily: typeface.body,
+            flex: 1,
+            minWidth: 0,
+            minHeight: 44,
+            outlineWidth: 0,
+          }}
+        />
+        <Button
+          disabled={pending || !draft.trim()}
+          accessibilityLabel="Send report"
+          onPress={submit}
+          style={[
+            center,
+            {
+              backgroundColor: !draft.trim() || pending ? '#365fa6' : colors.primary,
+              borderRadius: 16,
+              width: 46,
+              height: 46,
+            },
+          ]}
+        >
+          <Icon name="send" color={draft.trim() ? 'white' : '#c4daff'} size={26} />
+        </Button>
+      </View>
+      {suggestions && (
+        <View style={[row, { flexWrap: 'wrap', gap: 6 }]}>
+          {chips.map((chip) => (
+            <Button
+              key={chip}
+              disabled={pending}
+              onPress={() => {
+                setDraft((old) => old + (old && !/\s$/.test(old) ? ' ' : '') + chip);
+                input.current?.focus();
+              }}
+              style={{ flexGrow: 1 }}
+            >
+              <View
+                style={[
+                  center,
+                  {
+                    backgroundColor: '#202e45',
+                    paddingHorizontal: width < 380 ? 6 : 9,
+                    paddingVertical: 8,
+                    borderRadius: 20,
+                    borderColor: '#354660',
+                    borderWidth: 1,
+                  },
+                ]}
+              >
+                <Label size={13} weight="bold" color="#dbe6fa">
+                  {chip}
+                </Label>
+              </View>
+            </Button>
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+export default function Headquarters() {
+  const { motion, panel } = useSession();
+  const input = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  // Keep the focused field above a resized viewport or software keyboard.
+  function revealComposer() {
+    if (input.current?.isFocused()) scroll.current?.scrollToEnd({ animated: false });
+  }
+  const { height, width } = useWindowDimensions();
+  const [open, setOpen] = useState<Department>();
+  const size = open
+    ? Math.max(138, Math.min(216, height - 650))
+    : Math.max(138, Math.min(274, width * 0.74, height - 510));
+  const happy = panel === 'Reaction';
+  return (
+    <Screen
+      scrollRef={scroll}
+      onLayout={revealComposer}
+      onContentSizeChange={revealComposer}
+      title="Habit Police"
+      contentContainerStyle={open ? { gap: 7, paddingBottom: 9 } : undefined}
+    >
+      <Previews open={open} setOpen={setOpen} />
+      <View style={[center, { flexGrow: 1, paddingVertical: open ? 0 : 8 }]}>
+        <Officer size={size} happy={happy} motion={motion} />
+        <View style={[row, { gap: 7, marginTop: 6 }]}>
+          <View
+            style={{ width: 8, height: 8, backgroundColor: palette.academy.accent, borderRadius: 4 }}
+          />
+          <Label size={13} color={colors.muted} weight="bold" style={{ letterSpacing: 1.4 }}>
+            OFFICER BEAN
+          </Label>
+        </View>
+        <Label
+          size={width < 380 ? 25 : 28}
+          style={{ textAlign: 'center', marginTop: 6, letterSpacing: -0.6 }}
+          weight="heavy"
+        >
+          {happy ? 'Got it, Detective!' : 'What’s up, Detective?'}
+        </Label>
+      </View>
+      <Composer input={input} />
+      <Label size={12} color={colors.muted} style={{ textAlign: 'center' }}>
+        Demo · Reports stay in this session
+      </Label>
+    </Screen>
+  );
+}

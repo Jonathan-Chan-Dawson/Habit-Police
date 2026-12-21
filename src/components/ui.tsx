@@ -1,0 +1,207 @@
+import { router } from 'expo-router';
+import { type ReactNode } from 'react';
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  type PressableProps,
+  type ViewStyle,
+  type StyleProp,
+  type TextProps,
+  type ScrollViewProps,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { colors, column, palette, typeface, type Area } from '@/constants/precinct';
+import { useSession } from '@/features/session';
+import { Icon } from './art/symbols';
+
+export const row = { flexDirection: 'row', alignItems: 'center', gap: 10 } as const;
+export const center = { alignItems: 'center', justifyContent: 'center' } as const;
+export function Label({
+  size = 16,
+  weight = 'body',
+  color = colors.paper as string,
+  style,
+  ...props
+}: TextProps & { size?: number; weight?: keyof typeof typeface; color?: string }) {
+  return <Text {...props} style={[{ fontSize: size, fontFamily: typeface[weight], color }, style]} />;
+}
+export function Button({
+  style,
+  ...props
+}: Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle> }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      {...props}
+      style={({ pressed }) => [
+        { minHeight: 44, justifyContent: 'center' },
+        style,
+        pressed && { opacity: 0.72, transform: [{ scale: 0.97 }] },
+      ]}
+    />
+  );
+}
+export function Screen({
+  title,
+  area = 'hq',
+  back = false,
+  scrollRef,
+  children,
+  ...scroll
+}: {
+  title: string;
+  area?: Area;
+  back?: boolean;
+  scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>;
+  children: ReactNode;
+} & ScrollViewProps) {
+  const { active, setPanel, error, data, reload } = useSession();
+  const theme = palette[area];
+  return (
+    <SafeAreaView
+      edges={back ? ['top', 'bottom', 'left', 'right'] : ['top', 'left', 'right']}
+      style={{ flex: 1, backgroundColor: theme.bg }}
+    >
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        style={[column, { flex: 1 }]}
+      >
+        <View style={[row, { paddingHorizontal: 10, paddingVertical: 9 }]}>
+          <Button
+            accessibilityLabel={back ? 'Back' : 'Open menu'}
+            onPress={() =>
+              back ? (router.canGoBack() ? router.back() : router.replace('/')) : setPanel('Menu')
+            }
+            style={[center, { width: 44 }]}
+          >
+            <Icon name={back ? 'back' : 'menu'} size={25} />
+          </Button>
+          <Label
+            accessibilityRole="header"
+            size={22}
+            weight="heavy"
+            style={{ textAlign: 'center', flex: 1 }}
+          >
+            {title}
+          </Label>
+          <Button
+            style={[center, { width: 44 }]}
+            accessibilityLabel={`Dispatch, ${active.length} active missions`}
+            onPress={() => setPanel('Missions')}
+          >
+            <Icon name="missions" size={24} />
+            <View
+              style={[
+                center,
+                {
+                  position: 'absolute',
+                  top: 0,
+                  right: 0,
+                  minWidth: 19,
+                  minHeight: 19,
+                  borderRadius: 11,
+                  backgroundColor: colors.gold,
+                  borderWidth: 1,
+                  borderColor: theme.bg,
+                },
+              ]}
+            >
+              <Label color={colors.ink} size={11} weight="heavy">
+                {active.length}
+              </Label>
+            </View>
+          </Button>
+        </View>
+        <ScrollView
+          ref={scrollRef}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          {...scroll}
+          contentContainerStyle={[
+            { paddingHorizontal: 18, paddingBottom: 20, paddingTop: 6, flexGrow: 1, gap: 14 },
+            scroll.contentContainerStyle,
+          ]}
+        >
+          {error ? (
+            <Button onPress={reload}>
+              <Label>Couldn’t load the precinct. Tap to retry.</Label>
+            </Button>
+          ) : data ? (
+            children
+          ) : (
+            <Label>Opening precinct…</Label>
+          )}
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+export function Segments<T extends string>({
+  items,
+  current,
+  onChange,
+  area = 'hq',
+}: {
+  items: readonly T[];
+  current: T;
+  onChange: (value: T) => void;
+  area?: Area;
+}) {
+  const theme = palette[area];
+  return (
+    <View style={{ flexDirection: 'row', backgroundColor: '#0003', padding: 4, borderRadius: 16 }}>
+      {items.map((item) => (
+        <Button
+          key={item}
+          accessibilityState={{ selected: item === current }}
+          onPress={() => onChange(item)}
+          style={[
+            center,
+            {
+              flex: 1,
+              paddingHorizontal: 3,
+              borderRadius: 12,
+              backgroundColor: item === current ? theme.panel : 'transparent',
+            },
+          ]}
+        >
+          <Label
+            weight="bold"
+            size={13}
+            style={{ textAlign: 'center' }}
+            color={item === current ? theme.accent : colors.muted}
+          >
+            {item}
+          </Label>
+        </Button>
+      ))}
+    </View>
+  );
+}
+export function ListLink({
+  title,
+  icon,
+  onPress,
+}: {
+  title: string;
+  icon: ReactNode;
+  onPress: () => void;
+}) {
+  return (
+    <Button
+      onPress={onPress}
+      style={[row, { minHeight: 58, borderBottomWidth: 1, borderColor: colors.line }]}
+    >
+      {icon}
+      <Label weight="bold" style={{ flex: 1 }}>
+        {title}
+      </Label>
+      <Icon name="right" size={16} color={colors.muted} />
+    </Button>
+  );
+}

@@ -4,15 +4,18 @@ Habit Police is a playful, serious-minded companion for noticing recurring
 behavior patterns, changing unwanted habits, and practicing positive ones
 through personalized missions and experiments.
 
-This repository is an early Expo / React Native foundation, not a finished
-product. The public landing page introduces the concept; the HQ, Jail, and
-Academy tabs are lightweight entry points and do not yet contain habit
-tracking, AI, or user data.
+Phase 1 is an interactive frontend demo. Start at HQ, combine a draft with
+suggestions, send it and choose **Just log it**. Open the clipboard and
+choose **Police Report** to see the session log. All characters and XP are
+fixtures. Reports and settings reset on reload. No AI, storage or network
+service is connected.
 
 ## App structure
 
-- `src/app/_layout.tsx` is the root tab navigator. HQ, Jail, and Academy are
-  the three app tabs at `/`, `/jail`, and `/academy`.
+- `src/app/_layout.tsx` wraps the tab group and full-screen profiles in one
+  stack. `src/app/(tabs)/` keeps Jail, HQ and Academy at `/jail`, `/` and
+  `/academy`. HQ opens first. The menu links to `/profile` and `/settings`.
+- `/character?id=later` and `/character?id=focus` show example profiles.
 - The web-only public landing page is at `/welcome`; its call to action opens HQ.
 - The app uses Expo Router NativeTabs on iOS/Android and Expo Router Tabs on web.
 - `src/components/` contains reusable interface pieces shared by routes.
@@ -20,11 +23,16 @@ tracking, AI, or user data.
 - `assets/brand/` contains editable brand artwork; `assets/images/` contains
   raster assets used by Expo and the app.
 
-As the app grows, keep route files focused on navigation and page composition.
-Put feature-specific screens, components, and logic in `src/features/` (for
-example, `headquarters/`, `jail/`, and `academy/`), and keep shared UI in
-`src/components/`. The planned top-level menu/settings controls, reports,
-missions, profile, and detail previews are intentionally not implemented yet.
+### Parallel work
+
+- Edit Bean, character portraits and icons in `src/components/art/`.
+  Shared colors, type and column sizing live in `src/constants/precinct.ts`.
+- In `src/features/`, work on HQ in `headquarters.tsx`, both departments
+  and their profiles in `roster.tsx`, and menu and Dispatch in `panels.tsx`.
+  Detective preferences and profile live in `personal.tsx`.
+- Keep session writes in `src/features/session.tsx`. Review the
+  [proposed integration boundary](docs/frontend-contract.md) before
+  replacing the demo service. No shared endpoints are assumed.
 
 ## App icon and images
 
@@ -45,6 +53,9 @@ uses the same Habit Police app icon configured for the project.
 
 Run `npm start` and choose a platform, or use `npm run ios`, `npm run android`,
 or `npm run web`.
+
+Use `npm ci` on a fresh checkout. Use an SDK 58 compatible client for
+native testing. Run `npx expo lint` and `npx tsc --noEmit` before sharing.
 
 ## Vercel
 

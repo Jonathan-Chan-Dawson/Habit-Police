@@ -1,0 +1,83 @@
+import Svg, { Circle, Path, Rect, G } from 'react-native-svg';
+export function Star({ x, y, size, color }: { x: number; y: number; size: number; color: string }) {
+  return (
+    <Path
+      transform={`translate(${x} ${y}) scale(${size / 10})`}
+      fill={color}
+      d="M0 -10L3 -3.5L10 -3L5 2L6 9L0 6L-6 9L-5 2L-10 -3L-3 -3.5Z"
+    />
+  );
+}
+const paths = {
+  menu: 'M3 6h18M3 12h14M3 18h18',
+  right: 'M9 5l7 7-7 7',
+  down: 'M6 9l6 6 6-6',
+  up: 'M6 15l6-6 6 6',
+  back: 'M20 12H4m7-7-7 7 7 7',
+  close: 'M6 6l12 12M6 18L18 6',
+  send: 'M12 20V4M5 11l7-7 7 7',
+  missions: 'M8 5H5Q3 5 3 7v13q0 2 2 2h13q2 0 2-2V7q0-2-2-2h-3M8 3h7v4H8ZM8 14l2.5 2.5L16 11',
+  profile: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 1 1 16 0',
+  settings:
+    'M3 6h4m4 0h10M3 18h10m4 0h4M7 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
+  jail: 'M5 10h14q2 0 2 2v8q0 2-2 2H5q-2 0-2-2v-8q0-2 2-2M7 10V7a5 5 0 0 1 10 0v3M12 15v2',
+  academy: 'M3 2h6l4 7M21 2h-6l-4 7M3 2l5 9m13-9-5 9M5.5 15.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0',
+  hq: 'M12 2L3 6v5Q3 18 12 22Q21 18 21 11V6Z',
+};
+export function Icon({
+  name,
+  size = 23,
+  color = '#f7f8ff',
+}: {
+  name: keyof typeof paths;
+  size?: number;
+  color?: string;
+}) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path
+        d={paths[name]}
+        stroke={color}
+        strokeWidth="2"
+        fill="none"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      {(name === 'hq' || name === 'academy') && (
+        <Star x={12} y={name === 'hq' ? 11 : 15.5} size={name === 'hq' ? 5 : 4} color={color} />
+      )}
+    </Svg>
+  );
+}
+
+export function Insignia({ kind, size = 38 }: { kind: 'jail' | 'academy'; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 48 48">
+      {kind === 'jail' ? (
+        <G>
+          <Path d="M13 24V15a11 11 0 0 1 22 0V24" fill="none" stroke="#ccd8ed" strokeWidth="6" />
+          <Rect x="5" y="18" width="38" height="28" rx="7" fill="#e78227" />
+          <Rect x="5" y="17" width="38" height="25" rx="7" fill="#ffbc46" />
+          <Path
+            d="M10 24Q10 21 14 21H24"
+            fill="none"
+            stroke="#ffe59b"
+            strokeWidth="3"
+            strokeLinecap="round"
+          />
+          <Circle cx="24" cy="28" r="4" fill="#573341" />
+          <Path d="M22 29H26L27 37H21Z" fill="#573341" />
+        </G>
+      ) : (
+        <G>
+          <Path d="M2 3H17L29 23H14Z" fill="#6ba4ff" />
+          <Path d="M46 3H31L19 23H34Z" fill="#ee6757" />
+          <Path d="M9 3l9 16M39 3L30 19" stroke="#fff6db" strokeWidth="3" />
+          <Circle cx="24" cy="30" r="17" fill="#ed9324" />
+          <Circle cx="24" cy="28" r="15" fill="#ffc044" stroke="#ffe491" strokeWidth="3" />
+          <Star x={24} y={28} size={10} color="#a45125" />
+        </G>
+      )}
+    </Svg>
+  );
+}

@@ -1,0 +1,113 @@
+import type { PrecinctService, Snapshot, Suspect } from './precinct';
+
+// Reserved for discovery. Never include undiscovered characters in the visible roster.
+export const scrollfather: Suspect = {
+  id: 'scroll',
+  portrait: 'scroll',
+  kind: 'jail',
+  name: 'The Scrollfather',
+  habit: 'Doomscrolling',
+  stage: 'Investigating',
+  quote: 'One more swipe.',
+  tip: 'Leave the phone out of reach for a minute.',
+};
+const seed: Snapshot = {
+  detective: 'Detective Riley',
+  history: [
+    { id: 'c3', suspectId: 'cloud', summary: 'Case contained' },
+    { id: 'c2', suspectId: 'snooze', summary: 'Investigation opened' },
+    { id: 'c1', suspectId: 'later', summary: 'Investigation opened' },
+  ],
+  missions: [],
+  reports: [],
+  members: [
+    {
+      id: 'later',
+      portrait: 'later',
+      kind: 'jail',
+      name: 'Professor Later',
+      habit: 'Procrastination',
+      stage: 'Investigating',
+      quote: 'Tomorrow sounds perfect.',
+      tip: 'Pick the smallest part of the task. Try just opening the document.',
+    },
+    {
+      id: 'snooze',
+      portrait: 'snooze',
+      kind: 'jail',
+      name: 'Snooze Bandit',
+      habit: 'Oversleeping',
+      stage: 'Investigating',
+      quote: 'Five more minutes…',
+      tip: 'Put the alarm far enough away to stand up to turn it off.',
+    },
+    {
+      id: 'cloud',
+      portrait: 'cloud',
+      kind: 'jail',
+      name: 'Captain Cloudhead',
+      habit: 'Daydreaming',
+      stage: 'Contained',
+      quote: 'Sorry, where were we?',
+      tip: 'Keep a scrap of paper nearby to park a stray idea.',
+    },
+    {
+      id: 'focus',
+      portrait: 'focus',
+      kind: 'academy',
+      name: 'Captain Focus',
+      habit: 'Studying',
+      level: 5,
+      xp: 75,
+      quote: 'One question at a time.',
+      ability: 'Quick Start',
+      tip: 'Give the first question two minutes of attention.',
+    },
+    {
+      id: 'books',
+      portrait: 'books',
+      kind: 'academy',
+      name: 'Inspector Bookworm',
+      habit: 'Reading',
+      level: 3,
+      xp: 48,
+      quote: 'Every page is a clue.',
+      ability: 'Page Turner',
+      tip: 'Leave a book open to the next page where you eat breakfast.',
+    },
+    {
+      id: 'riff',
+      portrait: 'riff',
+      kind: 'academy',
+      name: 'Officer Riff',
+      habit: 'Guitar practice',
+      level: 2,
+      xp: 32,
+      quote: 'Let’s take it from the top!',
+      ability: 'Slow Jam',
+      tip: 'Play one bar slowly before trying it at full speed.',
+    },
+    {
+      id: 'strong',
+      portrait: 'strong',
+      kind: 'academy',
+      name: 'Sergeant Strong',
+      habit: 'Exercise',
+      level: 4,
+      xp: 60,
+      quote: 'Every step counts.',
+      ability: 'Warm Up',
+      tip: 'Take a short walk while your tea brews.',
+    },
+  ],
+};
+let nextId = 0;
+// Deliberately stateless. The session owns the only copy of new reports.
+export const demo: PrecinctService = {
+  async load() {
+    return seed;
+  },
+  async log(text) {
+    return { id: String(++nextId), text, createdAt: new Date().toISOString() };
+  },
+};

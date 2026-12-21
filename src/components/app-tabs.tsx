@@ -1,26 +1,16 @@
 import { NativeTabs } from 'expo-router/native-tabs';
-import { useColorScheme } from 'react-native';
-
-import { Colors } from '@/constants/theme';
-
-// Native apps use Expo Router NativeTabs; the web equivalent uses Expo Router Tabs.
+import { colors, palette } from '@/constants/precinct';
 export default function AppTabs() {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
-
   return (
     <NativeTabs
-      backgroundColor={colors.background}
-      indicatorColor={colors.backgroundElement}
-      labelStyle={{ selected: { color: colors.text } }}>
-      <NativeTabs.Trigger name="index">
-        <NativeTabs.Trigger.Label>HQ</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          src={require('@/assets/images/tab-icons/headquarters.png')}
-          renderingMode="template"
-        />
-      </NativeTabs.Trigger>
-
+      backBehavior="initialRoute"
+      backgroundColor={palette.hq.bg}
+      tintColor={colors.blue}
+      iconColor={{ default: colors.muted, selected: colors.blue }}
+      indicatorColor="#304c78"
+      labelStyle={{ default: { color: colors.muted }, selected: { color: colors.blue } }}
+      disableTransparentOnScrollEdge
+    >
       <NativeTabs.Trigger name="jail">
         <NativeTabs.Trigger.Label>Jail</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
@@ -28,7 +18,13 @@ export default function AppTabs() {
           renderingMode="template"
         />
       </NativeTabs.Trigger>
-
+      <NativeTabs.Trigger name="index">
+        <NativeTabs.Trigger.Label>HQ</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon
+          src={require('@/assets/images/tab-icons/headquarters.png')}
+          renderingMode="template"
+        />
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="academy">
         <NativeTabs.Trigger.Label>Academy</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon

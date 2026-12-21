@@ -1,69 +1,59 @@
-import { Tabs } from 'expo-router';
-import { Image, useColorScheme } from 'react-native';
-
-import { Colors } from '@/constants/theme';
-
-// Use Expo Router's standard bottom tab bar on web to match the native phone layout.
+import { useWindowDimensions } from 'react-native';
+import { Tabs, usePathname } from 'expo-router';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { colors, column, palette, typeface } from '@/constants/precinct';
+import { Icon } from './art/symbols';
 export default function AppTabs() {
-  const scheme = useColorScheme();
-  const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
-
+  const { width } = useWindowDimensions();
+  const path = usePathname();
+  const theme = palette[path === '/academy' ? 'academy' : path === '/jail' ? 'jail' : 'hq'];
+  const { bottom } = useSafeAreaInsets();
   return (
     <Tabs
+      backBehavior="initialRoute"
       screenOptions={{
         headerShown: false,
-        tabBarPosition: 'bottom',
-        tabBarActiveTintColor: colors.text,
-        tabBarInactiveTintColor: colors.textSecondary,
-        tabBarStyle: {
-          height: 64,
-          paddingTop: 8,
-          paddingBottom: 8,
-          backgroundColor: colors.background,
-          borderTopColor: colors.backgroundElement,
+        tabBarLabelPosition: 'below-icon',
+        tabBarActiveTintColor: theme.accent,
+        tabBarInactiveTintColor: colors.muted,
+        tabBarActiveBackgroundColor: theme.panel,
+        tabBarItemStyle: {
+          overflow: 'hidden',
+          borderRadius: 16,
+          marginHorizontal: 5,
+          paddingVertical: 2,
         },
-      }}>
-      <Tabs.Screen
-        name="index"
-        options={{
-          title: 'HQ',
-          tabBarIcon: ({ color, size }) => (
-            <Image
-              source={require('@/assets/images/tab-icons/headquarters.png')}
-              style={{ width: size, height: size, tintColor: color }}
-            />
-          ),
-        }}
-      />
+        tabBarLabelStyle: { fontFamily: typeface.bold, fontSize: 13 },
+        tabBarStyle: {
+          height: 82 + bottom,
+          paddingTop: 9,
+          paddingHorizontal: Math.max(12, (width - column.maxWidth) / 2 + 12),
+          paddingBottom: 9 + bottom,
+          backgroundColor: theme.bg,
+          borderTopColor: colors.line,
+          boxShadow: 'none',
+        },
+      }}
+    >
       <Tabs.Screen
         name="jail"
         options={{
           title: 'Jail',
-          tabBarIcon: ({ color, size }) => (
-            <Image
-              source={require('@/assets/images/tab-icons/jail.png')}
-              style={{ width: size, height: size, tintColor: color }}
-            />
-          ),
+          tabBarIcon: ({ color }) => <Icon name="jail" color={String(color)} size={25} />,
+        }}
+      />
+      <Tabs.Screen
+        name="index"
+        options={{
+          title: 'HQ',
+          tabBarIcon: ({ color }) => <Icon name="hq" color={String(color)} size={25} />,
         }}
       />
       <Tabs.Screen
         name="academy"
         options={{
           title: 'Academy',
-          tabBarIcon: ({ color, size }) => (
-            <Image
-              source={require('@/assets/images/tab-icons/academy.png')}
-              style={{ width: size, height: size, tintColor: color }}
-            />
-          ),
-        }}
-      />
-      <Tabs.Screen
-        name="welcome"
-        options={{
-          href: null,
-          tabBarStyle: { display: 'none' },
+          tabBarIcon: ({ color }) => <Icon name="academy" color={String(color)} size={25} />,
         }}
       />
     </Tabs>
