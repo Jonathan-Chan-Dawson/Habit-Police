@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 820">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#203B54"/>
+      <stop offset="1" stop-color="#172B3F"/>
+    </linearGradient>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur stdDeviation="30"/>
+    </filter>
+  </defs>
+  <!-- Night sky and skyline keep the illustrated entrance readable on the dark landing page. -->
+  <rect x="10" y="10" width="980" height="800" rx="38" fill="url(#sky)" stroke="#38536B" stroke-width="3"/>
+  <circle cx="500" cy="410" r="290" fill="#E7B45A" opacity=".13" filter="url(#glow)"/>
+  <path d="M66 434 180 334l88 72 92-112 130 127 119-115 93 98 99-96 132 126v210H66Z" fill="#182D41"/>
+  <g fill="#E7B45A" opacity=".75">
+    <circle cx="157" cy="154" r="4"/><circle cx="823" cy="175" r="4"/>
+    <circle cx="255" cy="247" r="3"/><circle cx="735" cy="247" r="3"/>
+    <path d="m151 247 8 16 18 2-13 12 3 18-16-9-16 9 3-18-13-12 18-2Z"/>
+    <path d="m842 290 6 12 13 2-9 9 2 13-12-6-12 6 2-13-9-9 13-2Z"/>
+  </g>
+  <!-- The sign and barred windows establish the playful precinct setting. -->
+  <path d="M107 501h786v221H107z" fill="#29435A" stroke="#E7B45A" stroke-width="7"/>
+  <path d="M80 506 500 334l420 172v37H80z" fill="#20364B" stroke="#E7B45A" stroke-width="8"/>
+  <path d="M300 332h400v-94l-200-90-200 90Z" fill="#1B3045" stroke="#E7B45A" stroke-width="8"/>
+  <rect x="350" y="184" width="300" height="59" rx="10" fill="#172B3F" stroke="#E7B45A" stroke-width="4"/>
+  <text x="500" y="222" fill="#FFF3DA" font-family="Arial,sans-serif" font-size="24" font-weight="700" letter-spacing="3" text-anchor="middle">HABIT POLICE</text>
+  <path d="M500 266 514 294l31 5-23 21 6 31-28-15-28 15 6-31-23-21 31-5Z" fill="#E86E55"/>
+  <g fill="#172B3F" stroke="#E7B45A" stroke-width="5">
+    <rect x="139" y="548" width="119" height="109" rx="9"/>
+    <rect x="742" y="548" width="119" height="109" rx="9"/>
+  </g>
+  <g stroke="#E7B45A" stroke-width="6">
+    <path d="M159 558v88m27-88v88m27-88v88M762 558v88m27-88v88m27-88v88"/>
+  </g>
+  <!-- Concentric archways frame the oversized officer portrait as the destination. -->
+  <path d="M294 721V455a206 206 0 0 1 412 0v266Z" fill="#E7B45A"/>
+  <path d="M321 721V457a179 179 0 0 1 358 0v264Z" fill="#26394C"/>
+  <path d="M363 721V463a137 137 0 0 1 274 0v258Z" fill="#20354A"/>
+  <!-- Uniform, collar, and tie sit behind the face so the character reads as an officer. -->
+  <path d="M360 721v-27c0-37 37-66 80-76h120c43 10 80 39 80 76v27Z" fill="#172B3F"/>
+  <path d="m438 625 62 45 62-45 38 41H400Z" fill="#FFF3DA"/>
+  <path d="m480 649 20 14 20-14 17 72h-74Z" fill="#E86E55"/>
+  <rect x="474" y="641" width="52" height="16" rx="8" fill="#E7B45A"/>
+  <path d="M466 592h68v82h-68Z" fill="#F2C697"/>
+  <ellipse cx="393" cy="525" rx="24" ry="34" fill="#F2C697" stroke="#E7B45A" stroke-width="4"/>
+  <ellipse cx="607" cy="525" rx="24" ry="34" fill="#F2C697" stroke="#E7B45A" stroke-width="4"/>
+  <ellipse cx="500" cy="526" rx="113" ry="139" fill="#F2C697" stroke="#E7B45A" stroke-width="5"/>
+  <!-- Large, friendly eyes and a smile keep the oversized police face welcoming. -->
+  <path d="M423 493q24-18 48 0m58 0q24-18 48 0" fill="none" stroke="#172B3F" stroke-linecap="round" stroke-width="9"/>
+  <ellipse cx="450" cy="520" rx="21" ry="24" fill="#FFF3DA"/>
+  <ellipse cx="550" cy="520" rx="21" ry="24" fill="#FFF3DA"/>
+  <ellipse cx="454" cy="522" rx="10" ry="14" fill="#172B3F"/>
+  <ellipse cx="546" cy="522" rx="10" ry="14" fill="#172B3F"/>
+  <circle cx="458" cy="516" r="4" fill="#FFF3DA"/>
+  <circle cx="550" cy="516" r="4" fill="#FFF3DA"/>
+  <path d="M500 531q-5 24-18 39 15 10 32 0" fill="none" stroke="#B4775C" stroke-linecap="round" stroke-linejoin="round" stroke-width="7"/>
+  <path d="M463 586q37 41 74 0" fill="none" stroke="#172B3F" stroke-linecap="round" stroke-width="8"/>
+  <!-- Cap, gold band, and star identify the character as the Habit Police officer. -->
+  <path d="M385 428v-43c0-39 49-67 115-67s115 28 115 67v43Z" fill="#172B3F" stroke="#E7B45A" stroke-width="6"/>
+  <path d="M367 422q133-32 266 0l-19 29H386Z" fill="#172B3F" stroke="#E7B45A" stroke-linejoin="round" stroke-width="7"/>
+  <path d="M398 408h204v14H398Z" fill="#E7B45A"/>
+  <path d="m500 356 11 22 24 4-18 17 4 24-21-12-21 12 4-24-18-17 24-4Z" fill="#E86E55" stroke="#E7B45A" stroke-width="3"/>
+  <path d="M400 682h26m148 0h26" stroke="#E7B45A" stroke-linecap="round" stroke-width="5"/>
+  <!-- Steps lead from the viewer to the face framed in the doorway. -->
+  <path d="M384 721h232l95 26H289Zm-33 42h298l109 30H241Zm-42 50h382l80 20H229Z" fill="#314B62" stroke="#E7B45A" stroke-width="4"/>
+  <path d="M79 727h214v14H79zm628 0h214v14H707z" fill="#E7B45A" opacity=".75"/>
+  <path d="M121 697h148v24H121zm610 0h148v24H731z" fill="#172B3F"/>
+</svg>
