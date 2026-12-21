@@ -9,6 +9,16 @@ product. The public landing page introduces the concept; the HQ, Jail, and
 Academy tabs are lightweight entry points and do not yet contain habit
 tracking, AI, or user data.
 
+## Repository layout
+
+```
+habit-police/
+  backend/    Python API (managed with uv)
+  frontend/   Expo / React Native app
+```
+
+Frontend paths below are relative to `frontend/`.
+
 ## App structure
 
 - `src/app/_layout.tsx` is the root tab navigator. HQ, Jail, and Academy are
@@ -43,14 +53,16 @@ uses the same Habit Police app icon configured for the project.
 
 ## Development
 
-Run `npm start` and choose a platform, or use `npm run ios`, `npm run android`,
+Frontend: run `cd frontend` and `npm install`, then run `npm start` and choose a platform, or use `npm run ios`, `npm run android`,
 or `npm run web`.
+
+Backend: run `cd backend`, then `uv sync`.
 
 ## Vercel
 
 The web export is configured for static rendering. Import this repository into
-Vercel; `vercel.json` builds the Expo web app and publishes `dist/`. To check a
-production-style build locally, run `npx expo export --platform web` followed
+Vercel; `vercel.json` builds the Expo web app and publishes `frontend/dist/`. To check a
+production-style build locally, from `frontend/` run `npx expo export --platform web` followed
 by `npx expo serve`.
 
 ## Team and project links
