@@ -56,7 +56,7 @@ uses the same Habit Police app icon configured for the project.
 Frontend: run `cd frontend` and `npm install`, then run `npm start` and choose a platform, or use `npm run ios`, `npm run android`,
 or `npm run web`.
 
-Backend: run `cd backend`, then `uv sync`.
+Backend: see [backend/README.md](backend/README.md).
 
 ## Vercel
 
