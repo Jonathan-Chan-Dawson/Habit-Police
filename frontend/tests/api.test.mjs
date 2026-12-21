@@ -1,0 +1,60 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { ApiError, createApi } from '../src/services/api.ts';
+
+const baseUrl = 'https://example.invalid/api/';
+
+test('read requests preserve the API prefix and use a fresh token for private routes', async () => {
+  const calls = [];
+  let count = 0;
+  const api = createApi({
+    baseUrl,
+    getAccessToken: async () => String(++count),
+    transport: async (url, options) => {
+      assert.equal(options.method ?? 'GET', 'GET');
+      calls.push([url, options.headers.get('Authorization')]);
+      return Response.json(url.endsWith('/health') ? { status: 'ok' } : []);
+    },
+  });
+
+  assert.equal(calls.length, 0);
+  assert.deepEqual(await api.health(), { status: 'ok' });
+  await api.jail();
+  await api.academy();
+  await api.readyLeads();
+  await api.reports(50);
+  await api.character('a/b');
+  assert.deepEqual(calls, [
+    [baseUrl + 'health', null],
+    [baseUrl + 'jail', 'Bearer 1'],
+    [baseUrl + 'academy', 'Bearer 2'],
+    [baseUrl + 'leads?status=ready', 'Bearer 3'],
+    [baseUrl + 'reports?limit=50&offset=50', 'Bearer 4'],
+    [baseUrl + 'characters/a%2Fb', 'Bearer 5'],
+  ]);
+});
+
+test('missing configuration fails before contacting a server', async () => {
+  assert.throws(() => createApi({ baseUrl: '' }), /base URL/);
+  const api = createApi({ baseUrl, getAccessToken: async () => '', transport: assert.fail });
+  await assert.rejects(api.reports(), /Missing access token/);
+});
+
+test('HTTP errors expose status without echoing private data or returning demo data', async () => {
+  for (const status of [401, 422, 503]) {
+    const api = createApi({ baseUrl, transport: async () => new Response('private', { status }) });
+    await assert.rejects(api.jail(), (err) =>
+      err instanceof ApiError && err.status === status && !err.message.includes('private')
+    );
+  }
+});
+
+test('cancellation is forwarded to the transport', async () => {
+  const controller = new AbortController();
+  const api = createApi({
+    baseUrl,
+    transport: async (_, { signal }) => signal.throwIfAborted(),
+  });
+  controller.abort();
+  await assert.rejects(api.academy(controller.signal), { name: 'AbortError' });
+});

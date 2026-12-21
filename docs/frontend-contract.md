@@ -1,22 +1,56 @@
-# Phase 1 frontend integration proposal
+# Frontend integration handoff
 
-This is a client proposal for team review. No endpoint, database table or AI behavior is assumed. The source of truth for the UI shapes is [precinct.ts](../src/services/precinct.ts). The local [demo](../src/services/demo.ts) implements both calls.
+Phase 1.5 keeps two separate boundaries. The running app uses [demo.ts](../frontend/src/services/demo.ts)
+through [PrecinctService](../frontend/src/services/precinct.ts). The independent
+[API client](../frontend/src/services/api.ts) reads the team's FastAPI routes.
+No screen instantiates it. There is no automatic upload, live AI call, local persistence or fallback between modes.
 
-| Operation | Proposed exchange | UI behavior |
+## Read-only checks
+
+Run `node --test tests/api.test.mjs` from `frontend/` with Node 24. The tests use an injected transport
+and need no backend, account or credentials. For a local API follow the [backend guide](../backend/README.md).
+To check connectivity from the same computer, run this from `frontend/` while the server is running.
+
+```sh
+node --input-type=module -e "import {createApi} from './src/services/api.ts'; console.log(await createApi({baseUrl:'http://127.0.0.1:8000'}).health())"
+```
+
+Supply a trusted base URL explicitly. Use HTTPS outside local development. The optional
+`getAccessToken` callback must return the current user's access token per authenticated request.
+Omit it only for public health checks or a dedicated local dev server. Keep service keys and AI
+credentials on the server. Browser requests need an allowed CORS origin. A physical device's
+localhost is the device itself. Never expose the shared dev user to an untrusted network.
+
+## Current contract
+
+[Backend schemas](../backend/app/schemas.py) and [routes](../backend/app/routers) define the wire format.
+The client types describe the JSON and do not perform runtime validation. Before wiring a live session,
+validate responses and map them in a separate service outside the screen components. Keep stable IDs
+and use the backend's timestamps. Never pass private report bodies to logs.
+
+| Client read | Endpoint | Mapping needed before live use |
 | --- | --- | --- |
-| `load()` | Read the signed-in detective's `Snapshot` | Show department rosters, recent case events and reports, and count active missions only. Show retry on failure. |
-| `log(text)` | Submit a nonempty draft and receive one `Report` with stable ID, original text and ISO timestamp | Preserve the draft until success. Prepend the result once. The reaction is local copy. |
+| `health()` | GET /health | Connectivity only |
+| `reports(offset)` | GET /reports | Pages of 50, newest first. Map created_at to createdAt. |
+| `readyLeads()` | GET /leads?status=ready | Keep discoveries separate from promoted characters. |
+| `jail()`, `academy()` | GET /jail, GET /academy | Map kind, status, streak and rank. Keep the original server ID. |
+| `character(id)` | GET /characters/{id} | Evidence and missions belong to this character. Only open missions count. |
 
-## Mapping rules
+## Decisions before Phase 2
 
-- Inject the agreed adapter through `SessionProvider` in the root layout. Keep authentication and transport details outside screen components. Never bundle server credentials or log report text.
-- Use stable opaque IDs across reads. Match `CaseEvent.suspectId` to a visible Jail member. Supply newest events and reports first. Use empty arrays for empty lists.
-- Map artwork keys to the local portrait catalog. The key is independent of the character ID. Keep undiscovered characters out of the returned member list.
-- Recruit XP is progress within the displayed level on a 0–100 scale. Mission activity comes from the service. Neither is calculated from report count.
-- The demo holds new reports only in React state. Keep the demo label and isolation until a live mode, data handling and sign-in are agreed. Never silently switch to demo after a failed live request.
-
-## Decisions to confirm with backend, AI and database teammates
-
-1. Agree on transport, authentication, character identifiers, case stages, event ordering, pagination and XP units. Confirm how to represent archived and missing characters.
-2. Agree on text limits, duplicate protection, timestamp ownership, error codes, retry rules, and retention and deletion policies.
-3. Decide whether analysis is a separate opt-in call. Logging alone should never start a mission or update progress. No analysis API is called in this phase.
+- **Reports.** POST /reports requires text (1–5000 characters) and mood (integer 0–5).
+  Agree on nullable mood before offering an optional input. Never invent a score. Send an IANA
+  timezone for local-day rules. The response carries report_id and reply, not a history row.
+  Preserve drafts on failure. Agree on retry deduplication and how to support local-only logging.
+- **Discovery.** The service defaults to three distinct evidence days. Promotion and dismissal are
+  explicit actions. Suspect promotion can create a mission. Recruit promotion currently creates none.
+  Agree on optional follow-ups and corrections to automatic containment. Keep these decisions server-side.
+- **Art and progression.** Select a stable portrait key independent of the display name. The backend
+  provides streak and rank. XP, levels and artwork keys are demo-only. Agree on reward ownership
+  before mapping them. No client-side awards or synthetic personal history.
+- **Dispatch.** Agree on an aggregate mission count and case-event feed. Character detail exposes open
+  and done missions with results worked, partly or didnt. No global mission or case history endpoint
+  exists yet. Do not infer a complete timeline from current status.
+- **Team coordination.** The independent academy-page branch uses the old flat route. Reconcile its
+  components with frontend/src/app/(tabs)/academy.tsx before bringing that branch in. Avoid a second
+  /academy route. Keep new UI out of this integration pass.
