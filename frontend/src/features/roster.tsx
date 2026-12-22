@@ -2,13 +2,40 @@ import { Portrait } from '@/components/art/portrait';
 import { Icon, Insignia } from '@/components/art/symbols';
 import { Button, Label, Screen, Segments, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
-import type { Member } from '@/services/precinct';
+import type { Member, Recruit } from '@/services/precinct';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { useDemoProgress } from './academy/demo-progress';
 import { EmptyAcademy, RankLine } from './academy/rank';
 import { RecruitDetails } from './academy/recruit-details';
 import { useSession } from './session';
+
+function DemoLevel({ member: m }: { member: Extract<Recruit, { source: 'demo' }> }) {
+  const { level, xp } = useDemoProgress(m.id, m);
+  return (
+    <View style={{ gap: 5, width: '100%', maxWidth: 250 }}>
+      <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
+        <Label size={13} color={colors.gold} weight="bold">
+          Level {level}
+        </Label>
+        <Label size={12} color={colors.muted}>
+          {xp}/100 XP
+        </Label>
+      </View>
+      <View style={{ backgroundColor: '#102724', height: 6, borderRadius: 6 }}>
+        <View
+          style={{
+            backgroundColor: palette.academy.accent,
+            height: 6,
+            borderRadius: 6,
+            width: `${xp}%`,
+          }}
+        />
+      </View>
+    </View>
+  );
+}
 
 function Progress({ member: m }: { member: Member }) {
   if (m.kind === 'jail') {
@@ -30,28 +57,7 @@ function Progress({ member: m }: { member: Member }) {
     );
   }
   if (m.source === 'server') return <RankLine member={m} />;
-  return (
-    <View style={{ gap: 5, width: '100%', maxWidth: 250 }}>
-      <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-        <Label size={13} color={colors.gold} weight="bold">
-          Level {m.level}
-        </Label>
-        <Label size={12} color={colors.muted}>
-          {m.xp}/100 XP
-        </Label>
-      </View>
-      <View style={{ backgroundColor: '#102724', height: 6, borderRadius: 6 }}>
-        <View
-          style={{
-            backgroundColor: palette.academy.accent,
-            height: 6,
-            borderRadius: 6,
-            width: `${m.xp}%`,
-          }}
-        />
-      </View>
-    </View>
-  );
+    return <DemoLevel member={m} />;
 }
 export function MemberLink({ member: m }: { member: Member }) {
   const theme = palette[m.kind];

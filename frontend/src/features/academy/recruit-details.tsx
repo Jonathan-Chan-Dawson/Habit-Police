@@ -113,6 +113,9 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
 
   return (
     <Panel title="Practice session">
+              <Label size={12} color={colors.gold}>
+        v2 · level {level} · xp {xp} · day {String(day)} · done {String(practicedToday)}
+      </Label>
       <View style={[row, { justifyContent: 'space-between' }]}>
         <Label weight="bold" color={colors.gold}>
           Level {level}
