@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Modal, Platform, View } from 'react-native';
 
 import { Officer } from '@/components/art/officer';
@@ -17,7 +17,7 @@ type CelebrationModalProps = {
 };
 
 export function CelebrationModal({ celebration, motion, onClose }: CelebrationModalProps) {
-  const scale = useRef(new Animated.Value(0.6)).current;
+  const [scale] = useState(() => new Animated.Value(0.6));
 
   useEffect(() => {
     if (!celebration) return;

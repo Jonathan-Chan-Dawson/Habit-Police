@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Animated, View } from 'react-native';
 
 import { Button, Label, center, row } from '@/components/ui';
@@ -68,7 +68,7 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
   const [xp, setXp] = useState(saved?.xp ?? member.xp);
   const [day, setDay] = useState<string | null>(saved?.day ?? null);
   const [celebrations, setCelebrations] = useState<Celebration[]>([]);
-  const fill = useRef(new Animated.Value(saved?.xp ?? member.xp)).current;
+  const [fill] = useState(() => new Animated.Value(xp));
   const practicedToday = day === new Date().toDateString();
 
   useEffect(() => {
@@ -80,7 +80,7 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
     }).start();
   }, [xp, motion, fill]);
 
-    function logPractice() {
+  function logPractice() {
     if (practicedToday) return;
     const today = new Date().toDateString();
     let nextLevel = level;
