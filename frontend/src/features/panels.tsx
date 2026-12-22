@@ -7,8 +7,10 @@ import { Button, Label, ListLink, Segments, row, center } from '@/components/ui'
 import { colors, column } from '@/constants/precinct';
 import { sections, useSession } from './session';
 import { VisitorAccess } from './visitor-access';
+import { useActiveJailMissions } from './jail/mission-state';
 
 function Dispatch() {
+  const jailMissions = useActiveJailMissions();
   const { panel, setPanel, data, active, connected } = useSession();
   if (!data) return <Label>Reconnect to load reports.</Label>;
   if (!panel || panel === 'Menu' || panel === 'Reaction' || panel === 'Demo & AI') return null;
@@ -16,8 +18,14 @@ function Dispatch() {
     <View style={{ gap: 16 }}>
       <Segments items={sections} current={panel} onChange={setPanel} />
       {panel === 'Missions' &&
-        (active.length ? (
-          active.map((m) => <Label key={m.id}>{m.title}</Label>)
+        (active.length || jailMissions.length ? (
+          <View style={{ gap: 12 }}>
+            {active.map((m) => <Label key={m.id}>{m.title}</Label>)}
+            {jailMissions.map((m) => {
+              const suspect = data.members.find((member) => member.id === m.caseId);
+              return <ListLink key={m.id} title={`${m.title} · ${suspect?.name ?? 'Jail case'}`} icon={<Icon name="jail" color={colors.gold} />} onPress={() => { setPanel(undefined); router.push({ pathname: '/character', params: { id: m.caseId } }); }} />;
+            })}
+          </View>
         ) : (
           <View style={[center, { gap: 8, paddingVertical: 30 }]}>
             <Icon name="missions" size={54} color={colors.blue} />

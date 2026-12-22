@@ -1,0 +1,44 @@
+import { useSyncExternalStore } from 'react';
+
+export type ActiveJailMission = { id: string; caseId: string; title: string };
+export type CompletedJailMission = { title: string; date: string; note: string; difficulty: number; better: string };
+const active = new Map<string, ActiveJailMission>();
+const completed = new Set<string>();
+const counts = new Map<string, number>();
+const logs = new Map<string, CompletedJailMission[]>();
+const listeners = new Set<() => void>();
+let snapshot: ActiveJailMission[] = [];
+let revision = 0;
+function subscribe(listener: () => void) { listeners.add(listener); return () => listeners.delete(listener); }
+function notify() { snapshot = [...active.values()]; revision += 1; listeners.forEach((listener) => listener()); }
+export function seedJailMissionCount(caseId: string, count: number) { if (!counts.has(caseId)) counts.set(caseId, count); }
+export function getJailCaseStage(caseId: string, current: string) {
+  const count = counts.get(caseId);
+  if (count === undefined) return current;
+  return count >= 7 ? 'Closed' : count >= 5 ? 'Contained' : current;
+}
+export function startJailMission(caseId: string, title: string) {
+  const id = `${caseId}:${new Date().toDateString()}`;
+  if (!active.has(id) && !completed.has(id)) { active.set(id, { id, caseId, title }); notify(); }
+}
+export function completeJailMission(caseId: string, log: CompletedJailMission) {
+  const id = `${caseId}:${new Date().toDateString()}`;
+  if (completed.has(id)) return;
+  active.delete(id); completed.add(id);
+  counts.set(caseId, (counts.get(caseId) ?? 0) + 1);
+  logs.set(caseId, [log, ...(logs.get(caseId) ?? [])]);
+  notify();
+}
+export function isJailMissionCompleted(caseId: string) {
+  return completed.has(`${caseId}:${new Date().toDateString()}`);
+}
+export function useActiveJailMissions() {
+  return useSyncExternalStore(subscribe, () => snapshot, () => snapshot);
+}
+export function useJailMissionRevision() {
+  return useSyncExternalStore(subscribe, () => revision, () => revision);
+}
+export function useJailMissionProgress(caseId: string) {
+  useSyncExternalStore(subscribe, () => revision, () => revision);
+  return { count: counts.get(caseId) ?? 0, logs: logs.get(caseId) ?? [], completedToday: isJailMissionCompleted(caseId) };
+}

@@ -3,8 +3,8 @@ import { Icon, Insignia } from '@/components/art/symbols';
 import { Button, Label, Screen, Segments, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import type { Member, Recruit } from '@/services/precinct';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { View } from 'react-native';
 import { AddHabit } from './academy/add-habit';
 import { useCustomRecruits } from './academy/custom-recruits';
@@ -12,6 +12,8 @@ import { useDemoProgress } from './academy/demo-progress';
 import { EmptyAcademy, RankLine } from './academy/rank';
 import { RecruitDetails } from './academy/recruit-details';
 import { useSession } from './session';
+import { CaseFile } from './jail/case-file';
+import { getJailCaseStage, useActiveJailMissions, useJailMissionRevision } from './jail/mission-state';
 
 function DemoLevel({ member: m }: { member: Extract<Recruit, { source: 'demo' }> }) {
   const { level, xp } = useDemoProgress(m.id, m);
@@ -39,9 +41,10 @@ function DemoLevel({ member: m }: { member: Extract<Recruit, { source: 'demo' }>
   );
 }
 
-function Progress({ member: m }: { member: Member }) {
+function Progress({ member: m, stage }: { member: Member; stage?: string }) {
   if (m.kind === 'jail') {
-    const color = m.stage === 'Contained' ? palette.academy.accent : palette.jail.accent;
+    const currentStage = stage ?? m.stage;
+    const color = currentStage === 'Contained' ? '#E7B45A' : currentStage === 'Closed' ? '#63D7AB' : '#E86E55';
     return (
       <View
         style={{
@@ -53,7 +56,7 @@ function Progress({ member: m }: { member: Member }) {
         }}
       >
         <Label size={12} weight="bold" color={color}>
-          {m.stage}
+          {currentStage}
         </Label>
       </View>
     );
@@ -61,7 +64,7 @@ function Progress({ member: m }: { member: Member }) {
   if (m.source === 'server') return <RankLine member={m} />;
     return <DemoLevel member={m} />;
 }
-export function MemberLink({ member: m }: { member: Member }) {
+export function MemberLink({ member: m, stage }: { member: Member; stage?: string }) {
   const theme = palette[m.kind];
   return (
     <Button
@@ -107,7 +110,7 @@ export function MemberLink({ member: m }: { member: Member }) {
         <Label color={colors.muted} size={14} style={{ marginBottom: 3 }}>
           {m.habit}
         </Label>
-        <Progress member={m} />
+        <Progress member={m} stage={stage} />
       </View>
       <Icon name="right" size={16} color={colors.muted} />
     </Button>
@@ -115,18 +118,25 @@ export function MemberLink({ member: m }: { member: Member }) {
 }
 export function Roster({ kind }: { kind: Member['kind'] }) {
   const { data, connected } = useSession();
+  const jailMissions = useActiveJailMissions();
+  useJailMissionRevision();
   const jail = kind === 'jail';
   const [filter, select] = useState('All');
+  const [, refreshOnFocus] = useState(0);
+  useFocusEffect(useCallback(() => {
+    refreshOnFocus((value) => value + 1);
+  }, []));
     const custom = useCustomRecruits();
   const members = [
     ...(data?.members.filter((m) => m.kind === kind) ?? []),
     ...(kind === 'academy' && !connected ? custom : []),
   ];
+  const stageOf = (member: Member) => member.kind === 'jail' ? getJailCaseStage(member.id, member.stage) : '';
   const visible = members.filter(
     (m) =>
       filter === 'All' ||
       (m.kind === 'jail'
-        ? m.stage === filter
+        ? stageOf(m) === filter
         : m.source === 'server'
           ? filter === (m.streak ? 'On a streak' : 'No streak')
           : filter === (m.level >= 4 ? 'Level 4+' : 'Level 1–3')),
@@ -151,7 +161,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
           current={filter}
           items={
             jail
-              ? ['All', 'Investigating', 'Contained']
+              ? ['All', 'Investigating', 'Contained', 'Closed']
               : connected
                 ? ['All', 'On a streak', 'No streak']
                 : ['All', 'Level 1–3', 'Level 4+']
@@ -161,7 +171,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
         />
       )}
       {visible.map((m) => (
-        <MemberLink key={m.id} member={m} />
+        <MemberLink key={m.id} member={m} stage={m.kind === 'jail' ? stageOf(m) : undefined} />
       ))}
       {!members.length ? (
         jail ? (
@@ -187,19 +197,20 @@ export function CharacterProfile() {
         <Label>Character unavailable.</Label>
       </Screen>
     );
+  if (m.kind === 'jail') return <CaseFile suspect={m} />;
   const theme = palette[m.kind];
   return (
-    <Screen title={m.kind === 'jail' ? 'Suspect profile' : 'Recruit profile'} area={m.kind} back>
+    <Screen title="Recruit profile" area="academy" back>
       <View style={[center, { gap: 7, paddingVertical: 12 }]}>
         <Label size={12} color={theme.accent} weight="bold">
-          {connected ? 'ROSTER' : 'DEMO'} · {m.kind === 'jail' ? 'JAIL' : 'ACADEMY'}
+          {connected ? 'ROSTER' : 'DEMO'} · ACADEMY
         </Label>
         <Portrait face={m.portrait} size={174} />
         <Label weight="heavy" size={28} style={{ textAlign: 'center' }}>
           {m.name}
         </Label>
         <Label color={colors.muted}>{m.habit}</Label>
-        <View style={{ marginVertical: 8, width: m.kind === 'academy' ? 240 : undefined }}>
+        <View style={{ marginVertical: 8, width: 240 }}>
           <Progress member={m} />
         </View>
         <Label style={{ textAlign: 'center' }}>{connected ? m.quote : '“' + m.quote + '”'}</Label>
@@ -207,12 +218,12 @@ export function CharacterProfile() {
       {!connected && (
         <View style={{ padding: 20, borderRadius: 18, backgroundColor: theme.panel, gap: 6 }}>
           <Label size={18} weight="heavy" color={theme.accent}>
-            {m.kind === 'jail' ? 'One thing to try' : m.source === 'demo' ? m.ability : ''}
+            {m.source === 'demo' ? m.ability : ''}
           </Label>
           <Label>{m.tip}</Label>
         </View>
       )}
-      {m.kind === 'academy' && <RecruitDetails member={m} />}
+      <RecruitDetails member={m} />
     </Screen>
   );
 }
