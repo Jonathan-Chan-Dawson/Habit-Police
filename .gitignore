@@ -6,9 +6,4 @@ dist/
 .DS_Store
 
 # secrets
-.env
-.env.*
-!.env.example
-
-.venv
-.impeccable
+.env*.local
