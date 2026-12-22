@@ -28,7 +28,9 @@ export function Label({
   style,
   ...props
 }: TextProps & { size?: number; weight?: keyof typeof typeface; color?: string }) {
-  return <Text {...props} style={[{ fontSize: size, fontFamily: typeface[weight], color }, style]} />;
+  return (
+    <Text {...props} style={[{ fontSize: size, fontFamily: typeface[weight], color }, style]} />
+  );
 }
 export function Button({
   style,
@@ -60,7 +62,7 @@ export function Screen({
   scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>;
   children: ReactNode;
 } & ScrollViewProps) {
-  const { active, setPanel, error, data, reload, connected, motion } = useSession();
+  const { missionCount, setPanel, error, data, reload, motion } = useSession();
   const theme = palette[area];
   return (
     <SafeAreaView
@@ -92,11 +94,11 @@ export function Screen({
           <Button
             style={[center, { width: 44 }]}
             disabled={!data}
-            accessibilityLabel={`Dispatch, ${active.length} active missions`}
+            accessibilityLabel={`Dispatch, ${missionCount} active missions`}
             onPress={() => setPanel('Missions')}
           >
             <Icon name="missions" size={24} />
-            {(!connected || active.length > 0) && (
+            {missionCount > 0 && (
               <View
                 style={[
                   center,
@@ -114,7 +116,7 @@ export function Screen({
                 ]}
               >
                 <Label color={colors.ink} size={11} weight="heavy">
-                  {active.length}
+                  {missionCount}
                 </Label>
               </View>
             )}
@@ -163,7 +165,12 @@ export function Screen({
           ) : data ? (
             children
           ) : (
-            <Label>Opening precinct…</Label>
+            <View style={[center, { flexGrow: 1, gap: 14 }]}>
+              <Officer size={126} motion={motion} happy={false} thinking />
+              <Label accessibilityLiveRegion="polite" color={colors.muted}>
+                Opening precinct…
+              </Label>
+            </View>
           )}
         </ScrollView>
       </KeyboardAvoidingView>

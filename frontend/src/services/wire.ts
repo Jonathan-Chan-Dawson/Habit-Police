@@ -26,7 +26,14 @@ export const inputSchema = z.object({
     .min(1)
     .max(5000)
     .refine((value) => !value.includes('\0')),
-  mood: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+  mood: z.union([
+    z.literal(0),
+    z.literal(1),
+    z.literal(2),
+    z.literal(3),
+    z.literal(4),
+    z.literal(5),
+  ]),
   timezone: z.string().refine((zone) => {
     try {
       new Intl.DateTimeFormat('en', { timeZone: zone });
@@ -178,6 +185,7 @@ function portrait(c: ApiCharacter): Portrait {
 export function mapMember(c: ApiCharacter): Member {
   const common = {
     id: c.id,
+    leadId: c.lead_id,
     name: c.name,
     habit: c.title,
     portrait: portrait(c),
@@ -238,7 +246,13 @@ export function mapEvent(e: ApiCaseEvent): CaseEvent {
     rank_up: 'Promoted',
     mission_done: 'Mission done' + (e.result ? ', ' + outcomes[e.result] : ''),
   };
-  return { id: e.id, memberId: e.character_id, summary: summaries[e.event] };
+  return {
+    id: e.id,
+    at: e.created_at,
+    mission: e.event === 'mission_done',
+    memberId: e.character_id,
+    summary: summaries[e.event],
+  };
 }
 export function mapReport(r: ApiReport): Report {
   return {

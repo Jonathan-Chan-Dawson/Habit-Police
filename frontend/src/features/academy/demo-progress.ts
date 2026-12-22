@@ -4,6 +4,17 @@ export type DemoProgress = { level: number; xp: number; day: string | null };
 
 // Demo-only progress, kept while the app is open. Every screen that shows a
 // recruit's level or XP reads from here, so they always agree.
+let revision = 0;
+export function useDemoRevision() {
+  return useSyncExternalStore(
+    subscribe,
+    () => revision,
+    () => revision,
+  );
+}
+export function currentLevel(id: string, initial: number) {
+  return progress.get(id)?.level ?? initial;
+}
 const progress = new Map<string, DemoProgress>();
 // Starting values, created once per recruit so React sees a stable object.
 const starts = new Map<string, DemoProgress>();
@@ -39,6 +50,7 @@ export function useDemoProgress(id: string, start: { level: number; xp: number }
 
 export function saveDemoProgress(id: string, next: DemoProgress) {
   progress.set(id, next);
+  revision++;
   listeners.forEach((listener) => listener());
 }
 

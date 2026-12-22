@@ -137,9 +137,66 @@ access. This branch does not include a sign-in screen.
 - Discovery, missions, timers and case files are live. `features/cases/` holds
   them, and `cases` in `services/connected.ts` holds the actions. The demo keeps
   its own sample case files and mission rules in `features/jail/`.
-- The demo contains a case after 5 missions and closes it after 7. The server
-  uses 3 and 7 clean days. The team still has to pick one rule.
+- The original demo cases use 5 and 7 completed missions. Connected cases
+  use server status and qualifying days. Thresholds are configurable and
+  absent from the API, so the UI shows the count without guessing a target.
+  Testing is a display phase for investigating suspects with mission activity.
+  A report without a mention does not establish improvement.
 - The detective name, reduced motion and suggestions are saved on the device
   with AsyncStorage (`services/preferences.ts`).
 
 See [backend schemas](../backend/app/schemas.py) for field definitions.
+
+## Phase 3 integration handoff
+
+The integration starts at main `3fb2aa8`. PR #7 owns selectable portraits and
+daily practice in the demo. PR #8 supplies live lead decisions, character
+details, timers, feedback, the mission queue, thinking animation and saved
+preferences. The separate case-file experiment remains on
+`codex/phase-3-case-files`. Only the artwork and selected interactions carry
+forward. No additional database migration or backend route is required beyond PR #8.
+
+### Walkthrough
+
+1. In default demo mode with visitor AI off, pick **I kept scrolling**, select
+   a mood and send. Confirm the discovery or close the reply and review it in
+   Dispatch. Dismissal asks for confirmation.
+2. Open The Scrollfather, inspect evidence and start a mission. Tick a step,
+   switch tabs and return. Pick an outcome. Check the next assignment,
+   Police Report and Case History. The two guided missions are local fixtures.
+   The other demo cases retain the daily checklist, notes and portrait picker.
+3. In connected mode use the backend setup above and its mission-flow
+   migration. A lead must meet the server's evidence requirements. Check the
+   countdown after reload, submit a result and verify the next assignment.
+   Once the plan ends, the API can repeat an earlier strategy under a new ID.
+   Report-driven completions also come from the server.
+4. In Academy check a custom recruit and its chosen portrait. Custom
+   recruits, portrait choices and XP are demo features. Server ranks and
+   streaks supersede those fixtures in connected mode.
+
+### Integration boundaries
+
+- [Identity](src/features/cases/identity.tsx) displays the connected and guided
+  case artwork. Each image sheet uses later, snooze, cloud and scroll in
+  reading order. Keep portrait keys stable when updating sheets. The existing
+  picker and recruit illustrations stay with the roster components.
+- [Session](src/features/session.tsx) reconciles confirmed actions even if
+  subsequent reads fail. The timer uses the server start timestamp. Checklist
+  ticks are per-session UI state inferred from multi-sentence instructions.
+  The API has no structured checklist or partial step writes.
+- The app reads the newest 50 reports and events. Older entries need pagination
+  in the UI. Full evidence is available after promotion. A discovery reply can
+  show its current quote before promotion. Visitor AI provides replies only.
+- Shared deployment still needs account wiring. Test mode requires a separately
+  configured test backend. Changing the frontend label alone cannot mock AI.
+
+### Rendered examples
+
+[Discovery](docs/phase3/discovery.png) · [Case](docs/phase3/case.png) ·
+[Checklist](docs/phase3/checklist.png) · [Resumed timer](docs/phase3/timer.png) ·
+[Desktop Dispatch](docs/phase3/desktop.png)
+
+These screenshots use synthetic data. Connected checks used localhost FastAPI,
+temporary PostgreSQL and the test suite’s FakeModel with one qualifying day
+configured for the walkthrough. The production model and shared login were
+outside that test.

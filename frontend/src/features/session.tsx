@@ -1,10 +1,17 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo } from 'react-native';
+import { useActiveJailMissions, useJailEvents } from './jail/mission-state';
+import { useCustomRecruits } from './academy/custom-recruits';
 import { configuredService } from '@/services/config';
 import type { Account } from '@/services/auth';
 import { explain, Unconfirmed } from '@/services/connected';
 import { visitorReport, VisitorError } from '@/services/visitor';
-import { defaults, loadPreferences, savePreferences, type Preferences } from '@/services/preferences';
+import {
+  defaults,
+  loadPreferences,
+  savePreferences,
+  type Preferences,
+} from '@/services/preferences';
 import type {
   Member,
   MissionResult,
@@ -18,7 +25,7 @@ import type {
 } from '@/services/precinct';
 
 export const sections = ['Missions', 'Police Report', 'Case History'] as const;
-export type Panel = (typeof sections)[number] | 'Menu' | 'Reaction' | 'Demo & AI';
+export type Panel = (typeof sections)[number] | 'Menu' | 'Discovery' | 'Reaction' | 'Demo & AI';
 const labels = {
   demo: 'Demo · Session only',
   test: 'Local API · Mock model',
@@ -41,6 +48,9 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [uncertain, setUncertain] = useState<Unconfirmed>();
   const [attempt, retry] = useState(0);
   const locked = useRef(false);
+  const demoTasks = useActiveJailMissions();
+  const dailyLog = useJailEvents();
+  const custom = useCustomRecruits();
   const connected = service.mode !== 'demo';
   const visitorAvailable = !connected && process.env.EXPO_PUBLIC_VISITOR_AI === '1';
   // Keep the key out of context, persisted storage, URLs and report history.
@@ -86,10 +96,12 @@ function useSessionState(service: PrecinctService, owner: string) {
 
   // One case action at a time. `busy` is the id of the lead or mission being changed.
   const [busy, setBusy] = useState<string>();
-  const acting = useRef(false);
+  const [checks, setChecks] = useState<Record<string, number[]>>({});
   const [caseFailure, setCaseFailure] = useState<{ id: string; text: string }>();
+  const [reveal, setReveal] = useState<Member>();
   const [discovered, setDiscovered] = useState<Record<string, Member>>({});
   const [outcome, setOutcome] = useState<{
+    id: string;
     title: string;
     memberId: string;
     result: MissionResult;
@@ -108,8 +120,11 @@ function useSessionState(service: PrecinctService, owner: string) {
     );
   }
   async function act(id: string, action: () => Promise<void>) {
-    if (acting.current) return;
-    acting.current = true;
+    if (locked.current || uncertain) {
+      setCaseFailure({ id, text: 'Finish the pending report at HQ first.' });
+      return;
+    }
+    locked.current = true;
     setBusy(id);
     setCaseFailure(undefined);
     try {
@@ -117,7 +132,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     } catch (err) {
       setCaseFailure({ id, text: explain(err, 'case') });
     } finally {
-      acting.current = false;
+      locked.current = false;
       setBusy(undefined);
     }
   }
@@ -125,23 +140,47 @@ function useSessionState(service: PrecinctService, owner: string) {
   const promote = (leadId: string) =>
     act(leadId, async () => {
       if (!cases) return;
-      const { member, ...rest } = await cases.promote(leadId);
-      refresh(rest);
+      const { member, assigned, ...rest } = await cases.promote(leadId);
+      // The POST succeeded even if a follow-up list request failed.
+      refresh({
+        ...rest,
+        members: rest.members ?? [
+          member,
+          ...(data?.members ?? []).filter((m) => m.id !== member.id),
+        ],
+        leads: rest.leads ?? data?.leads.filter((l) => l.id !== leadId),
+        missions: rest.missions ?? [
+          ...(assigned ?? []),
+          ...(data?.missions ?? []).filter((m) => m.memberId !== member.id),
+        ],
+      });
       setDiscovered((old) => ({ ...old, [leadId]: member }));
+      if (panel !== 'Reaction') {
+        setReveal(member);
+        setPanel('Discovery');
+      }
     });
   const dismiss = (leadId: string) =>
     act(leadId, async () => {
       if (!cases) return;
-      refresh(await cases.dismiss(leadId));
-      setReply((old) => old && { ...old, leads: old.leads.filter((l) => l.id !== leadId) });
+      const rest = await cases.dismiss(leadId);
+      refresh({ ...rest, leads: rest.leads ?? data?.leads.filter((l) => l.id !== leadId) });
+      setReply(
+        (old) =>
+          old && {
+            ...old,
+            habits: old.habits.filter((h) => h.leadId !== leadId),
+            leads: old.leads.filter((l) => l.id !== leadId),
+          },
+      );
     });
   const startMission = (id: string) =>
     act(id, async () => {
       if (!cases) return;
       const started = await cases.start(id);
+      setOutcome(undefined);
       setData(
-        (old) =>
-          old && { ...old, missions: old.missions.map((m) => (m.id === id ? started : m)) },
+        (old) => old && { ...old, missions: old.missions.map((m) => (m.id === id ? started : m)) },
       );
     });
   const finishMission = (id: string, result: MissionResult) =>
@@ -152,12 +191,15 @@ function useSessionState(service: PrecinctService, owner: string) {
       // If the refresh failed, still show the finished mission as done and the next one as open.
       refresh({
         ...rest,
+        members:
+          rest.members ??
+          data?.members.map((m) => updates.find((u) => u.member.id === m.id)?.member ?? m),
         missions: rest.missions ?? [
           ...(next ? [next] : []),
           ...(data?.missions.map((m) => (m.id === id ? { ...m, active: false, result } : m)) ?? []),
         ],
       });
-      setOutcome({ title: mission.title, memberId: mission.memberId, result, updates });
+      setOutcome({ id, title: mission.title, memberId: mission.memberId, result, updates });
     });
 
   function receive({ reports, response, members, missions, history, leads }: Receipt) {
@@ -167,14 +209,20 @@ function useSessionState(service: PrecinctService, owner: string) {
         old && {
           ...old,
           reports,
-          missions: missions ?? old.missions,
+          missions:
+            missions ??
+            old.missions.map((m) => response.missionsDone.find((done) => done.id === m.id) ?? m),
           history: history ?? old.history,
-          leads: leads ?? [...response.leads, ...old.leads],
+          leads: leads ?? [
+            ...response.leads,
+            ...old.leads.filter((l) => !response.leads.some((n) => n.id === l.id)),
+          ],
           members:
             members ??
             old.members.map((m) => response.updates.find((u) => u.member.id === m.id)?.member ?? m),
         },
     );
+    setOutcome(undefined);
     setReply(response);
     setUncertain(undefined);
     setDraft('');
@@ -226,10 +274,21 @@ function useSessionState(service: PrecinctService, owner: string) {
   }
   return {
     data,
+    missionCount:
+      (data?.missions.filter((m) => m.active).length ?? 0) + (connected ? 0 : demoTasks.length),
+    caseLog: connected
+      ? (data?.history ?? [])
+      : [...dailyLog, ...(data?.history ?? [])].sort((a, b) =>
+          (b.at ?? '').localeCompare(a.at ?? ''),
+        ),
+    roster: connected ? (data?.members ?? []) : [...(data?.members ?? []), ...custom],
+    checks,
+    setChecks,
     cases,
     busy,
     caseFailure,
     discovered,
+    reveal,
     outcome,
     clearOutcome: () => setOutcome(undefined),
     promote,

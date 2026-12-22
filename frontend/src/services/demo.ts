@@ -1,8 +1,9 @@
-import type { PrecinctService, Snapshot, Suspect } from './precinct';
+import type { Lead, Mission, Dossier, PrecinctService, Snapshot, Suspect } from './precinct';
 
 // Reserved for discovery. Never include undiscovered characters in the visible roster.
 export const scrollfather: Suspect = {
   id: 'scroll',
+  leadId: 'scroll',
   portrait: 'scroll',
   kind: 'jail',
   name: 'The Scrollfather',
@@ -107,25 +108,139 @@ const seed: Snapshot = {
   ],
 };
 let nextId = 0;
-// Deliberately stateless. The session owns the only copy of new reports.
-export const demo: PrecinctService = {
-  mode: 'demo',
-  async load() {
-    return seed;
-  },
-
-  async submit({ text, mood }, previous) {
-    const id = String(++nextId);
-    const reply =
-      mood <= 1
-        ? 'Thanks for checking in. Take things at your own pace today.'
-        : mood >= 4
-          ? 'Glad to hear from you, Detective. I’ve saved your note.'
-          : 'Got it, Detective. Your note is in the session log.';
-    const report = { id, text, mood, reply, flagged: false, createdAt: new Date().toISOString() };
-    return {
-      response: { id, reply, type: 'reply_only', flagged: false, habits: [], leads: [], updates: [], missionsDone: [] },
-      reports: [report, ...previous],
+// Keep the guided case scoped to one provider. Other demo characters keep
+// their daily practice and portrait controls from the original roster.
+export function createDemo(): PrecinctService {
+  let opened = false;
+  const evidence: Dossier['evidence'] = [];
+  const missions: Mission[] = [];
+  const history = [...seed.history];
+  const plan = [
+    'Put your phone out of reach. Open the task you meant to start.',
+    'Mute one distracting app. Work on your task for five minutes.',
+  ];
+  function assign() {
+    const title = plan[missions.length];
+    if (!title) return;
+    const next = {
+      id: 'scroll-' + missions.length,
+      memberId: scrollfather.id,
+      title,
+      active: true,
+      minutes: 5,
     };
-  },
-};
+    missions.unshift(next);
+    return next;
+  }
+  return {
+    cases: {
+      async promote(id) {
+        if (id !== 'scroll') throw Error('Unknown demo lead');
+        if (!opened) {
+          opened = true;
+          history.unshift({
+            id: 'opened',
+            memberId: id,
+            summary: 'Investigation opened',
+            at: new Date().toISOString(),
+          });
+          assign();
+        }
+        return { member: scrollfather, assigned: [...missions], history: [...history] };
+      },
+      async dismiss() {
+        evidence.length = 0;
+        return {};
+      },
+      async dossier() {
+        return {
+          triggers: ['Phone within reach'],
+          evidence: [...evidence],
+          missions: [...missions],
+        };
+      },
+      async start(id) {
+        const i = missions.findIndex((m) => m.id === id && m.active);
+        if (i < 0) throw Error('Mission unavailable');
+        const mission = missions[i];
+        return (missions[i] = {
+          ...mission,
+          startedAt: mission.startedAt ?? new Date().toISOString(),
+        });
+      },
+      async finish(id, result) {
+        const i = missions.findIndex((m) => m.id === id);
+        if (i < 0) throw Error('Unknown mission');
+        if (missions[i].active) {
+          missions[i] = { ...missions[i], active: false, result };
+          history.unshift({
+            id,
+            memberId: 'scroll',
+            mission: true,
+            at: new Date().toISOString(),
+            summary:
+              'Mission done · ' +
+              { worked: 'It worked', partly: 'Partly', didnt: 'Didn’t help' }[result],
+          });
+          assign();
+        }
+        return {
+          missions: [...missions],
+          history: [...history],
+          next: missions.find((m) => m.active),
+          updates: [],
+        };
+      },
+    },
+    mode: 'demo',
+    async load() {
+      return seed;
+    },
+
+    async submit({ text, mood }, previous) {
+      const id = String(++nextId);
+      const reply =
+        mood <= 1
+          ? 'Thanks for checking in. Take things at your own pace today.'
+          : mood >= 4
+            ? 'Glad to hear from you, Detective. I’ve saved your note.'
+            : 'Got it, Detective. Your note is in the session log.';
+      const report = { id, text, mood, reply, flagged: false, createdAt: new Date().toISOString() };
+      const match = /scroll(?:ing)?|social media/i.test(text);
+      if (match) evidence.unshift({ id, quote: text, day: report.createdAt.slice(0, 10) });
+      const habit = { key: 'scroll', kind: 'bad' as const, label: scrollfather.habit };
+      const leads: Lead[] =
+        match && !opened
+          ? [
+              {
+                ...habit,
+                id: 'scroll',
+                days: new Set(evidence.map((e) => e.day)).size,
+                count: evidence.length,
+                firstSeen: evidence[evidence.length - 1].day,
+                lastSeen: evidence[0].day,
+                announcement: 'Suspect found!',
+              },
+            ]
+          : [];
+      if (match)
+        report.reply = opened
+          ? 'I added your note to the Scrollfather’s file.'
+          : 'I spotted a scrolling pattern. Does it sound familiar?';
+      return {
+        response: {
+          id,
+          reply: report.reply,
+          type: match ? 'evidence_added' : 'reply_only',
+          flagged: false,
+          habits: match ? [{ ...habit, leadId: 'scroll', quote: text, confidence: 1 }] : [],
+          leads,
+          updates: [],
+          missionsDone: [],
+        },
+        reports: [report, ...previous],
+      };
+    },
+  };
+}
+export const demo = createDemo();

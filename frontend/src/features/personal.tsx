@@ -4,6 +4,7 @@ import { Officer } from '@/components/art/officer';
 import { Icon } from '@/components/art/symbols';
 import { Label, ListLink, Screen, center, row } from '@/components/ui';
 import { colors, palette, typeface } from '@/constants/precinct';
+import { getJailCaseStage, useJailMissionRevision } from './jail/mission-state';
 import { useSession } from './session';
 
 function NameField() {
@@ -42,7 +43,10 @@ function NameField() {
 function Stat({ value, label }: { value: number; label: string }) {
   return (
     <View
-      style={[center, { flex: 1, backgroundColor: palette.hq.panel, borderRadius: 16, paddingVertical: 14 }]}
+      style={[
+        center,
+        { flex: 1, backgroundColor: palette.hq.panel, borderRadius: 16, paddingVertical: 14 },
+      ]}
     >
       <Label size={24} weight="heavy" color={colors.gold}>
         {value}
@@ -54,11 +58,15 @@ function Stat({ value, label }: { value: number; label: string }) {
   );
 }
 export function Profile() {
-  const { data, name, setPanel, connected, modeLabel } = useSession();
-  const members = data?.members ?? [];
+  const { data, roster: members, name, setPanel, connected, modeLabel } = useSession();
+  useJailMissionRevision();
   const stats = [
     {
-      value: members.filter((m) => m.kind === 'jail' && ['Contained', 'Closed'].includes(m.stage)).length,
+      value: members.filter(
+        (m) =>
+          m.kind === 'jail' &&
+          ['Contained', 'Closed'].includes(connected ? m.stage : getJailCaseStage(m.id, m.stage)),
+      ).length,
       label: 'Suspects contained',
     },
     { value: members.filter((m) => m.kind === 'academy').length, label: 'Recruits' },
@@ -70,6 +78,9 @@ export function Profile() {
     <Screen title="Profile" back>
       <View style={[center, { gap: 8, paddingVertical: 22 }]}>
         <Icon name="hq" size={92} color={colors.gold} />
+        <Label size={12} color={colors.blue} weight="heavy" style={{ letterSpacing: 1.3 }}>
+          DETECTIVE NAME
+        </Label>
         <NameField key={name} />
         <Label color={colors.muted}>{modeLabel}</Label>
       </View>
@@ -114,9 +125,9 @@ export function Settings() {
       <Label color={colors.muted} size={14}>
         {connected
           ? 'Reports are saved on the server. Drafts reset when you reload.'
-          : 'Demo reports reset when you reload.'}{' '}
-        Your name and settings are saved on this device.{' '}
-        Device motion preferences always take priority.
+          : 'Demo progress and reports reset on reload.'}{' '}
+        Checklists reset on reload. Your name and settings are saved on this device. Device motion
+        preferences always take priority.
       </Label>
     </Screen>
   );

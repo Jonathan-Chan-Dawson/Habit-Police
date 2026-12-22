@@ -1,11 +1,11 @@
 import { connectedService } from './connected';
-import { demo } from './demo';
+import { createDemo } from './demo';
 import type { PrecinctService } from './precinct';
 import { userToken, type Account } from './auth';
 
 export function configuredService(account?: Account): PrecinctService {
   const mode = process.env.EXPO_PUBLIC_REPORT_MODE || 'demo';
-  if (mode === 'demo') return demo;
+  if (mode === 'demo') return createDemo();
   const loopback =
     typeof window === 'undefined' ||
     !window.location ||

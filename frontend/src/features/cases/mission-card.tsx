@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { Portrait } from '@/components/art/portrait';
+import { CasePortrait } from './identity';
+import { router } from 'expo-router';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { useSession } from '@/features/session';
@@ -50,10 +51,22 @@ function Timer({ startedAt, minutes }: { startedAt: string; minutes: number }) {
   );
 }
 
-export function MissionCard({ mission, showMember = true }: { mission: Mission; showMember?: boolean }) {
-  const { data, busy, startMission, finishMission, caseFailure } = useSession();
+export function MissionCard({
+  mission,
+  showMember = true,
+}: {
+  mission: Mission;
+  showMember?: boolean;
+}) {
+  const { data, busy, startMission, finishMission, caseFailure, setPanel, checks, setChecks } =
+    useSession();
   const member = data?.members.find((m) => m.id === mission.memberId);
   const theme = palette[member?.kind ?? 'hq'];
+  const checked = checks[mission.id] ?? [];
+  const steps = mission.title
+    .replace(/([.!?])\s+/g, '$1\n')
+    .split(/\n+/)
+    .filter(Boolean);
   const loading = busy === mission.id;
   const failure = caseFailure?.id === mission.id ? caseFailure.text : '';
   return (
@@ -63,13 +76,23 @@ export function MissionCard({ mission, showMember = true }: { mission: Mission; 
         borderRadius: 18,
         borderWidth: 1,
         borderColor: colors.line,
+        borderLeftWidth: 4,
+        borderLeftColor: theme.accent,
         padding: 16,
         gap: 12,
       }}
     >
       {showMember && member && (
-        <View style={row}>
-          <Portrait face={member.portrait} size={40} />
+        <Button
+          style={row}
+          onPress={() => {
+            setPanel(undefined);
+            router.push({ pathname: '/character', params: { id: member.id, tab: 'missions' } });
+          }}
+        >
+          <View style={{ overflow: 'hidden', borderRadius: 10 }}>
+            <CasePortrait member={member} size={54} />
+          </View>
           <View style={{ flex: 1 }}>
             <Label size={14} weight="heavy">
               {member.name}
@@ -78,11 +101,42 @@ export function MissionCard({ mission, showMember = true }: { mission: Mission; 
               {member.habit}
             </Label>
           </View>
-        </View>
+          <Label color={theme.accent} size={24}>
+            ›
+          </Label>
+        </Button>
       )}
-      <Label size={18} weight="bold">
-        {mission.title}
-      </Label>
+      {mission.startedAt && steps.length > 1 ? (
+        steps.map((step, i) => (
+          <Button
+            key={i}
+            accessibilityRole="checkbox"
+            aria-checked={checked.includes(i)}
+            style={row}
+            onPress={() =>
+              setChecks((old) => ({
+                ...old,
+                [mission.id]: checked.includes(i)
+                  ? checked.filter((n) => n !== i)
+                  : [...checked, i],
+              }))
+            }
+          >
+            <Label color={theme.accent} size={20}>
+              {checked.includes(i) ? '✓' : '○'}
+            </Label>
+            <Label
+              style={{ flex: 1, textDecorationLine: checked.includes(i) ? 'line-through' : 'none' }}
+            >
+              {step}
+            </Label>
+          </Button>
+        ))
+      ) : (
+        <Label size={18} weight="bold">
+          {mission.title}
+        </Label>
+      )}
       {mission.startedAt ? (
         <>
           <Timer startedAt={mission.startedAt} minutes={mission.minutes} />
@@ -143,11 +197,11 @@ export function MissionCard({ mission, showMember = true }: { mission: Mission; 
 const feedback: Record<MissionResult, string> = {
   worked: 'Nice work, Detective. It’s on the record.',
   partly: 'Some of it stuck. That’s useful evidence.',
-  didnt: 'Good to know. We’ll try a different angle.',
+  didnt: 'Thanks for trying it. That’s useful to know.',
 };
 /** What the last mission result changed. */
 export function MissionOutcome({ memberId }: { memberId?: string }) {
-  const { outcome, clearOutcome, motion } = useSession();
+  const { outcome, clearOutcome, motion, active } = useSession();
   if (!outcome || (memberId && outcome.memberId !== memberId)) return null;
   return (
     <View accessibilityLiveRegion="polite" style={{ gap: 10 }}>
@@ -156,7 +210,19 @@ export function MissionOutcome({ memberId }: { memberId?: string }) {
           <Label size={12} weight="heavy" color={colors.gold}>
             MISSION LOGGED · {resultLabel(outcome.result).toUpperCase()}
           </Label>
+          <Label weight="heavy" numberOfLines={2}>
+            {outcome.title}
+          </Label>
           <Label size={15}>{feedback[outcome.result]}</Label>
+          {active.some((m) => m.memberId === outcome.memberId) ? (
+            <Label color={colors.blue} size={14}>
+              Next mission ready below
+            </Label>
+          ) : (
+            <Label size={14} color={colors.blue}>
+              No further assignment on file.
+            </Label>
+          )}
         </View>
         <Button onPress={clearOutcome} style={[center, { width: 52 }]}>
           <Label size={14} weight="bold" color={colors.blue}>

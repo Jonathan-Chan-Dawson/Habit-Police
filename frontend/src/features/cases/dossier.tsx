@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { Portrait } from '@/components/art/portrait';
+import { Identity, usePhase } from './identity';
 import { Button, Label, Screen, Segments, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { useSession } from '@/features/session';
@@ -40,7 +40,8 @@ const day = (value: string) =>
   });
 
 function Status({ failure, reload }: { failure: string; reload: () => void }) {
-  if (!failure) return <ActivityIndicator accessibilityLabel="Opening the file" color={colors.blue} />;
+  if (!failure)
+    return <ActivityIndicator accessibilityLabel="Opening the file" color={colors.blue} />;
   return (
     <View style={{ gap: 8 }}>
       <Label accessibilityRole="alert" color={colors.gold}>
@@ -56,8 +57,12 @@ function Status({ failure, reload }: { failure: string; reload: () => void }) {
 }
 
 function Evidence({ dossier }: { dossier: Dossier }) {
+  if (!dossier.evidence.length) return <Label color={colors.muted}>No excerpts filed yet.</Label>;
   return dossier.evidence.map((e) => (
-    <View key={e.id} style={{ borderLeftWidth: 3, borderColor: colors.gold, paddingLeft: 12, gap: 2 }}>
+    <View
+      key={e.id}
+      style={{ borderLeftWidth: 3, borderColor: colors.gold, paddingLeft: 12, gap: 2 }}
+    >
       <Label size={13} color={colors.muted}>
         {day(e.day)} · You said
       </Label>
@@ -67,9 +72,11 @@ function Evidence({ dossier }: { dossier: Dossier }) {
 }
 
 function Missions({ member, dossier }: { member: Member; dossier: Dossier }) {
-  const { active } = useSession();
+  const { active, data, outcome } = useSession();
   const open = active.filter((m) => m.memberId === member.id);
-  const past = dossier.missions.filter((m) => !m.active);
+  const past = (data?.missions ?? dossier.missions).filter(
+    (m) => m.memberId === member.id && !m.active && m.id !== outcome?.id,
+  );
   return (
     <View style={{ gap: 12 }}>
       <MissionOutcome memberId={member.id} />
@@ -90,61 +97,93 @@ function Missions({ member, dossier }: { member: Member; dossier: Dossier }) {
   );
 }
 
-// Matches CONTAINED_AFTER_CLEAN_DAYS and CLOSED_AFTER_CLEAN_DAYS in the backend settings.
-const CONTAINED = 3;
-const CLOSED = 7;
-function CaseProgress({ suspect }: { suspect: Suspect }) {
-  const days = Math.min(CLOSED, suspect.cleanDays ?? 0);
+const steps = [
+  ['Detected', 'You chose to open a file for this habit.'],
+  ['Investigating', 'Review the evidence and look for possible triggers.'],
+  ['Testing', 'Try a strategy and record how it went.'],
+  ['Contained', 'The case has met the containment criteria.'],
+  ['Closed', 'Earlier evidence and strategies remain on file.'],
+] as const;
+function CaseTrail({ suspect }: { suspect: Suspect }) {
+  const phase = usePhase(suspect);
+  const current = phase === 'Jailbreak' ? 1 : steps.findIndex(([name]) => name === phase);
+  const [focus, inspect] = useState<number>();
   return (
-    <View style={{ gap: 7 }}>
-      <View style={{ flexDirection: 'row', gap: 4 }} accessible accessibilityLabel={`${days} of 7 clean days`}>
-        {Array.from({ length: CLOSED }, (_, i) => (
-          <View
-            key={i}
-            style={{
-              flex: 1,
-              height: 8,
-              borderRadius: 8,
-              backgroundColor: i < days ? (days >= CLOSED ? '#63d7ab' : colors.gold) : '#0004',
-            }}
-          />
+    <View style={{ gap: 5 }}>
+      <View style={{ flexDirection: 'row' }}>
+        {steps.map(([name], i) => (
+          <Button
+            key={name}
+            accessibilityLabel={
+              name + ', ' + (i < current ? 'completed' : i === current ? 'current' : 'upcoming')
+            }
+            onPress={() => inspect(focus === i ? undefined : i)}
+            style={{ flex: 1, alignItems: 'center', gap: 5 }}
+          >
+            <View
+              style={{
+                height: 3,
+                backgroundColor: i < current ? colors.gold : '#495065',
+                position: 'absolute',
+                left: i === 0 ? '50%' : 0,
+                right: i === 4 ? '50%' : 0,
+                top: 11,
+              }}
+            />
+            <View
+              style={[
+                center,
+                {
+                  borderRadius: 12,
+                  width: 24,
+                  height: 24,
+                  backgroundColor: i <= current ? colors.gold : '#42495c',
+                  borderWidth: focus === i ? 2 : 0,
+                  borderColor: colors.paper,
+                },
+              ]}
+            >
+              <Label size={12} weight="heavy" color={i <= current ? colors.ink : colors.paper}>
+                {i < current ? '✓' : i + 1}
+              </Label>
+            </View>
+            <Label size={11} color={i === current ? colors.gold : colors.muted} weight="bold">
+              {['Found', 'Investigate', 'Test', 'Contain', 'Close'][i]}
+            </Label>
+          </Button>
         ))}
       </View>
-      <Label size={13} color={colors.muted}>
-        {suspect.stage === 'Closed'
-          ? 'Case closed. A new sighting would be a jailbreak.'
-          : `${days} of ${CLOSED} clean days · contained at ${CONTAINED}, closed at ${CLOSED}`}
-      </Label>
+      {focus !== undefined && (
+        <Label size={14} color={colors.muted}>
+          {steps[focus][0]} · {steps[focus][1]}
+        </Label>
+      )}
     </View>
   );
 }
-
 const tabs = ['Overview', 'Evidence', 'Missions'] as const;
 /** A real suspect's file, built only from what the server knows. */
-export function LiveCaseFile({ suspect }: { suspect: Suspect }) {
-  const [tab, setTab] = useState<(typeof tabs)[number]>('Overview');
+export function LiveCaseFile({ suspect, missions }: { suspect: Suspect; missions?: boolean }) {
+  const [tab, setTab] = useState<(typeof tabs)[number]>(missions ? 'Missions' : 'Overview');
   const { dossier, failure, reload } = useDossier(suspect.id);
   const theme = palette.jail;
+  const { active } = useSession();
+  const mission = active.find((m) => m.memberId === suspect.id);
   return (
     <Screen title="Case file" area="jail" back>
-      <View style={[center, { gap: 5 }]}>
-        <View style={{ backgroundColor: '#434b66', borderRadius: 28, padding: 8 }}>
-          <Portrait face={suspect.portrait} size={132} />
-        </View>
-        <Label weight="heavy" size={26} style={{ textAlign: 'center' }}>
-          {suspect.name}
-        </Label>
-        <Label color={colors.muted}>{suspect.habit}</Label>
-        <Label size={13} weight="heavy" color={theme.accent}>
-          {suspect.stage.toUpperCase()}
-        </Label>
-      </View>
-      <CaseProgress suspect={suspect} />
+      <Identity member={suspect} />
+      {!!dossier && !!failure && <Status failure={failure} reload={reload} />}
       <Segments items={tabs} current={tab} onChange={setTab} area="jail" />
       {!dossier ? (
         <Status failure={failure} reload={reload} />
       ) : tab === 'Overview' ? (
         <View style={{ gap: 12 }}>
+          {suspect.stage === 'Jailbreak' && (
+            <Label weight="heavy" color="#ffad94">
+              Your earlier strategies are still on file.
+            </Label>
+          )}
+          <CaseTrail suspect={suspect} />
           <Label style={{ lineHeight: 24 }}>{suspect.quote}</Label>
           {!!dossier.triggers.length && (
             <Label weight="heavy" color={theme.accent}>
@@ -154,10 +193,25 @@ export function LiveCaseFile({ suspect }: { suspect: Suspect }) {
           {dossier.triggers.map((trigger) => (
             <Label key={trigger}>• {trigger}</Label>
           ))}
-          <Label size={13} color={colors.muted}>
-            A day is clean when you check in without this habit, or a mission works. The day it was last
-            seen never counts.
-          </Label>
+          {mission && <Label weight="bold">{mission.title}</Label>}
+          <Button
+            style={[center, { backgroundColor: theme.accent, borderRadius: 14 }]}
+            onPress={() => setTab('Missions')}
+          >
+            <Label color={colors.ink} weight="heavy">
+              {mission
+                ? mission.startedAt
+                  ? 'Resume mission'
+                  : 'View mission'
+                : 'Review strategies'}
+            </Label>
+          </Button>
+          {suspect.cleanDays !== undefined && (
+            <Label size={13} color={colors.muted}>
+              After the last sighting, days with a check-in or a successful mission qualify. A
+              missing mention doesn’t verify improvement.
+            </Label>
+          )}
         </View>
       ) : tab === 'Evidence' ? (
         <View style={{ gap: 14 }}>
@@ -175,6 +229,7 @@ export function RecruitFile({ member }: { member: Member }) {
   if (!dossier) return <Status failure={failure} reload={reload} />;
   return (
     <View style={{ gap: 16 }}>
+      {!!failure && <Status failure={failure} reload={reload} />}
       <Missions member={member} dossier={dossier} />
       <Label weight="heavy">Service record</Label>
       <Evidence dossier={dossier} />

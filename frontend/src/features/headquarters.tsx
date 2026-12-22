@@ -10,20 +10,29 @@ import {
 } from 'react-native';
 import { MoodPicker } from '@/components/mood';
 import { Officer } from '@/components/art/officer';
-import { Portrait } from '@/components/art/portrait';
+import { CasePortrait } from './cases/identity';
 import { Insignia, Icon } from '@/components/art/symbols';
 import { Label, Button, Screen, center, row } from '@/components/ui';
 import { colors, palette, typeface } from '@/constants/precinct';
 import type { Member } from '@/services/precinct';
 import { useSession } from './session';
+import { currentLevel, useDemoRevision } from './academy/demo-progress';
+import {
+  getAcademyPortrait,
+  getJailPortrait,
+  getJailCaseStage,
+  useJailMissionRevision,
+} from './jail/mission-state';
 import { Pondering, ThinkingNotes } from './thinking';
 
 type Department = Member['kind'];
 function Previews({ open, setOpen }: { open?: Department; setOpen: (value?: Department) => void }) {
-  const { data } = useSession();
+  useDemoRevision();
+  useJailMissionRevision();
+  const { roster: members, connected } = useSession();
   const { width, fontScale } = useWindowDimensions();
   const stacked = width < 345 || fontScale > 1.2;
-  const members = data?.members ?? [];
+
   return (
     <View style={{ gap: 8 }}>
       <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -84,16 +93,31 @@ function Previews({ open, setOpen }: { open?: Department; setOpen: (value?: Depa
                 style={[row, { paddingVertical: 4 }]}
                 onPress={() => router.push({ pathname: '/character', params: { id: m.id } })}
               >
-                <Portrait face={m.portrait} size={40} />
+                <CasePortrait
+                  member={
+                    connected || m.leadId
+                      ? m
+                      : {
+                          ...m,
+                          portrait:
+                            m.kind === 'jail'
+                              ? getJailPortrait(m.id, m.portrait)
+                              : getAcademyPortrait(m.id, m.portrait),
+                        }
+                  }
+                  size={40}
+                />
                 <Label size={14} weight="bold" style={{ flex: 1 }}>
                   {m.name}
                 </Label>
                 <Label color={colors.muted} size={13}>
                   {m.kind === 'jail'
-                    ? m.stage
+                    ? connected
+                      ? m.stage
+                      : getJailCaseStage(m.id, m.stage)
                     : m.source === 'server'
                       ? m.rank
-                      : `Level ${m.level}`}
+                      : `Level ${currentLevel(m.id, m.level)}`}
                 </Label>
               </Button>
             ))}
@@ -114,17 +138,18 @@ function Previews({ open, setOpen }: { open?: Department; setOpen: (value?: Depa
     </View>
   );
 }
-const chips = ['Bored', 'Distracted', 'Stressed', 'Small win'];
+const chips = ['I kept scrolling', 'I studied', 'I felt stressed'];
 function Composer({
   input,
 }: {
   input: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
 }) {
-  const { draft, setDraft, suggestions, submit, mood, setMood, pending, failure, uncertain } =
+  const { draft, setDraft, suggestions, submit, mood, setMood, pending, busy, failure, uncertain } =
     useSession();
   const [focused, focus] = useState(false);
   const { width } = useWindowDimensions();
-  const disabled = pending || !draft.trim() || mood === undefined;
+
+  const disabled = !!busy || pending || !draft.trim() || mood === undefined;
   function send() {
     if (disabled) return;
     Keyboard.dismiss();
@@ -248,6 +273,7 @@ function Composer({
 export default function Headquarters() {
   const {
     data,
+    name,
     visitorAvailable,
     visitorActive,
     setPanel,
@@ -312,7 +338,9 @@ export default function Headquarters() {
               : 'Thinking it over…'
             : happy
               ? 'Got it, Detective!'
-              : 'What’s up, Detective?'}
+              : name
+                ? 'What’s up, ' + name + '?'
+                : 'What’s up, Detective?'}
         </Label>
         {pending && !uncertain && <ThinkingNotes motion={motion} />}
         {!pending && !!data?.leads.length && (

@@ -36,7 +36,8 @@ export function explain(error: unknown, action: 'report' | 'case' = 'report') {
     return 'Check the API mode, server URL and user session.';
   if (error instanceof ApiError) {
     if (error.status === 409) return 'That report key was already used. Write the report again.';
-    if (error.status === 401 || error.status === 403) return 'Sign in again to access your reports.';
+    if (error.status === 401 || error.status === 403)
+      return 'Sign in again to access your reports.';
     if (error.status === 422) return 'Check the report, mood and time zone. Nothing was saved.';
     if (error.status === 503) return 'The service is unavailable. Try again shortly.';
   }
@@ -194,8 +195,8 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
     cases: {
       dossier: async (id) => mapDetail(await api.character(id)),
       async promote(id) {
-        const { member } = mapDetail(await api.promote(id));
-        return { ...(await extras()), member };
+        const { member, missions: assigned } = mapDetail(await api.promote(id));
+        return { ...(await extras()), member, assigned };
       },
       async dismiss(id) {
         await api.dismiss(id);

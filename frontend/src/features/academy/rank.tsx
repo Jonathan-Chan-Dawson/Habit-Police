@@ -47,13 +47,7 @@ export function RankLine({ member }: { member: Extract<Recruit, { source: 'serve
 }
 
 // Reuse the teammate's spring inside the reply instead of presenting a second modal.
-export function Promotion({
-  member,
-  motion,
-}: {
-  member: Extract<Recruit, { source: 'server' }>;
-  motion: boolean;
-}) {
+export function useRevealScale(motion: boolean) {
   const [scale] = useState(() => new Animated.Value(motion ? 0.8 : 1));
   useEffect(() => {
     if (!motion) {
@@ -68,6 +62,16 @@ export function Promotion({
     animation.start();
     return () => animation.stop();
   }, [scale, motion]);
+  return scale;
+}
+export function Promotion({
+  member,
+  motion,
+}: {
+  member: Extract<Recruit, { source: 'server' }>;
+  motion: boolean;
+}) {
+  const scale = useRevealScale(motion);
   return (
     <Animated.View
       style={[

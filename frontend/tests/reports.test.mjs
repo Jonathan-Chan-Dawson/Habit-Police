@@ -171,7 +171,10 @@ test('a missing, invalid or fractional mood, empty text or invalid zone never re
     { text: '  ' },
     { timezone: 'Mars/Base' },
   ]) {
-    await assert.rejects(service.submit({ ...input, ...change }, []), (error) => error.status === 422);
+    await assert.rejects(
+      service.submit({ ...input, ...change }, []),
+      (error) => error.status === 422,
+    );
   }
   assert.equal(writes.length, 0);
 });
@@ -179,7 +182,10 @@ test('authentication, validation, service and offline errors have distinct recov
   const messages = new Set([explain(new NetworkError('offline', false))]);
   for (const status of [401, 422, 503]) {
     const { service, writes } = fixture(() => Response.json({ detail: 'private' }, { status }));
-    await assert.rejects(service.submit(input, []), (e) => e instanceof ApiError && e.status === status);
+    await assert.rejects(
+      service.submit(input, []),
+      (e) => e instanceof ApiError && e.status === status,
+    );
     messages.add(explain(new ApiError(status)));
     assert.equal(writes.length, 1);
   }
@@ -213,7 +219,9 @@ test('a report missing from history is resent with the same idempotency key', as
         return Response.json(result);
       }
       first = false;
-      return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error())));
+      return new Promise((_, reject) =>
+        signal.addEventListener('abort', () => reject(new Error())),
+      );
     },
     () => rows,
     { timeoutMs: 10 },
@@ -241,7 +249,9 @@ test('missions, case history and portraits come from the server', async () => {
   assert.deepEqual(snapshot.missions, [
     { id: missionId, memberId, title: mission.text, active: true, minutes: 5 },
   ]);
-  assert.deepEqual(snapshot.history, [{ id: event.id, memberId, summary: 'Promoted' }]);
+  assert.deepEqual(snapshot.history, [
+    { id: event.id, memberId, at: event.created_at, mission: false, summary: 'Promoted' },
+  ]);
   const receipt = await service.submit(input, []);
   assert.equal(receipt.missions.length, 1);
   assert.equal(receipt.history[0].memberId, memberId);
@@ -277,7 +287,9 @@ test('dev accounts require loopback, shared sessions require HTTPS and a user to
   assert.throws(() =>
     connectedService({ ...local, mode: 'shared', getAccessToken: async () => 'token' }),
   );
-  assert.throws(() => connectedService({ ...local, mode: 'shared', baseUrl: 'https://shared.example' }));
+  assert.throws(() =>
+    connectedService({ ...local, mode: 'shared', baseUrl: 'https://shared.example' }),
+  );
 });
 test('demo keeps synthetic notes isolated and resets on reload', async () => {
   const receipt = await demo.submit({ ...input, mood: 5 }, []);

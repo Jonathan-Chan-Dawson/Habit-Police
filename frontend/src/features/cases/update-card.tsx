@@ -1,5 +1,5 @@
 import { View } from 'react-native';
-import { Portrait } from '@/components/art/portrait';
+import { CasePortrait } from './identity';
 import { Label, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { Promotion } from '@/features/academy/rank';
@@ -12,7 +12,13 @@ const copy = {
 } as const;
 
 /** A change to a character, caused by a report or a mission. */
-export function UpdateCard({ update: { event, member }, motion }: { update: Update; motion: boolean }) {
+export function UpdateCard({
+  update: { event, member },
+  motion,
+}: {
+  update: Update;
+  motion: boolean;
+}) {
   if (event === 'rank_up')
     return member.kind === 'academy' && member.source === 'server' ? (
       <Promotion motion={motion} member={member} />
@@ -20,7 +26,7 @@ export function UpdateCard({ update: { event, member }, motion }: { update: Upda
   const [title, text, color] = copy[event];
   return (
     <View style={[row, { padding: 14, borderRadius: 16, backgroundColor: palette.jail.panel }]}>
-      <Portrait face={member.portrait} size={52} />
+      <CasePortrait member={member} size={52} />
       <View style={{ flex: 1 }}>
         <Label size={12} weight="heavy" color={color}>
           {title}

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { connectedService, explain } from '../src/services/connected.ts';
 import { ApiError } from '../src/services/api.ts';
-import { demo } from '../src/services/demo.ts';
+import { createDemo } from '../src/services/demo.ts';
 import { clock, secondsLeft } from '../src/services/timer.ts';
 
 const uuid = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -43,7 +43,12 @@ const mission = {
   started_at: null,
   created_at: stamp,
 };
-const quote = (n, day) => ({ id: uuid(n), report_id: uuid(9), quote: 'quote ' + n, report_date: day });
+const quote = (n, day) => ({
+  id: uuid(n),
+  report_id: uuid(9),
+  quote: 'quote ' + n,
+  report_date: day,
+});
 const detail = {
   ...suspect,
   evidence: [quote(5, '2026-12-18'), quote(6, '2026-12-21')],
@@ -88,7 +93,10 @@ test('a case file shows the newest evidence first', async () => {
   const { service } = setup({}, { ['/characters/' + suspect.id]: detail });
   const file = await service.cases.dossier(suspect.id);
   assert.deepEqual(file.triggers, ['Phone in bed']);
-  assert.deepEqual(file.evidence.map((e) => e.day), ['2026-12-21', '2026-12-18']);
+  assert.deepEqual(
+    file.evidence.map((e) => e.day),
+    ['2026-12-21', '2026-12-18'],
+  );
   assert.equal(file.missions[0].memberId, suspect.id);
 });
 
@@ -121,6 +129,7 @@ test('a saved action still counts when the refresh after it fails', async () => 
   const opened = await service.cases.promote(lead.id);
   assert.equal(opened.member.id, suspect.id);
   assert.equal(opened.members, undefined);
+  assert.equal(opened.assigned[0].memberId, suspect.id);
 });
 
 test('a conflict explains the case instead of the report', async () => {
@@ -131,7 +140,32 @@ test('a conflict explains the case instead of the report', async () => {
   assert.match(explain(error), /report/);
 });
 
-test('the demo has no server actions', () => assert.equal(demo.cases, undefined));
+test('offline discovery, feedback and next mission stay in one demo session', async () => {
+  const demo = createDemo();
+  const input = { text: 'I kept scrolling', mood: 2, timezone: 'UTC' };
+  const first = await demo.submit(input, []);
+  const [lead] = first.response.leads;
+  await demo.cases.dismiss(lead.id);
+  const retry = await demo.submit(input, first.reports);
+  assert.equal(retry.response.leads.length, 1);
+  const { member, assigned } = await demo.cases.promote(lead.id);
+  assert.equal(member.leadId, lead.id);
+  assert.equal((await demo.cases.promote(lead.id)).assigned.length, 1);
+  const [mission] = assigned;
+  const started = await demo.cases.start(mission.id);
+  assert.equal((await demo.cases.start(mission.id)).startedAt, started.startedAt);
+  const done = await demo.cases.finish(mission.id, 'partly');
+  assert.equal(done.next.active, true);
+  assert.equal(done.missions[1].result, 'partly');
+  assert.equal((await demo.cases.finish(mission.id, 'partly')).history.length, done.history.length);
+  assert.equal((await demo.cases.finish(done.next.id, 'worked')).next, undefined);
+  assert.equal((await demo.submit(input, retry.reports)).response.leads.length, 0);
+  assert.equal((await demo.cases.dossier(member.id)).evidence.length, 2);
+  assert.equal(
+    (await createDemo().load()).members.some((m) => m.id === member.id),
+    false,
+  );
+});
 
 test('the timer follows the start time and never leaves its range', () => {
   const start = Date.parse(stamp);

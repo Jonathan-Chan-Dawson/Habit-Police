@@ -1,5 +1,22 @@
-export type Portrait = 'later' | 'snooze' | 'cloud' | 'scroll' | 'focus' | 'books' | 'riff' | 'strong' | 'mugshot-raccoon' | 'mugshot-sloth' | 'mugshot-cat' | 'mugshot-rabbit' | 'academy-raccoon' | 'academy-sloth' | 'academy-cat' | 'academy-rabbit';
+export type Portrait =
+  | 'later'
+  | 'snooze'
+  | 'cloud'
+  | 'scroll'
+  | 'focus'
+  | 'books'
+  | 'riff'
+  | 'strong'
+  | 'mugshot-raccoon'
+  | 'mugshot-sloth'
+  | 'mugshot-cat'
+  | 'mugshot-rabbit'
+  | 'academy-raccoon'
+  | 'academy-sloth'
+  | 'academy-cat'
+  | 'academy-rabbit';
 type Character = {
+  leadId?: string;
   id: string;
   portrait: Portrait;
   name: string;
@@ -46,7 +63,13 @@ export type Dossier = {
   evidence: { id: string; quote: string; day: string }[];
   missions: Mission[];
 };
-export type CaseEvent = { id: string; memberId: string; summary: string };
+export type CaseEvent = {
+  at?: string;
+  mission?: boolean;
+  id: string;
+  memberId: string;
+  summary: string;
+};
 export type Mood = 0 | 1 | 2 | 3 | 4 | 5;
 export type ReportInput = { text: string; mood: Mood; timezone: string };
 export type Report = {
@@ -101,10 +124,10 @@ export type PendingWrite = {
   knownIds: string[];
   response?: OfficerResponse;
 };
-// What the user can do with a case. Only a connected service has these. All are safe to repeat.
+// What the user can do with a case. The guided demo uses the same contract. All are safe to repeat.
 export interface CaseActions {
   dossier(memberId: string): Promise<Dossier>;
-  promote(leadId: string): Promise<Refresh & { member: Member }>;
+  promote(leadId: string): Promise<Refresh & { member: Member; assigned?: Mission[] }>;
   dismiss(leadId: string): Promise<Refresh>;
   start(missionId: string): Promise<Mission>;
   finish(
