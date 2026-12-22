@@ -266,9 +266,10 @@ export default function Headquarters() {
   }
   const { height, width } = useWindowDimensions();
   const [open, setOpen] = useState<Department>();
+  const footerSpace = visitorAvailable ? 24 : 0;
   const size = open
     ? Math.max(112, Math.min(205, height - 721))
-    : Math.max(130, Math.min(267, width * 0.74, height - 550 - (failure ? 66 : 0)));
+    : Math.max(130, Math.min(267, width * 0.74, height - 550 - footerSpace - (failure ? 66 : 0)));
   const happy = panel === 'Reaction' && !reply?.flagged;
   return (
     <Screen
