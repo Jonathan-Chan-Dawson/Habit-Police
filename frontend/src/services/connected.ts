@@ -3,11 +3,16 @@ import {
   characterSchema,
   eventSchema,
   inputSchema,
+  leadSchema,
+  mapDetail,
   mapEvent,
+  mapLead,
   mapMember,
   mapMission,
   mapReport,
   mapResult,
+  mapUpdate,
+  missionDoneSchema,
   missionSchema,
   reportSchema,
 } from './wire.ts';
@@ -21,7 +26,12 @@ export class Unconfirmed extends Error {
   }
 }
 
-export function explain(error: unknown) {
+export function explain(error: unknown, action: 'report' | 'case' = 'report') {
+  if (action === 'case' && error instanceof ApiError) {
+    if (error.status === 404 || error.status === 409)
+      return 'This case changed somewhere else. Reload to see the latest.';
+    if (error.status === 422) return 'HQ could not read that. Try again.';
+  }
   if (error instanceof Error && error.message === 'Missing API configuration')
     return 'Check the API mode, server URL and user session.';
   if (error instanceof ApiError) {
@@ -79,14 +89,21 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
       .parse(await api.events())
       .map(mapEvent);
   }
+  async function leads() {
+    return leadSchema
+      .array()
+      .parse(await api.readyLeads())
+      .map(mapLead);
+  }
   // A failed read after a saved write must not lose the write, so these fall back to undefined.
   async function extras() {
-    const [members, open, history] = await Promise.all([
+    const [members, open, history, ready] = await Promise.all([
       roster().catch(() => undefined),
       missions().catch(() => undefined),
       timeline().catch(() => undefined),
+      leads().catch(() => undefined),
     ]);
-    return { members, missions: open, history };
+    return { members, missions: open, history, leads: ready };
   }
   async function send(pending: PendingWrite) {
     try {
@@ -133,6 +150,7 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
         habits: [],
         leads: [],
         updates: [],
+        missionsDone: [],
       },
     };
   }
@@ -141,13 +159,21 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
     async load(): Promise<Snapshot> {
       const health = await api.health();
       if (health?.status !== 'ok') throw new Error('Health check failed');
-      const [reports, members, open, events] = await Promise.all([
+      const [reports, members, open, events, ready] = await Promise.all([
         history(),
         roster(),
         missions(),
         timeline(),
+        leads(),
       ]);
-      return { reports, members, history: events, missions: open, detective: 'Detective' };
+      return {
+        reports,
+        members,
+        history: events,
+        missions: open,
+        leads: ready,
+        detective: 'Detective',
+      };
     },
     async submit(raw, previous) {
       const validation = inputSchema.safeParse(raw);
@@ -165,6 +191,27 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
       throw new Unconfirmed(pending, 'history');
     },
     reconcile,
+    cases: {
+      dossier: async (id) => mapDetail(await api.character(id)),
+      async promote(id) {
+        const { member } = mapDetail(await api.promote(id));
+        return { ...(await extras()), member };
+      },
+      async dismiss(id) {
+        await api.dismiss(id);
+        return extras();
+      },
+      start: async (id) => mapMission(missionSchema.parse(await api.startMission(id))),
+      async finish(id, result) {
+        const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+        const done = missionDoneSchema.parse(await api.finishMission(id, result, timeZone));
+        return {
+          ...(await extras()),
+          next: done.next_mission ? mapMission(done.next_mission) : undefined,
+          updates: done.character_updates.map(mapUpdate),
+        };
+      },
+    },
   };
 }
 

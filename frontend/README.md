@@ -30,6 +30,7 @@ Paths below are relative to `src/`. Follow the
 | Reply and history | `features/reports.tsx` |
 | Roster and promotion animation | `features/roster.tsx`, `features/academy/rank.tsx` |
 | Draft, submit lock, recovery and account reset | `features/session.tsx` |
+| Discovery, missions, timers and live case files | `features/cases/` |
 | HTTP, validation and reconciliation | `services/api.ts`, `services/wire.ts`, `services/connected.ts` |
 | Mode selection and account identity | `services/config.ts`, `services/auth.ts` |
 | Shared types and offline examples | `services/precinct.ts`, `services/demo.ts` |
@@ -123,6 +124,8 @@ access. This branch does not include a sign-in screen.
    Never automatically retry a POST.
 6. `GET /missions` fills Dispatch's Missions tab and the badge count.
    `GET /events` fills Case History. Characters carry a `portrait_key`.
+7. `GET /leads?status=ready` fills the "Suspect found!" cards. **Open the case**
+   calls promote, which waits for the AI and can take as long as a report.
 
 ### Team decisions
 
@@ -131,8 +134,12 @@ access. This branch does not include a sign-in screen.
 - Portraits come from the server's `portrait_key`. An unknown key, or one that
   belongs to the other department, falls back to the name-based guess. XP
   remains demo-only.
-- Missions and Case History are live. Discovery (promoting ready leads) and
-  mission actions (recording a result) are not wired in the app yet; the
-  endpoints exist.
+- Discovery, missions, timers and case files are live. `features/cases/` holds
+  them, and `cases` in `services/connected.ts` holds the actions. The demo keeps
+  its own sample case files and mission rules in `features/jail/`.
+- The demo contains a case after 5 missions and closes it after 7. The server
+  uses 3 and 7 clean days. The team still has to pick one rule.
+- The detective name, reduced motion and suggestions are saved on the device
+  with AsyncStorage (`services/preferences.ts`).
 
 See [backend schemas](../backend/app/schemas.py) for field definitions.

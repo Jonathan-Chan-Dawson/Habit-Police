@@ -93,7 +93,7 @@ export function Screen({
             style={[center, { width: 44 }]}
             disabled={!data}
             accessibilityLabel={`Dispatch, ${active.length} active missions`}
-            onPress={() => setPanel(connected ? 'Police Report' : 'Missions')}
+            onPress={() => setPanel('Missions')}
           >
             <Icon name="missions" size={24} />
             {(!connected || active.length > 0) && (

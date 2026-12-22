@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type {
   CaseEvent,
+  Dossier,
+  Lead,
   Member,
   Mission,
   OfficerResponse,
@@ -74,6 +76,24 @@ export const leadSchema = z.object({
   last_seen: day,
   status: z.enum(['tracking', 'ready', 'promoted', 'dismissed']),
 });
+const updateSchema = z.object({
+  event: z.enum(['contained', 'closed', 'jailbreak', 'rank_up']),
+  character: characterSchema,
+});
+export const missionSchema = z.object({
+  id,
+  character_id: id,
+  text: z.string(),
+  status: z.enum(['open', 'done']),
+  result: z.enum(['worked', 'partly', 'didnt']).nullable(),
+  minutes: z.number().int().positive(),
+  started_at: timestamp.nullable(),
+  created_at: timestamp,
+});
+export const missionDoneSchema = missionSchema.extend({
+  next_mission: missionSchema.nullable(),
+  character_updates: z.array(updateSchema),
+});
 export const resultSchema = z.object({
   report_id: id,
   reply: z.string().min(1),
@@ -95,20 +115,14 @@ export const resultSchema = z.object({
       announcement: z.enum(['Suspect found!', 'Recruit found!']),
     }),
   ),
-  character_updates: z.array(
-    z.object({
-      event: z.enum(['contained', 'closed', 'jailbreak', 'rank_up']),
-      character: characterSchema,
-    }),
-  ),
+  character_updates: z.array(updateSchema),
+  missions_done: z.array(missionSchema).default([]),
 });
-export const missionSchema = z.object({
-  id,
-  character_id: id,
-  text: z.string(),
-  status: z.enum(['open', 'done']),
-  result: z.enum(['worked', 'partly', 'didnt']).nullable(),
-  created_at: timestamp,
+export const detailSchema = z.object({
+  character: characterSchema,
+  triggers: z.array(z.string()),
+  evidence: z.array(z.object({ id, quote: z.string(), report_date: day })),
+  missions: z.array(missionSchema),
 });
 export const eventSchema = z.object({
   id,
@@ -173,11 +187,46 @@ export function mapMember(c: ApiCharacter): Member {
   if (c.kind === 'recruit' && c.rank)
     return { ...common, kind: 'academy', source: 'server', rank: ranks[c.rank], streak: c.streak };
   if (c.kind === 'suspect' && c.status !== 'active')
-    return { ...common, kind: 'jail', stage: stages[c.status] };
+    return { ...common, kind: 'jail', stage: stages[c.status], cleanDays: c.clean_days };
   throw new Error('Invalid character state');
 }
 export function mapMission(m: ApiMission): Mission {
-  return { id: m.id, title: m.text, active: m.status === 'open' };
+  return {
+    id: m.id,
+    memberId: m.character_id,
+    title: m.text,
+    active: m.status === 'open',
+    minutes: m.minutes,
+    ...(m.started_at && { startedAt: m.started_at }),
+    ...(m.result && { result: m.result }),
+  };
+}
+export function mapLead(l: ApiLead): Lead {
+  return {
+    id: l.id,
+    key: l.habit_key,
+    label: l.label,
+    kind: l.kind,
+    days: l.distinct_days,
+    count: l.evidence_count,
+    announcement: l.kind === 'bad' ? 'Suspect found!' : 'Recruit found!',
+    firstSeen: l.first_seen,
+    lastSeen: l.last_seen,
+  };
+}
+export const mapUpdate = (u: z.infer<typeof updateSchema>) => ({
+  event: u.event,
+  member: mapMember(u.character),
+});
+export function mapDetail(raw: unknown): Dossier & { member: Member } {
+  // The server sends the character's own fields next to its evidence and missions.
+  const d = detailSchema.parse({ ...(raw as object), character: raw });
+  return {
+    member: mapMember(d.character),
+    triggers: d.triggers,
+    evidence: d.evidence.map((e) => ({ id: e.id, quote: e.quote, day: e.report_date })).reverse(),
+    missions: d.missions.map(mapMission).reverse(),
+  };
 }
 const outcomes = { worked: 'it worked', partly: 'partly worked', didnt: 'didn’t work' };
 export function mapEvent(e: ApiCaseEvent): CaseEvent {
@@ -216,17 +265,8 @@ export function mapResult(raw: unknown): OfficerResponse {
       quote: h.quote,
       confidence: h.confidence,
     })),
-    leads: r.newly_ready_leads.map((l) => ({
-      id: l.id,
-      key: l.habit_key,
-      label: l.label,
-      kind: l.kind,
-      days: l.distinct_days,
-      count: l.evidence_count,
-      announcement: l.announcement,
-      firstSeen: l.first_seen,
-      lastSeen: l.last_seen,
-    })),
-    updates: r.character_updates.map((u) => ({ event: u.event, member: mapMember(u.character) })),
+    leads: r.newly_ready_leads.map(mapLead),
+    updates: r.character_updates.map(mapUpdate),
+    missionsDone: r.missions_done.map(mapMission),
   };
 }

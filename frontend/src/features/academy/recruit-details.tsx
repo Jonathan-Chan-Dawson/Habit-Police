@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Animated, View } from 'react-native';
 
 import { Button, Label, center, row } from '@/components/ui';
@@ -6,8 +6,9 @@ import { colors, palette } from '@/constants/precinct';
 import { CelebrationModal, type Celebration } from '@/features/academy/celebration-modal';
 import { useCustomRecruits } from '@/features/academy/custom-recruits';
 import {
-    saveDemoProgress,
-    useDemoProgress
+  allPracticedToday,
+  saveDemoProgress,
+  useDemoProgress,
 } from '@/features/academy/demo-progress';
 import { useSession } from '@/features/session';
 import type { Rank, Recruit } from '@/services/precinct';
@@ -68,7 +69,7 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
   // Level and XP live in a shared store so the Academy list shows the same numbers.
   const { level, xp, day } = useDemoProgress(member.id, member);
   const [celebrations, setCelebrations] = useState<Celebration[]>([]);
-  const fill = useRef(new Animated.Value(xp)).current;
+  const [fill] = useState(() => new Animated.Value(xp));
   const practicedToday = day === new Date().toDateString();
 
   useEffect(() => {
@@ -99,12 +100,18 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
     saveDemoProgress(member.id, { level: nextLevel, xp: nextXp, day: today });
 
     // Celebrate once every demo recruit has practiced today.
-        const rosterIds = [
+    const rosterIds = [
       ...(data?.members
         .filter((m) => m.kind === 'academy' && m.source === 'demo')
         .map((m) => m.id) ?? []),
       ...custom.map((m) => m.id),
     ];
+    if (allPracticedToday(rosterIds, today)) {
+      wins.push({
+        title: '🏅 Full roster!',
+        message: 'Every recruit practiced today. Great work, Officer!',
+      });
+    }
 
     if (wins.length > 0) setCelebrations((current) => [...current, ...wins]);
   }

@@ -16,6 +16,7 @@ import { Label, Button, Screen, center, row } from '@/components/ui';
 import { colors, palette, typeface } from '@/constants/precinct';
 import type { Member } from '@/services/precinct';
 import { useSession } from './session';
+import { Pondering, ThinkingNotes } from './thinking';
 
 type Department = Member['kind'];
 function Previews({ open, setOpen }: { open?: Department; setOpen: (value?: Department) => void }) {
@@ -246,6 +247,7 @@ function Composer({
 }
 export default function Headquarters() {
   const {
+    data,
     visitorAvailable,
     visitorActive,
     setPanel,
@@ -266,7 +268,8 @@ export default function Headquarters() {
   }
   const { height, width } = useWindowDimensions();
   const [open, setOpen] = useState<Department>();
-  const footerSpace = visitorAvailable ? 24 : 0;
+  // Extra lines under Officer Bean shrink him instead of pushing the composer off screen.
+  const footerSpace = (visitorAvailable ? 24 : 0) + (pending ? 64 : data?.leads.length ? 44 : 0);
   const size = open
     ? Math.max(112, Math.min(205, height - 721))
     : Math.max(130, Math.min(267, width * 0.74, height - 550 - footerSpace - (failure ? 66 : 0)));
@@ -281,7 +284,9 @@ export default function Headquarters() {
     >
       <Previews open={open} setOpen={setOpen} />
       <View style={[center, { flexGrow: 1, paddingVertical: open ? 0 : 3 }]}>
-        <Officer size={size} thinking={pending} happy={happy} motion={motion} />
+        <Pondering active={pending} motion={motion}>
+          <Officer size={size} thinking={pending} happy={happy} motion={motion} />
+        </Pondering>
         <View style={[row, { gap: 7, marginTop: 6 }]}>
           <View
             style={{
@@ -309,6 +314,20 @@ export default function Headquarters() {
               ? 'Got it, Detective!'
               : 'What’s up, Detective?'}
         </Label>
+        {pending && !uncertain && <ThinkingNotes motion={motion} />}
+        {!pending && !!data?.leads.length && (
+          <Button
+            onPress={() => setPanel('Missions')}
+            style={[row, { gap: 6, paddingHorizontal: 14 }]}
+          >
+            <Label size={14} weight="heavy" color={colors.gold}>
+              {data.leads.length === 1
+                ? data.leads[0].announcement + ' Take a look'
+                : data.leads.length + ' new faces to review'}
+            </Label>
+            <Icon name="right" size={14} color={colors.gold} />
+          </Button>
+        )}
       </View>
       <Composer input={input} />
       {visitorAvailable ? (

@@ -1,0 +1,143 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { connectedService, explain } from '../src/services/connected.ts';
+import { ApiError } from '../src/services/api.ts';
+import { demo } from '../src/services/demo.ts';
+import { clock, secondsLeft } from '../src/services/timer.ts';
+
+const uuid = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
+const stamp = '2026-12-21T12:10:00+00:00';
+const suspect = {
+  id: uuid(1),
+  lead_id: uuid(2),
+  name: 'Baron Von Scroll',
+  title: 'Late-night scrolling',
+  kind: 'suspect',
+  status: 'investigating',
+  rank: null,
+  streak: 0,
+  clean_days: 2,
+  created_at: stamp,
+  triggers: ['Phone in bed'],
+  portrait_key: 'scroll',
+  description: 'He never sleeps.',
+};
+const lead = {
+  id: uuid(2),
+  habit_key: 'scrolling',
+  label: 'Late-night scrolling',
+  kind: 'bad',
+  evidence_count: 4,
+  distinct_days: 3,
+  first_seen: '2026-12-18',
+  last_seen: '2026-12-21',
+  status: 'ready',
+};
+const mission = {
+  id: uuid(3),
+  character_id: uuid(1),
+  text: 'Charge your phone in the hall',
+  status: 'open',
+  result: null,
+  minutes: 5,
+  started_at: null,
+  created_at: stamp,
+};
+const quote = (n, day) => ({ id: uuid(n), report_id: uuid(9), quote: 'quote ' + n, report_date: day });
+const detail = {
+  ...suspect,
+  evidence: [quote(5, '2026-12-18'), quote(6, '2026-12-21')],
+  missions: [mission],
+};
+
+function setup(posts = {}, reads = {}) {
+  const writes = [];
+  const service = connectedService({
+    mode: 'test',
+    development: true,
+    baseUrl: 'http://127.0.0.1:8000',
+    transport: async (url, { method, body }) => {
+      const path = new URL(url).pathname;
+      if (method === 'POST') {
+        writes.push([path, JSON.parse(body)]);
+        return Response.json(posts[path] ?? {}, { status: posts[path] ? 200 : 409 });
+      }
+      if (path in reads) return Response.json(reads[path]);
+      return Response.json(path === '/health' ? { status: 'ok' } : []);
+    },
+  });
+  return { service, writes };
+}
+
+test('a ready lead survives a reload and can become a character', async () => {
+  const { service, writes } = setup(
+    { [`/leads/${lead.id}/promote`]: detail },
+    { '/leads': [lead], '/jail': [suspect] },
+  );
+  const [ready] = (await service.load()).leads;
+  assert.equal(ready.announcement, 'Suspect found!');
+  assert.equal(ready.days, 3);
+  const opened = await service.cases.promote(ready.id);
+  assert.equal(opened.member.name, suspect.name);
+  assert.equal(opened.member.cleanDays, 2);
+  assert.equal(opened.members.length, 1);
+  assert.deepEqual(writes, [[`/leads/${lead.id}/promote`, {}]]);
+});
+
+test('a case file shows the newest evidence first', async () => {
+  const { service } = setup({}, { ['/characters/' + suspect.id]: detail });
+  const file = await service.cases.dossier(suspect.id);
+  assert.deepEqual(file.triggers, ['Phone in bed']);
+  assert.deepEqual(file.evidence.map((e) => e.day), ['2026-12-21', '2026-12-18']);
+  assert.equal(file.missions[0].memberId, suspect.id);
+});
+
+test('a mission can be started and finished, and brings the next one', async () => {
+  const url = '/missions/' + mission.id;
+  const { service, writes } = setup({
+    [url + '/start']: { ...mission, started_at: stamp },
+    [url + '/result']: {
+      ...mission,
+      status: 'done',
+      result: 'worked',
+      next_mission: { ...mission, id: uuid(4), text: 'Read a page' },
+      character_updates: [{ event: 'contained', character: { ...suspect, status: 'contained' } }],
+    },
+  });
+  assert.equal((await service.cases.start(mission.id)).startedAt, stamp);
+  const done = await service.cases.finish(mission.id, 'worked');
+  assert.equal(done.next.title, 'Read a page');
+  assert.equal(done.updates[0].member.stage, 'Contained');
+  assert.equal(writes[1][1].result, 'worked');
+  // The day a mission counts for is the user's, not the server's.
+  assert.equal(writes[1][1].timezone, Intl.DateTimeFormat().resolvedOptions().timeZone);
+});
+
+test('a saved action still counts when the refresh after it fails', async () => {
+  const { service } = setup(
+    { [`/leads/${lead.id}/promote`]: detail },
+    { '/jail': [{ broken: true }] },
+  );
+  const opened = await service.cases.promote(lead.id);
+  assert.equal(opened.member.id, suspect.id);
+  assert.equal(opened.members, undefined);
+});
+
+test('a conflict explains the case instead of the report', async () => {
+  const { service } = setup();
+  const error = await service.cases.start(mission.id).catch((e) => e);
+  assert(error instanceof ApiError);
+  assert.match(explain(error, 'case'), /changed somewhere else/);
+  assert.match(explain(error), /report/);
+});
+
+test('the demo has no server actions', () => assert.equal(demo.cases, undefined));
+
+test('the timer follows the start time and never leaves its range', () => {
+  const start = Date.parse(stamp);
+  assert.equal(secondsLeft(stamp, 5, start + 60_000), 240);
+  assert.equal(secondsLeft(stamp, 5, start - 60_000), 300);
+  assert.equal(secondsLeft(stamp, 5, start + 3_600_000), 0);
+  assert.equal(clock(240), '4:00');
+  assert.equal(clock(9), '0:09');
+});

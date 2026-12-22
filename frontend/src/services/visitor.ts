@@ -29,7 +29,7 @@ export async function visitorReport(
     const { reply, flagged } = analysis.parse(await response.json());
     const id = 'visitor-' + Date.now();
     return {
-      response: { id, reply, flagged, type: 'reply_only', habits: [], updates: [], leads: [] },
+      response: { id, reply, flagged, type: 'reply_only', habits: [], updates: [], leads: [], missionsDone: [] },
       reports: [
         { id, text, mood, reply, flagged, visitor: true, createdAt: new Date().toISOString() },
         ...previous,

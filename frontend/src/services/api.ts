@@ -1,25 +1,6 @@
-import type { ReportInput } from './precinct';
+import type { MissionResult, ReportInput } from './precinct';
 import type { ApiCaseEvent, ApiCharacter, ApiLead, ApiMission, ApiReport } from './wire';
 export type { ApiCaseEvent, ApiCharacter, ApiLead, ApiMission, ApiReport } from './wire';
-export type ApiCharacterDetail = ApiCharacter & {
-  evidence: {
-    id: string;
-    report_id: string;
-    quote: string;
-    note: string | null;
-    report_date: string;
-    created_at: string;
-  }[];
-  missions: {
-    id: string;
-    character_id: string;
-    text: string;
-    status: 'open' | 'done';
-    result: 'worked' | 'partly' | 'didnt' | null;
-    created_at: string;
-  }[];
-};
-
 export class ApiError extends Error {
   readonly status: number;
   constructor(status: number) {
@@ -42,7 +23,7 @@ export class NetworkError extends Error {
   }
 }
 
-export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutMs = 60000 }: Options) {
+export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutMs }: Options) {
   const base = baseUrl.trim().replace(/\/+$/, '');
   if (!/^https?:\/\/[^/?#]+(?:\/[^?#]*)?$/i.test(base))
     throw new Error('A backend base URL is required');
@@ -50,8 +31,10 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
   async function request<T>(
     path: string,
     signal?: AbortSignal,
-    body?: ReportInput,
+    body?: object,
     idempotencyKey?: string,
+    // The server waits up to 90 seconds for the AI. Giving up sooner would lose its answer.
+    wait = 30000,
   ): Promise<T> {
     const headers = new Headers({ Accept: 'application/json' });
     if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
@@ -67,7 +50,7 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
     const abort = () => controller.abort();
     if (signal?.aborted) abort();
     signal?.addEventListener('abort', abort);
-    const timer = setTimeout(abort, timeoutMs);
+    const timer = setTimeout(abort, timeoutMs ?? wait);
     try {
       const response = await transport(base + path, {
         headers,
@@ -95,13 +78,22 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
     reports: (offset = 0, signal?: AbortSignal) =>
       request<ApiReport[]>('/reports?limit=50&offset=' + offset, signal),
     character: (id: string, signal?: AbortSignal) =>
-      request<ApiCharacterDetail>('/characters/' + encodeURIComponent(id), signal),
+      request<unknown>('/characters/' + encodeURIComponent(id), signal),
     missions: (status?: 'open' | 'done', signal?: AbortSignal) =>
       request<ApiMission[]>('/missions' + (status ? '?status=' + status : ''), signal),
     events: (offset = 0, signal?: AbortSignal) =>
       request<ApiCaseEvent[]>('/events?limit=50&offset=' + offset, signal),
     // The same key on a resend makes the server return the first result instead of saving again.
     submit: (input: ReportInput, idempotencyKey?: string) =>
-      request<unknown>('/reports', undefined, input, idempotencyKey),
+      request<unknown>('/reports', undefined, input, idempotencyKey, 100000),
+    // The server treats a repeat of any of these as the same action.
+    promote: (id: string) =>
+      request<unknown>(`/leads/${encodeURIComponent(id)}/promote`, undefined, {}, undefined, 100000),
+    dismiss: (id: string) =>
+      request<unknown>(`/leads/${encodeURIComponent(id)}/dismiss`, undefined, {}),
+    startMission: (id: string) =>
+      request<unknown>(`/missions/${encodeURIComponent(id)}/start`, undefined, {}),
+    finishMission: (id: string, result: MissionResult, timezone: string) =>
+      request<unknown>(`/missions/${encodeURIComponent(id)}/result`, undefined, { result, timezone }),
   };
 }
