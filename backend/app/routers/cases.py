@@ -1,19 +1,21 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 
 from app.ai.client import HabitAI, get_ai
 from app.auth import UserId
 from app.db import transaction
-from app.repositories import characters, leads
+from app.repositories import characters, events, leads, missions
 from app.schemas import (
+    CaseEvent,
     Character,
     CharacterDetail,
     Lead,
     LeadStatus,
     Mission,
     MissionResultBody,
+    MissionStatus,
 )
 from app.services import cases
 
@@ -51,6 +53,24 @@ def academy(user_id: UserId):
 @router.get("/characters/{character_id}", response_model=CharacterDetail, tags=["characters"])
 def get_character(character_id: UUID, user_id: UserId):
     return cases.character_detail(user_id, character_id)
+
+
+@router.get("/missions", response_model=list[Mission], tags=["missions"])
+def list_missions(user_id: UserId, status: MissionStatus | None = None):
+    """All missions across characters, newest first. `status=open` gives the open count."""
+    with transaction() as conn:
+        return missions.list_for_user(conn, user_id, status)
+
+
+@router.get("/events", response_model=list[CaseEvent], tags=["characters"])
+def list_events(
+    user_id: UserId,
+    limit: Annotated[int, Query(ge=1, le=100)] = 50,
+    offset: Annotated[int, Query(ge=0)] = 0,
+):
+    """The case timeline, newest first."""
+    with transaction() as conn:
+        return events.list_for_user(conn, user_id, limit, offset)
 
 
 @router.post("/missions/{mission_id}/result", response_model=Mission, tags=["missions"])

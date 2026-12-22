@@ -18,7 +18,7 @@ export type Recruit = Character & { kind: 'academy' } & (
   );
 export type Member = Suspect | Recruit;
 export type Mission = { id: string; title: string; active: boolean };
-export type CaseEvent = { id: string; suspectId: string; summary: string };
+export type CaseEvent = { id: string; memberId: string; summary: string };
 export type Mood = 0 | 1 | 2 | 3 | 4 | 5;
 export type ReportInput = { text: string; mood: Mood; timezone: string };
 export type Report = {
@@ -62,8 +62,20 @@ export type OfficerResponse = {
   }[];
   updates: { event: 'contained' | 'closed' | 'jailbreak' | 'rank_up'; member: Member }[];
 };
-export type Receipt = { members?: Member[]; response: OfficerResponse; reports: Report[] };
-export type PendingWrite = { input: ReportInput; knownIds: string[]; response?: OfficerResponse };
+export type Receipt = {
+  members?: Member[];
+  missions?: Mission[];
+  history?: CaseEvent[];
+  response: OfficerResponse;
+  reports: Report[];
+};
+// `key` is sent as Idempotency-Key, so the same write can be resent without saving it twice.
+export type PendingWrite = {
+  input: ReportInput;
+  key?: string;
+  knownIds: string[];
+  response?: OfficerResponse;
+};
 export interface PrecinctService {
   mode: 'demo' | 'local' | 'shared' | 'test';
   load(): Promise<Snapshot>;

@@ -16,7 +16,7 @@ from app.main import app
 
 URL = "https://example.supabase.co"
 SECRET = "test-secret-that-is-at-least-32-bytes-long"
-TABLES = ("reports", "leads", "evidence", "characters", "missions")
+TABLES = ("reports", "leads", "evidence", "characters", "missions", "case_events")
 
 
 @pytest.fixture
@@ -109,8 +109,8 @@ def test_row_level_security(world, conn, make_user):
                 for table in TABLES
             ]
 
-    assert counts(world.user_id) == [3, 1, 3, 1, 1]
-    assert counts(make_user()) == [0, 0, 0, 0, 0]
+    assert counts(world.user_id) == [3, 1, 3, 1, 1, 1]
+    assert counts(make_user()) == [0, 0, 0, 0, 0, 0]
     for table in TABLES:
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute("set local role authenticated")

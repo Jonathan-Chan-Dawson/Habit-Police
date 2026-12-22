@@ -1,6 +1,6 @@
 import type { ReportInput } from './precinct';
-import type { ApiCharacter, ApiLead, ApiReport } from './wire';
-export type { ApiCharacter, ApiLead, ApiReport } from './wire';
+import type { ApiCaseEvent, ApiCharacter, ApiLead, ApiMission, ApiReport } from './wire';
+export type { ApiCaseEvent, ApiCharacter, ApiLead, ApiMission, ApiReport } from './wire';
 export type ApiCharacterDetail = ApiCharacter & {
   evidence: {
     id: string;
@@ -47,8 +47,14 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
   if (!/^https?:\/\/[^/?#]+(?:\/[^?#]*)?$/i.test(base))
     throw new Error('A backend base URL is required');
 
-  async function request<T>(path: string, signal?: AbortSignal, body?: ReportInput): Promise<T> {
+  async function request<T>(
+    path: string,
+    signal?: AbortSignal,
+    body?: ReportInput,
+    idempotencyKey?: string,
+  ): Promise<T> {
     const headers = new Headers({ Accept: 'application/json' });
+    if (idempotencyKey) headers.set('Idempotency-Key', idempotencyKey);
     if (getAccessToken && path !== '/health') {
       const token = await getAccessToken();
       if (!token.trim()) throw new Error('Missing access token');
@@ -90,6 +96,12 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
       request<ApiReport[]>('/reports?limit=50&offset=' + offset, signal),
     character: (id: string, signal?: AbortSignal) =>
       request<ApiCharacterDetail>('/characters/' + encodeURIComponent(id), signal),
-    submit: (input: ReportInput) => request<unknown>('/reports', undefined, input),
+    missions: (status?: 'open' | 'done', signal?: AbortSignal) =>
+      request<ApiMission[]>('/missions' + (status ? '?status=' + status : ''), signal),
+    events: (offset = 0, signal?: AbortSignal) =>
+      request<ApiCaseEvent[]>('/events?limit=50&offset=' + offset, signal),
+    // The same key on a resend makes the server return the first result instead of saving again.
+    submit: (input: ReportInput, idempotencyKey?: string) =>
+      request<unknown>('/reports', undefined, input, idempotencyKey),
   };
 }

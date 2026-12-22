@@ -5,7 +5,7 @@ from langchain_core.runnables import RunnableLambda
 from app.ai.client import MAX_ATTEMPTS, AIUnavailable, HabitAI
 from app.ai.models import RecruitProfile
 
-GOOD = RecruitProfile(name="Captain Stride", description="Always up early.")
+GOOD = RecruitProfile(name="Captain Stride", description="Always up early.", portrait_key="strong")
 
 
 class ScriptedModel:
