@@ -1,12 +1,13 @@
+import { Portrait } from '@/components/art/portrait';
+import { Icon, Insignia } from '@/components/art/symbols';
+import { Button, Label, Screen, Segments, center, row } from '@/components/ui';
+import { colors, palette } from '@/constants/precinct';
+import type { Member } from '@/services/precinct';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Portrait } from '@/components/art/portrait';
-import { Icon, Insignia } from '@/components/art/symbols';
-import { Label, Button, Segments, Screen, center, row } from '@/components/ui';
-import { colors, palette } from '@/constants/precinct';
-import type { Member } from '@/services/precinct';
-import { RankLine, EmptyAcademy } from './academy/rank';
+import { EmptyAcademy, RankLine } from './academy/rank';
+import { RecruitDetails } from './academy/recruit-details';
 import { useSession } from './session';
 
 function Progress({ member: m }: { member: Member }) {
@@ -197,6 +198,7 @@ export function CharacterProfile() {
           <Label>{m.tip}</Label>
         </View>
       )}
+      {m.kind === 'academy' && <RecruitDetails member={m} />}
     </Screen>
   );
 }
