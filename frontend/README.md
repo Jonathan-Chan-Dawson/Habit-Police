@@ -1,5 +1,20 @@
 # Habit Police frontend
 
+## Vercel demo
+
+The public build enables **Demo & AI** with `EXPO_PUBLIC_VISITOR_AI=1`.
+Sample replies work without credentials. An optional xKiro key lives in tab
+memory until disconnect or reload. Each AI submission sends only the current
+note, mood and bearer key to `/api/analyze`. The function calls the team's
+report analyzer with a per-request client. No team key, database, login or
+model fallback is configured for this endpoint. Never log authorization
+headers or bodies. Disconnect keeps session history. Reload clears it.
+
+The web build and Python function deploy together from the repo root.
+Static Expo hosting alone cannot serve the function. Keep team credentials
+in the local backend environment. Keep the demo opt-in flag off for ordinary
+Expo development.
+
 Run Expo from this folder with Node 24. Start with `npm ci` and `npm run web`.
 See the [project guide](../README.md) for backend setup and other platforms.
 

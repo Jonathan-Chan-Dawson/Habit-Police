@@ -70,7 +70,7 @@ export function ReportHistory() {
           <Label weight="bold">{r.text}</Label>
           <View style={{ borderLeftWidth: 3, borderColor: colors.blue, paddingLeft: 12, gap: 3 }}>
             <Label size={13} color={colors.blue} weight="bold">
-              Officer Bean
+              Officer Bean{connected ? '' : r.visitor ? ' · xKiro AI' : ' · Demo'}
             </Label>
             <Label size={15}>{r.reply}</Label>
           </View>

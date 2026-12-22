@@ -3,10 +3,11 @@ import { AccessibilityInfo } from 'react-native';
 import { configuredService } from '@/services/config';
 import type { Account } from '@/services/auth';
 import { explain, Unconfirmed } from '@/services/connected';
+import { visitorReport, VisitorError } from '@/services/visitor';
 import type { Mood, OfficerResponse, PrecinctService, Receipt, Snapshot } from '@/services/precinct';
 
 export const sections = ['Missions', 'Police Report', 'Case History'] as const;
-export type Panel = (typeof sections)[number] | 'Menu' | 'Reaction';
+export type Panel = (typeof sections)[number] | 'Menu' | 'Reaction' | 'Demo & AI';
 const labels = {
   demo: 'Demo · Session only',
   test: 'Local API · Mock model',
@@ -30,6 +31,16 @@ function useSessionState(service: PrecinctService) {
   const [attempt, retry] = useState(0);
   const locked = useRef(false);
   const connected = service.mode !== 'demo';
+  const visitorAvailable = !connected && process.env.EXPO_PUBLIC_VISITOR_AI === '1';
+  // Keep the key out of context, persisted storage, URLs and report history.
+  const visitorKey = useRef('');
+  const [visitorActive, setVisitorActive] = useState(false);
+  function changeVisitorKey(key: string) {
+    if (!visitorAvailable || locked.current) return;
+    visitorKey.current = key;
+    setVisitorActive(Boolean(key));
+    setFailure('');
+  }
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setSystemStill);
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setSystemStill);
@@ -91,7 +102,12 @@ function useSessionState(service: PrecinctService) {
         return;
       }
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      receive(await service.submit({ text: draft.trim(), mood, timezone }, data.reports));
+      const input = { text: draft.trim(), mood, timezone };
+      receive(
+        visitorKey.current
+          ? await visitorReport(visitorKey.current, input, data.reports)
+          : await service.submit(input, data.reports),
+      );
     } catch (err) {
       if (err instanceof Unconfirmed) {
         setUncertain(err);
@@ -102,7 +118,7 @@ function useSessionState(service: PrecinctService) {
               ? 'Connection lost.'
               : 'Couldn’t verify delivery.';
         setFailure(reason + ' Check history before sending again.');
-      } else setFailure(explain(err));
+      } else setFailure(err instanceof VisitorError ? err.message : explain(err));
     } finally {
       locked.current = false;
       setPending(false);
@@ -132,7 +148,10 @@ function useSessionState(service: PrecinctService) {
     submit,
     failure,
     connected,
-    modeLabel: labels[service.mode],
+    visitorAvailable,
+    visitorActive,
+    changeVisitorKey,
+    modeLabel: visitorActive ? 'xKiro AI · Session only' : labels[service.mode],
     active: data?.missions.filter((m) => m.active) ?? [],
   };
 }

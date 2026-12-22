@@ -6,11 +6,12 @@ import { Reply, ReportHistory } from './reports';
 import { Button, Label, ListLink, Segments, row, center } from '@/components/ui';
 import { colors, column } from '@/constants/precinct';
 import { sections, useSession } from './session';
+import { VisitorAccess } from './visitor-access';
 
 function Dispatch() {
   const { panel, setPanel, data, active, connected } = useSession();
   if (!data) return <Label>Reconnect to load reports.</Label>;
-  if (!panel || panel === 'Menu' || panel === 'Reaction') return null;
+  if (!panel || panel === 'Menu' || panel === 'Reaction' || panel === 'Demo & AI') return null;
   return (
     <View style={{ gap: 16 }}>
       <Segments items={sections} current={panel} onChange={setPanel} />
@@ -60,7 +61,7 @@ function Dispatch() {
   );
 }
 export function Panels() {
-  const { panel, setPanel, motion, connected } = useSession();
+  const { panel, setPanel, motion, connected, visitorAvailable } = useSession();
   const { bottom, top } = useSafeAreaInsets();
   const close = () => setPanel(undefined);
   if (!panel) return null;
@@ -96,7 +97,7 @@ export function Panels() {
         >
           <View style={[row, { justifyContent: 'space-between', marginBottom: 12 }]}>
             <Label weight="heavy" size={21}>
-              {menu ? 'Menu' : reaction ? 'Officer Bean' : 'Dispatch'}
+              {menu ? 'Menu' : reaction ? 'Officer Bean' : panel === 'Demo & AI' ? panel : 'Dispatch'}
             </Label>
             <Button style={[center, { width: 44 }]} onPress={close} accessibilityLabel="Close">
               <Icon name="close" />
@@ -105,6 +106,13 @@ export function Panels() {
           <ScrollView key={panel} keyboardShouldPersistTaps="handled">
             {menu ? (
               <>
+                {visitorAvailable && (
+                  <ListLink
+                    icon={<Icon name="info" color={colors.blue} />}
+                    title="Demo & AI"
+                    onPress={() => setPanel('Demo & AI')}
+                  />
+                )}
                 <ListLink
                   icon={<Icon name="profile" color={colors.gold} />}
                   title="Profile"
@@ -127,6 +135,8 @@ export function Panels() {
                   }}
                 />
               </>
+            ) : panel === 'Demo & AI' ? (
+              <VisitorAccess />
             ) : reaction ? (
               <Reply />
             ) : (

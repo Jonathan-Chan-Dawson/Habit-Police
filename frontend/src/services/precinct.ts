@@ -22,6 +22,7 @@ export type CaseEvent = { id: string; memberId: string; summary: string };
 export type Mood = 0 | 1 | 2 | 3 | 4 | 5;
 export type ReportInput = { text: string; mood: Mood; timezone: string };
 export type Report = {
+  visitor?: boolean;
   id: string;
   text: string;
   mood: Mood;

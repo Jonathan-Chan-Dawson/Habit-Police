@@ -88,7 +88,11 @@ function Previews({ open, setOpen }: { open?: Department; setOpen: (value?: Depa
                   {m.name}
                 </Label>
                 <Label color={colors.muted} size={13}>
-                  {m.kind === 'jail' ? m.stage : m.source === 'server' ? m.rank : `Level ${m.level}`}
+                  {m.kind === 'jail'
+                    ? m.stage
+                    : m.source === 'server'
+                      ? m.rank
+                      : `Level ${m.level}`}
                 </Label>
               </Button>
             ))}
@@ -110,7 +114,11 @@ function Previews({ open, setOpen }: { open?: Department; setOpen: (value?: Depa
   );
 }
 const chips = ['Bored', 'Distracted', 'Stressed', 'Small win'];
-function Composer({ input }: { input: React.RefObject<React.ComponentRef<typeof TextInput> | null> }) {
+function Composer({
+  input,
+}: {
+  input: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
+}) {
   const { draft, setDraft, suggestions, submit, mood, setMood, pending, failure, uncertain } =
     useSession();
   const [focused, focus] = useState(false);
@@ -205,7 +213,9 @@ function Composer({ input }: { input: React.RefObject<React.ComponentRef<typeof 
               key={chip}
               disabled={pending}
               onPress={() => {
-                setDraft((old) => (old + (old && !/\s$/.test(old) ? ' ' : '') + chip).slice(0, 5000));
+                setDraft((old) =>
+                  (old + (old && !/\s$/.test(old) ? ' ' : '') + chip).slice(0, 5000),
+                );
                 input.current?.focus();
               }}
               style={{ flexGrow: 1 }}
@@ -235,7 +245,19 @@ function Composer({ input }: { input: React.RefObject<React.ComponentRef<typeof 
   );
 }
 export default function Headquarters() {
-  const { motion, panel, pending, modeLabel, reply, uncertain, failure, draft } = useSession();
+  const {
+    visitorAvailable,
+    visitorActive,
+    setPanel,
+    motion,
+    panel,
+    pending,
+    modeLabel,
+    reply,
+    uncertain,
+    failure,
+    draft,
+  } = useSession();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   // Keep the focused field above a resized viewport or software keyboard.
@@ -261,7 +283,12 @@ export default function Headquarters() {
         <Officer size={size} thinking={pending} happy={happy} motion={motion} />
         <View style={[row, { gap: 7, marginTop: 6 }]}>
           <View
-            style={{ width: 8, height: 8, backgroundColor: palette.academy.accent, borderRadius: 4 }}
+            style={{
+              width: 8,
+              height: 8,
+              backgroundColor: palette.academy.accent,
+              borderRadius: 4,
+            }}
           />
           <Label size={13} color={colors.muted} weight="bold" style={{ letterSpacing: 1.4 }}>
             OFFICER BEAN
@@ -283,10 +310,23 @@ export default function Headquarters() {
         </Label>
       </View>
       <Composer input={input} />
-      <Label size={12} color={colors.muted} style={{ textAlign: 'center' }}>
-        {!pending && draft && !uncertain ? 'Unsent · ' : ''}
-        {modeLabel}
-      </Label>
+      {visitorAvailable ? (
+        <Button
+          accessibilityLabel="Demo & AI"
+          onPress={() => setPanel('Demo & AI')}
+          style={[row, center, { gap: 6 }]}
+        >
+          <Icon name="info" size={16} color={colors.blue} />
+          <Label size={13} weight="bold" color={colors.blue}>
+            {visitorActive ? 'xKiro AI · Manage key' : 'Demo · Try real AI'}
+          </Label>
+        </Button>
+      ) : (
+        <Label size={12} color={colors.muted} style={{ textAlign: 'center' }}>
+          {!pending && draft && !uncertain ? 'Unsent · ' : ''}
+          {modeLabel}
+        </Label>
+      )}
     </Screen>
   );
 }

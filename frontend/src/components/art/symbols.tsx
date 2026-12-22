@@ -9,6 +9,7 @@ export function Star({ x, y, size, color }: { x: number; y: number; size: number
   );
 }
 const paths = {
+  info: 'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M12 11v6M12 7v.4',
   menu: 'M3 6h18M3 12h14M3 18h18',
   right: 'M9 5l7 7-7 7',
   down: 'M6 9l6 6 6-6',

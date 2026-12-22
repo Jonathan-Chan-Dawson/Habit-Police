@@ -1,6 +1,8 @@
 # Shared ignores. App-specific ones live in frontend/.gitignore and backend/.gitignore.
 node_modules/
 .expo/
+__pycache__/
+.vercel/
 dist/
 /z_Jonathan_Astra_Planning/
 .DS_Store
