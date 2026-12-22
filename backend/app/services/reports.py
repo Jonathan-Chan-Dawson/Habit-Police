@@ -10,11 +10,13 @@ from psycopg import Connection
 
 from app import rules
 from app.ai.client import HabitAI
-from app.ai.models import DetectedHabit, ReportAnalysis
+from app.ai.models import DetectedHabit, MissionOutcome, ReportAnalysis
 from app.config import Settings
 from app.db import lock_user, transaction
-from app.repositories import characters, events, leads, reports
+from app.repositories import characters, leads, missions, reports
 from app.schemas import ReportCreate
+from app.services import missions as mission_service
+from app.services import progress
 
 SAFETY_REPLY = (
     "Thank you for telling me. That sounds really hard, and you don't have to carry it alone. "
@@ -83,6 +85,10 @@ def _ai_payload(conn: Connection, user_id: UUID, body: ReportCreate, today: date
             }
             for character in characters.list_for_user(conn, user_id)
         ],
+        "open_missions": [
+            {"id": m["id"], "character_id": m["character_id"], "text": m["text"]}
+            for m in missions.list_for_user(conn, user_id, "open")
+        ],
         "recent_reports": reports.recent_for_ai(conn, user_id),
     }
 
@@ -107,7 +113,7 @@ def _save_flagged(
         safety_flag=True,
         idempotency_key=idempotency_key,
     )
-    return _result(report, [], [], [])
+    return _result(report, [], [], [], [])
 
 
 def _save_analyzed(
@@ -144,7 +150,24 @@ def _save_analyzed(
             title = "Suspect found!" if habit.kind == "bad" else "Recruit found!"
             newly_ready.append({**refreshed, "announcement": title})
 
-    updates = _update_characters(conn, user_id, report["id"], cast, set(found), today, settings)
+    updates = []
+    for character in cast:
+        seen = character["lead_id"] in found
+        update = progress.advance(
+            conn,
+            user_id,
+            character,
+            today,
+            settings,
+            seen=seen,
+            practiced=seen,
+            report_id=report["id"],
+        )
+        if update:
+            updates.append(update)
+    done, mission_updates = _finish_missions(
+        conn, user_id, report["id"], analysis.mission_results, today, settings
+    )
     habits = [
         {
             "lead_id": lead["id"],
@@ -156,7 +179,7 @@ def _save_analyzed(
         }
         for lead, habit, quote in found.values()
     ]
-    return _result(report, habits, newly_ready, updates)
+    return _result(report, habits, newly_ready, updates + mission_updates, done)
 
 
 def _resolve_habits(
@@ -203,56 +226,30 @@ def refresh_lead(conn: Connection, lead_id: UUID, threshold: int) -> dict:
     return lead if status == lead["status"] else leads.set_status(conn, lead_id, status)
 
 
-def _update_characters(
+def _finish_missions(
     conn: Connection,
     user_id: UUID,
     report_id: UUID,
-    cast: list[dict],
-    seen_lead_ids: set[UUID],
+    outcomes: list[MissionOutcome],
     today: date,
     settings: Settings,
-) -> list[dict]:
-    updates = []
-    for character in cast:
-        seen = character["lead_id"] in seen_lead_ids
-        status, rank = character["status"], character["rank"]
-        streak, clean_days = character["streak"], character["clean_days"]
-        event = None
-        if character["kind"] == "suspect":
-            clean_days = (
-                0
-                if seen
-                else reports.count_clean_days(
-                    conn, user_id, character["created_at"], character["last_seen"]
-                )
-            )
-            status = rules.next_suspect_status(
-                status,
-                habit_seen=seen,
-                clean_days=clean_days,
-                contained_after=settings.contained_after_clean_days,
-                closed_after=settings.closed_after_clean_days,
-            )
-            if status != character["status"]:
-                event = status
-        else:
-            # `cast` was read before today's evidence, so last_seen is the previous practice.
-            streak = rules.next_streak(
-                streak, last_practice=character["last_seen"], today=today, practiced=seen
-            )
-            rank = rules.next_rank(rank, streak)
-            if rank != character["rank"]:
-                event = "rank_up"
-        updated = characters.update_progress(
-            conn, character["id"], status=status, rank=rank, streak=streak, clean_days=clean_days
+) -> tuple[list[dict], list[dict]]:
+    """Finish the open missions the user reported on. Ids the AI made up are ignored."""
+    open_missions = {str(m["id"]): m for m in missions.list_for_user(conn, user_id, "open")}
+    done, updates = [], []
+    for outcome in outcomes:
+        mission = open_missions.pop(outcome.mission_id.strip().lower(), None)
+        if mission is None:
+            continue
+        finished, changed = mission_service.finish(
+            conn, user_id, mission, outcome.result, today, settings, report_id
         )
-        if event:
-            events.insert(conn, user_id, character["id"], event, report_id=report_id)
-            updates.append({"event": event, "character": updated})
-    return updates
+        done.append(finished)
+        updates += changed
+    return done, updates
 
 
-def _result(report: dict, habits: list, newly_ready: list, updates: list) -> dict:
+def _result(report: dict, habits: list, newly_ready: list, updates: list, done: list) -> dict:
     return {
         "report_id": report["id"],
         "reply": report["ai_reply"],
@@ -261,6 +258,7 @@ def _result(report: dict, habits: list, newly_ready: list, updates: list) -> dic
         "habits_found": habits,
         "newly_ready_leads": newly_ready,
         "character_updates": updates,
+        "missions_done": done,
     }
 
 

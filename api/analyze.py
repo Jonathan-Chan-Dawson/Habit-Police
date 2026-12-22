@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
-from app.ai.client import AIUnavailable, HabitAI
+from app.ai.client import AIUnavailable, HabitAI, chat_options
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
 
@@ -45,20 +45,24 @@ async def analyze(request: Request):
         return reply(422)
 
     # No cached client, database, session cookie or team key in this deployment.
+    name = "qwen/qwen3.7-max:free"
     try:
         model = ChatOpenAI(
-            model="qwen/qwen3.7-max:free",
+            model=name,
             api_key=key,
             base_url="https://api.xkiro.com/v1",
-            timeout=16,
+            # Free-model calls often take 10 to 40 seconds. Vercel stops the function at 60.
+            timeout=48,
             max_retries=0,
+            **chat_options(name, thinking=False),
         )
         result = await run_in_threadpool(
-            HabitAI(model, "json_mode").analyze_report,
+            HabitAI(model, "json_mode", retry_within=6).analyze_report,
             {
                 "today_report": note.model_dump(),
                 "known_leads": [],
                 "known_characters": [],
+                "open_missions": [],
                 "recent_reports": [],
             },
         )

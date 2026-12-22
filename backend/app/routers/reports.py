@@ -1,10 +1,11 @@
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Header, Query, Response
 
 from app.ai.client import HabitAI, get_ai
 from app.auth import UserId
+from app.clock import get_now
 from app.config import Settings, get_settings
 from app.db import transaction
 from app.repositories import reports
@@ -12,11 +13,6 @@ from app.schemas import Report, ReportCreate, ReportResult
 from app.services.reports import submit_report
 
 router = APIRouter(prefix="/reports", tags=["reports"])
-
-
-def get_now() -> datetime:
-    """A dependency so tests can move through several days."""
-    return datetime.now(UTC)
 
 
 @router.post("", status_code=201, response_model=ReportResult)

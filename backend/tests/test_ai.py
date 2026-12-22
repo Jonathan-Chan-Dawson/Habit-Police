@@ -2,10 +2,15 @@ import pytest
 from langchain_core.exceptions import OutputParserException
 from langchain_core.runnables import RunnableLambda
 
-from app.ai.client import MAX_ATTEMPTS, AIUnavailable, HabitAI
+from app.ai.client import MAX_ATTEMPTS, AIUnavailable, HabitAI, chat_options
 from app.ai.models import RecruitProfile
 
-GOOD = RecruitProfile(name="Captain Stride", description="Always up early.", portrait_key="strong")
+GOOD = RecruitProfile(
+    name="Captain Stride",
+    description="Always up early.",
+    portrait_key="strong",
+    missions=[{"text": "Walk one block", "minutes": 5}],
+)
 
 
 class ScriptedModel:
@@ -43,3 +48,18 @@ def test_provider_errors_are_not_retried_here():
     with pytest.raises(AIUnavailable):
         HabitAI(model).create_recruit({})
     assert len(model.requests) == 1
+
+
+def test_a_slow_unusable_answer_is_not_retried():
+    model = ScriptedModel(None, GOOD)
+    with pytest.raises(AIUnavailable):
+        HabitAI(model, retry_within=-1).create_recruit({})
+    assert len(model.requests) == 1
+
+
+def test_only_qwen_models_are_told_not_to_think():
+    assert chat_options("qwen/qwen3.7-max:free", False) == {
+        "extra_body": {"enable_thinking": False}
+    }
+    assert chat_options("qwen/qwen3.7-max:free", True) == {}
+    assert chat_options("another/model", False) == {}
