@@ -16,16 +16,26 @@ from psycopg.rows import dict_row
 
 from app import db
 from app.ai.client import HabitAI, get_ai
-from app.ai.models import DetectedHabit, RecruitProfile, ReportAnalysis, SuspectProfile
+from app.ai.models import (
+    DetectedHabit,
+    PlannedMission,
+    RecruitProfile,
+    ReportAnalysis,
+    SuspectProfile,
+)
 from app.auth import current_user_id
+from app.clock import get_now
 from app.config import Settings, get_settings
 from app.main import app
-from app.routers.reports import get_now
 from scripts.migrate_local import ensure_user, migrate
 
 ADMIN_URL = os.environ.get(
     "TEST_DATABASE_URL", "postgresql://postgres:postgres@127.0.0.1:5433/postgres"
 )
+
+
+def plan(*texts):
+    return [PlannedMission(text=text, minutes=5) for text in texts]
 
 
 class FakeModel:
@@ -49,10 +59,13 @@ class FakeModel:
                     description="He never sleeps.",
                     triggers=["Phone in bed"],
                     portrait_key="scroll",
-                    first_mission="Charge your phone outside the bedroom tonight.",
+                    missions=plan("Charge your phone in the hall", "Read a page", "Set an alarm"),
                 )
             return RecruitProfile(
-                name="Captain Stride", description="Always up early.", portrait_key="strong"
+                name="Captain Stride",
+                description="Always up early.",
+                portrait_key="strong",
+                missions=plan("Put your shoes by the door", "Walk one block"),
             )
 
         return RunnableLambda(answer)
@@ -81,10 +94,21 @@ class World:
     def next_day(self, days=1):
         self.now += timedelta(days=days)
 
-    def analysis(self, *habits, safety=False, response_type="evidence_added", reply="Noted."):
+    def analysis(
+        self, *habits, safety=False, response_type="evidence_added", reply="Noted.", missions=()
+    ):
         self.model.analysis = ReportAnalysis(
-            habits=list(habits), response_type=response_type, reply=reply, safety_flag=safety
+            habits=list(habits),
+            response_type=response_type,
+            reply=reply,
+            safety_flag=safety,
+            mission_results=[{"mission_id": id_, "result": result} for id_, result in missions],
         )
+
+    def finish(self, mission, result="worked"):
+        response = self.client.post(f"/missions/{mission['id']}/result", json={"result": result})
+        assert response.status_code == 200, response.text
+        return response.json()
 
     def report(self, *habits, text="scrolling and walking", **kwargs):
         self.analysis(*habits, **kwargs)

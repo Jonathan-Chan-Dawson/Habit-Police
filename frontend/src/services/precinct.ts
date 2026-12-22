@@ -1,4 +1,4 @@
-export type Portrait = 'later' | 'snooze' | 'cloud' | 'scroll' | 'focus' | 'books' | 'riff' | 'strong';
+export type Portrait = 'later' | 'snooze' | 'cloud' | 'scroll' | 'focus' | 'books' | 'riff' | 'strong' | 'mugshot-raccoon' | 'mugshot-sloth' | 'mugshot-cat' | 'mugshot-rabbit' | 'academy-raccoon' | 'academy-sloth' | 'academy-cat' | 'academy-rabbit';
 type Character = {
   id: string;
   portrait: Portrait;
@@ -10,6 +10,7 @@ type Character = {
 export type Suspect = Character & {
   kind: 'jail';
   stage: 'Investigating' | 'Contained' | 'Closed' | 'Jailbreak';
+  cleanDays?: number;
 };
 export type Rank = 'Recruit' | 'Private' | 'Corporal' | 'Sergeant';
 export type Recruit = Character & { kind: 'academy' } & (
@@ -17,7 +18,34 @@ export type Recruit = Character & { kind: 'academy' } & (
     | { source: 'server'; rank: Rank; streak: number }
   );
 export type Member = Suspect | Recruit;
-export type Mission = { id: string; title: string; active: boolean };
+export type MissionResult = 'worked' | 'partly' | 'didnt';
+export type Mission = {
+  id: string;
+  memberId: string;
+  title: string;
+  active: boolean;
+  minutes: number;
+  startedAt?: string;
+  result?: MissionResult;
+};
+export type Lead = {
+  id: string;
+  key: string;
+  label: string;
+  kind: 'bad' | 'good';
+  days: number;
+  count: number;
+  announcement: string;
+  firstSeen: string;
+  lastSeen: string;
+};
+export type Update = { event: 'contained' | 'closed' | 'jailbreak' | 'rank_up'; member: Member };
+// Everything about one server character that the roster does not carry.
+export type Dossier = {
+  triggers: string[];
+  evidence: { id: string; quote: string; day: string }[];
+  missions: Mission[];
+};
 export type CaseEvent = { id: string; memberId: string; summary: string };
 export type Mood = 0 | 1 | 2 | 3 | 4 | 5;
 export type ReportInput = { text: string; mood: Mood; timezone: string };
@@ -34,6 +62,7 @@ export type Snapshot = {
   history: CaseEvent[];
   members: Member[];
   missions: Mission[];
+  leads: Lead[];
   reports: Report[];
   detective: string;
 };
@@ -50,23 +79,18 @@ export type OfficerResponse = {
     quote: string;
     confidence: number;
   }[];
-  leads: {
-    id: string;
-    key: string;
-    label: string;
-    kind: 'bad' | 'good';
-    days: number;
-    count: number;
-    announcement: string;
-    firstSeen: string;
-    lastSeen: string;
-  }[];
-  updates: { event: 'contained' | 'closed' | 'jailbreak' | 'rank_up'; member: Member }[];
+  leads: Lead[];
+  updates: Update[];
+  missionsDone: Mission[];
 };
-export type Receipt = {
+// A part that could not be refreshed is left out, and the app keeps what it had.
+export type Refresh = {
   members?: Member[];
   missions?: Mission[];
   history?: CaseEvent[];
+  leads?: Lead[];
+};
+export type Receipt = Refresh & {
   response: OfficerResponse;
   reports: Report[];
 };
@@ -77,7 +101,19 @@ export type PendingWrite = {
   knownIds: string[];
   response?: OfficerResponse;
 };
+// What the user can do with a case. Only a connected service has these. All are safe to repeat.
+export interface CaseActions {
+  dossier(memberId: string): Promise<Dossier>;
+  promote(leadId: string): Promise<Refresh & { member: Member }>;
+  dismiss(leadId: string): Promise<Refresh>;
+  start(missionId: string): Promise<Mission>;
+  finish(
+    missionId: string,
+    result: MissionResult,
+  ): Promise<Refresh & { next?: Mission; updates: Update[] }>;
+}
 export interface PrecinctService {
+  cases?: CaseActions;
   mode: 'demo' | 'local' | 'shared' | 'test';
   load(): Promise<Snapshot>;
   submit(input: ReportInput, previous: Report[]): Promise<Receipt>;

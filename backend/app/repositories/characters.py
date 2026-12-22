@@ -38,10 +38,16 @@ def insert(
 
 
 def list_for_user(conn: Connection, user_id: UUID, kind: str | None = None) -> list[dict]:
-    """Includes the lead's habit_key and last_seen, which the AI and the rules need."""
+    """Adds what the AI and the rules need: the lead's habit_key and last_seen, and
+    last_practice, which also counts missions that worked.
+    """
     return conn.execute(
         """
-        select c.*, l.habit_key, l.last_seen
+        select c.*, l.habit_key, l.last_seen,
+          greatest(l.last_seen, (
+            select max(m.finished_on) from missions m
+            where m.character_id = c.id and m.result = 'worked'
+          )) as last_practice
         from characters c join leads l on l.id = c.lead_id
         where c.user_id = %(user)s and (%(kind)s::text is null or c.kind = %(kind)s)
         order by c.created_at desc

@@ -4,7 +4,18 @@ import { configuredService } from '@/services/config';
 import type { Account } from '@/services/auth';
 import { explain, Unconfirmed } from '@/services/connected';
 import { visitorReport, VisitorError } from '@/services/visitor';
-import type { Mood, OfficerResponse, PrecinctService, Receipt, Snapshot } from '@/services/precinct';
+import { defaults, loadPreferences, savePreferences, type Preferences } from '@/services/preferences';
+import type {
+  Member,
+  MissionResult,
+  Mood,
+  OfficerResponse,
+  PrecinctService,
+  Receipt,
+  Refresh,
+  Snapshot,
+  Update,
+} from '@/services/precinct';
 
 export const sections = ['Missions', 'Police Report', 'Case History'] as const;
 export type Panel = (typeof sections)[number] | 'Menu' | 'Reaction' | 'Demo & AI';
@@ -15,13 +26,13 @@ const labels = {
   shared: 'Connected · AI analysis',
 };
 
-function useSessionState(service: PrecinctService) {
+function useSessionState(service: PrecinctService, owner: string) {
   const [data, setData] = useState<Snapshot>();
   const [error, setError] = useState('');
   const [panel, setPanel] = useState<Panel>();
-  const [still, setStill] = useState(false);
+  const [preferences, setPreferences] = useState(defaults);
+  const { still, suggestions } = preferences;
   const [systemStill, setSystemStill] = useState(true);
-  const [suggestions, setSuggestions] = useState(true);
   const [draft, setDraft] = useState('');
   const [mood, setMood] = useState<Mood>();
   const [reply, setReply] = useState<OfficerResponse>();
@@ -48,6 +59,18 @@ function useSessionState(service: PrecinctService) {
   }, []);
   useEffect(() => {
     let current = true;
+    loadPreferences(owner).then((saved) => current && setPreferences(saved));
+    return () => {
+      current = false;
+    };
+  }, [owner]);
+  function prefer(change: Partial<Preferences>) {
+    const next = { ...preferences, ...change };
+    setPreferences(next);
+    savePreferences(owner, next);
+  }
+  useEffect(() => {
+    let current = true;
     service.load().then(
       (snapshot) => {
         if (current) setData(snapshot);
@@ -61,7 +84,83 @@ function useSessionState(service: PrecinctService) {
     };
   }, [service, attempt]);
 
-  function receive({ reports, response, members, missions, history }: Receipt) {
+  // One case action at a time. `busy` is the id of the lead or mission being changed.
+  const [busy, setBusy] = useState<string>();
+  const acting = useRef(false);
+  const [caseFailure, setCaseFailure] = useState<{ id: string; text: string }>();
+  const [discovered, setDiscovered] = useState<Record<string, Member>>({});
+  const [outcome, setOutcome] = useState<{
+    title: string;
+    memberId: string;
+    result: MissionResult;
+    updates: Update[];
+  }>();
+  function refresh({ members, missions, history, leads }: Refresh) {
+    setData(
+      (old) =>
+        old && {
+          ...old,
+          members: members ?? old.members,
+          missions: missions ?? old.missions,
+          history: history ?? old.history,
+          leads: leads ?? old.leads,
+        },
+    );
+  }
+  async function act(id: string, action: () => Promise<void>) {
+    if (acting.current) return;
+    acting.current = true;
+    setBusy(id);
+    setCaseFailure(undefined);
+    try {
+      await action();
+    } catch (err) {
+      setCaseFailure({ id, text: explain(err, 'case') });
+    } finally {
+      acting.current = false;
+      setBusy(undefined);
+    }
+  }
+  const { cases } = service;
+  const promote = (leadId: string) =>
+    act(leadId, async () => {
+      if (!cases) return;
+      const { member, ...rest } = await cases.promote(leadId);
+      refresh(rest);
+      setDiscovered((old) => ({ ...old, [leadId]: member }));
+    });
+  const dismiss = (leadId: string) =>
+    act(leadId, async () => {
+      if (!cases) return;
+      refresh(await cases.dismiss(leadId));
+      setReply((old) => old && { ...old, leads: old.leads.filter((l) => l.id !== leadId) });
+    });
+  const startMission = (id: string) =>
+    act(id, async () => {
+      if (!cases) return;
+      const started = await cases.start(id);
+      setData(
+        (old) =>
+          old && { ...old, missions: old.missions.map((m) => (m.id === id ? started : m)) },
+      );
+    });
+  const finishMission = (id: string, result: MissionResult) =>
+    act(id, async () => {
+      const mission = data?.missions.find((m) => m.id === id);
+      if (!cases || !mission) return;
+      const { updates, next, ...rest } = await cases.finish(id, result);
+      // If the refresh failed, still show the finished mission as done and the next one as open.
+      refresh({
+        ...rest,
+        missions: rest.missions ?? [
+          ...(next ? [next] : []),
+          ...(data?.missions.map((m) => (m.id === id ? { ...m, active: false, result } : m)) ?? []),
+        ],
+      });
+      setOutcome({ title: mission.title, memberId: mission.memberId, result, updates });
+    });
+
+  function receive({ reports, response, members, missions, history, leads }: Receipt) {
     // The POST supplies events once. Reloading history must never replay a promotion.
     setData(
       (old) =>
@@ -70,6 +169,7 @@ function useSessionState(service: PrecinctService) {
           reports,
           missions: missions ?? old.missions,
           history: history ?? old.history,
+          leads: leads ?? [...response.leads, ...old.leads],
           members:
             members ??
             old.members.map((m) => response.updates.find((u) => u.member.id === m.id)?.member ?? m),
@@ -126,6 +226,19 @@ function useSessionState(service: PrecinctService) {
   }
   return {
     data,
+    cases,
+    busy,
+    caseFailure,
+    discovered,
+    outcome,
+    clearOutcome: () => setOutcome(undefined),
+    promote,
+    dismiss,
+    startMission,
+    finishMission,
+    detective: preferences.name || data?.detective || 'Detective',
+    name: preferences.name,
+    setName: (name: string) => prefer({ name }),
     error,
     reload: () => {
       setError('');
@@ -134,10 +247,10 @@ function useSessionState(service: PrecinctService) {
     panel,
     setPanel,
     still,
-    setStill,
+    setStill: (value: boolean) => prefer({ still: value }),
     motion: !still && !systemStill,
     suggestions,
-    setSuggestions,
+    setSuggestions: (value: boolean) => prefer({ suggestions: value }),
     draft,
     setDraft,
     mood,
@@ -172,6 +285,6 @@ export function SessionProvider(props: SessionProps) {
 }
 function AccountSession({ children, service, account }: SessionProps) {
   const [source] = useState(() => service ?? configuredService(account));
-  const value = useSessionState(source);
+  const value = useSessionState(source, account?.userId ?? 'guest');
   return <Session.Provider value={value}>{children}</Session.Provider>;
 }

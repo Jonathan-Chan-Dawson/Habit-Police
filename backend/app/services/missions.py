@@ -1,0 +1,91 @@
+"""Missions: starting one, finishing one, and what a result changes."""
+
+from datetime import date, datetime
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from fastapi import HTTPException
+from psycopg import Connection
+
+from app.config import Settings
+from app.db import lock_user, transaction
+from app.repositories import characters, events, missions
+from app.schemas import MissionResultBody
+from app.services import progress
+
+
+def start(user_id: UUID, mission_id: UUID) -> dict:
+    with transaction() as conn:
+        mission = _get(conn, user_id, mission_id)
+        if mission["status"] == "done":
+            raise HTTPException(409, "This mission already has a result")
+        return missions.start(conn, mission_id)
+
+
+def record_result(
+    user_id: UUID, mission_id: UUID, body: MissionResultBody, settings: Settings, now: datetime
+) -> dict:
+    today = now.astimezone(ZoneInfo(body.timezone)).date()
+    with transaction() as conn:
+        lock_user(conn, user_id)
+        mission = _get(conn, user_id, mission_id)
+        updates = []
+        if mission["status"] == "done":
+            if mission["result"] != body.result:
+                raise HTTPException(409, "This mission already has a result")
+        else:
+            mission, updates = finish(conn, user_id, mission, body.result, today, settings)
+        return {
+            **mission,
+            "next_mission": missions.get_open(conn, mission["character_id"]),
+            "character_updates": updates,
+        }
+
+
+def finish(
+    conn: Connection,
+    user_id: UUID,
+    mission: dict,
+    result: str,
+    today: date,
+    settings: Settings,
+    report_id: UUID | None = None,
+) -> tuple[dict, list[dict]]:
+    """Save the result, open the next mission and update the character if it worked.
+
+    The caller must hold the user's lock.
+    """
+    character_id = mission["character_id"]
+    # Read before saving, so last_practice is still the previous practice.
+    character = next(c for c in characters.list_for_user(conn, user_id) if c["id"] == character_id)
+    done = missions.finish(conn, mission["id"], result, today)
+    events.insert(
+        conn,
+        user_id,
+        character_id,
+        "mission_done",
+        report_id=report_id,
+        mission_id=mission["id"],
+        result=result,
+    )
+    missions.open_next(conn, user_id, character_id)
+    if result != "worked":
+        return done, []
+    update = progress.advance(
+        conn,
+        user_id,
+        character,
+        today,
+        settings,
+        seen=False,
+        practiced=True,
+        report_id=report_id,
+    )
+    return done, [update] if update else []
+
+
+def _get(conn: Connection, user_id: UUID, mission_id: UUID) -> dict:
+    mission = missions.get_for_update(conn, user_id, mission_id)
+    if mission is None:
+        raise HTTPException(404, "Mission not found")
+    return mission

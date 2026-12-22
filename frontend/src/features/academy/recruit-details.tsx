@@ -4,6 +4,12 @@ import { Animated, View } from 'react-native';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { CelebrationModal, type Celebration } from '@/features/academy/celebration-modal';
+import { useCustomRecruits } from '@/features/academy/custom-recruits';
+import {
+  allPracticedToday,
+  saveDemoProgress,
+  useDemoProgress,
+} from '@/features/academy/demo-progress';
 import { useSession } from '@/features/session';
 import type { Rank, Recruit } from '@/services/precinct';
 
@@ -56,17 +62,12 @@ function RankProgress({ member }: { member: ServerRecruit }) {
   );
 }
 
-// Remembers demo progress while the app is open, so leaving and reopening
-// the profile can't be used to practice again the same day.
-const demoProgress = new Map<string, { level: number; xp: number; day: string | null }>();
-
 function DemoPractice({ member }: { member: DemoRecruit }) {
   const { motion, data } = useSession();
+  const custom = useCustomRecruits();
   const theme = palette.academy;
-  const saved = demoProgress.get(member.id);
-  const [level, setLevel] = useState(saved?.level ?? member.level);
-  const [xp, setXp] = useState(saved?.xp ?? member.xp);
-  const [day, setDay] = useState<string | null>(saved?.day ?? null);
+  // Level and XP live in a shared store so the Academy list shows the same numbers.
+  const { level, xp, day } = useDemoProgress(member.id, member);
   const [celebrations, setCelebrations] = useState<Celebration[]>([]);
   const [fill] = useState(() => new Animated.Value(xp));
   const practicedToday = day === new Date().toDateString();
@@ -96,15 +97,16 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
       });
     }
 
-    setLevel(nextLevel);
-    setXp(nextXp);
-    setDay(today);
-    demoProgress.set(member.id, { level: nextLevel, xp: nextXp, day: today });
+    saveDemoProgress(member.id, { level: nextLevel, xp: nextXp, day: today });
 
     // Celebrate once every demo recruit has practiced today.
-    const roster =
-      data?.members.filter((m) => m.kind === 'academy' && m.source === 'demo') ?? [];
-    if (roster.length > 0 && roster.every((m) => demoProgress.get(m.id)?.day === today)) {
+    const rosterIds = [
+      ...(data?.members
+        .filter((m) => m.kind === 'academy' && m.source === 'demo')
+        .map((m) => m.id) ?? []),
+      ...custom.map((m) => m.id),
+    ];
+    if (allPracticedToday(rosterIds, today)) {
       wins.push({
         title: '🏅 Full roster!',
         message: 'Every recruit practiced today. Great work, Officer!',
@@ -147,13 +149,15 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
         ]}
       >
         <Label weight="heavy" color={practicedToday ? colors.muted : colors.ink}>
-          {practicedToday ? '✓ Practiced today. Come back tomorrow!' : `Log practice today (+${PRACTICE_XP} XP)`}
+          {practicedToday
+            ? '✓ Practiced today. Come back tomorrow!'
+            : `Log practice today (+${PRACTICE_XP} XP)`}
         </Label>
       </Button>
       <Label size={12} color={colors.muted}>
         Demo only. Progress resets when the app reloads.
       </Label>
-        <CelebrationModal
+      <CelebrationModal
         celebration={celebrations[0] ?? null}
         motion={motion}
         onClose={() => setCelebrations((current) => current.slice(1))}

@@ -7,24 +7,41 @@ import { Button, Label, ListLink, Segments, row, center } from '@/components/ui'
 import { colors, column } from '@/constants/precinct';
 import { sections, useSession } from './session';
 import { VisitorAccess } from './visitor-access';
+import { useActiveJailMissions } from './jail/mission-state';
+import { LeadCard } from './cases/lead-card';
+import { MissionCard, MissionOutcome } from './cases/mission-card';
 
 function Dispatch() {
+  const jailMissions = useActiveJailMissions();
   const { panel, setPanel, data, active, connected } = useSession();
   if (!data) return <Label>Reconnect to load reports.</Label>;
   if (!panel || panel === 'Menu' || panel === 'Reaction' || panel === 'Demo & AI') return null;
   return (
     <View style={{ gap: 16 }}>
       <Segments items={sections} current={panel} onChange={setPanel} />
+      {panel === 'Missions' && <MissionOutcome />}
       {panel === 'Missions' &&
-        (active.length ? (
-          active.map((m) => <Label key={m.id}>{m.title}</Label>)
+        data.leads.map((lead) => (
+          <LeadCard key={lead.id} lead={lead} onOpen={() => setPanel(undefined)} />
+        ))}
+      {panel === 'Missions' &&
+        (active.length || (!connected && jailMissions.length) ? (
+          <View style={{ gap: 12 }}>
+            {active.map((m) => <MissionCard key={m.id} mission={m} />)}
+            {!connected && jailMissions.map((m) => {
+              const suspect = data.members.find((member) => member.id === m.caseId);
+              return <ListLink key={m.id} title={`${m.title} · ${suspect?.name ?? 'Jail case'}`} icon={<Icon name="jail" color={colors.gold} />} onPress={() => { setPanel(undefined); router.push({ pathname: '/character', params: { id: m.caseId } }); }} />;
+            })}
+          </View>
         ) : (
           <View style={[center, { gap: 8, paddingVertical: 30 }]}>
             <Icon name="missions" size={54} color={colors.blue} />
             <Label size={20} weight="heavy">
               No active missions
             </Label>
-            <Label color={colors.muted}>Your assignments will appear here.</Label>
+            <Label color={colors.muted} style={{ textAlign: 'center' }}>
+              Open a case or add a recruit to get your first mission.
+            </Label>
           </View>
         ))}
       {panel === 'Police Report' && <ReportHistory />}
@@ -61,7 +78,7 @@ function Dispatch() {
   );
 }
 export function Panels() {
-  const { panel, setPanel, motion, connected, visitorAvailable } = useSession();
+  const { panel, setPanel, motion, visitorAvailable } = useSession();
   const { bottom, top } = useSafeAreaInsets();
   const close = () => setPanel(undefined);
   if (!panel) return null;
@@ -124,7 +141,7 @@ export function Panels() {
                 <ListLink
                   icon={<Icon name="missions" color={colors.blue} />}
                   title="Dispatch"
-                  onPress={() => setPanel(connected ? 'Police Report' : 'Missions')}
+                  onPress={() => setPanel('Missions')}
                 />
                 <ListLink
                   icon={<Icon name="settings" />}

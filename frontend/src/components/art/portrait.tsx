@@ -1,3 +1,4 @@
+import { Image } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import type { Portrait as Face } from '@/services/precinct';
 import { Star } from './symbols';
@@ -186,6 +187,19 @@ function Character({ face }: { face: Face }) {
   }
 }
 export function Portrait({ face, size = 76 }: { face: Face; size?: number }) {
+  const mugshots: Partial<Record<Face, number>> = {
+    'mugshot-raccoon': require('@/assets/images/portraits/raccoon.jpg'),
+    'mugshot-sloth': require('@/assets/images/portraits/sloth.jpg'),
+    'mugshot-cat': require('@/assets/images/portraits/cat.jpg'),
+    'mugshot-rabbit': require('@/assets/images/portraits/rabbit.jpg'),
+    'academy-raccoon': require('@/assets/images/portraits/academy-raccoon.jpg'),
+    'academy-sloth': require('@/assets/images/portraits/academy-sloth.jpg'),
+    'academy-cat': require('@/assets/images/portraits/academy-cat.jpg'),
+    'academy-rabbit': require('@/assets/images/portraits/academy-rabbit.jpg'),
+  };
+  if (mugshots[face]) {
+    return <Image source={mugshots[face]} resizeMode="cover" style={{ width: size, height: size, borderRadius: size * 0.12 }} />;
+  }
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100">
       <Character face={face} />

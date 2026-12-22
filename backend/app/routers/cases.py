@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -5,6 +6,8 @@ from fastapi import APIRouter, Depends, Query
 
 from app.ai.client import HabitAI, get_ai
 from app.auth import UserId
+from app.clock import get_now
+from app.config import Settings, get_settings
 from app.db import transaction
 from app.repositories import characters, events, leads, missions
 from app.schemas import (
@@ -14,10 +17,12 @@ from app.schemas import (
     Lead,
     LeadStatus,
     Mission,
+    MissionDone,
     MissionResultBody,
     MissionStatus,
 )
 from app.services import cases
+from app.services import missions as mission_service
 
 router = APIRouter()
 
@@ -73,6 +78,18 @@ def list_events(
         return events.list_for_user(conn, user_id, limit, offset)
 
 
-@router.post("/missions/{mission_id}/result", response_model=Mission, tags=["missions"])
-def mission_result(mission_id: UUID, body: MissionResultBody, user_id: UserId):
-    return cases.record_mission_result(user_id, mission_id, body.result)
+@router.post("/missions/{mission_id}/start", response_model=Mission, tags=["missions"])
+def start_mission(mission_id: UUID, user_id: UserId):
+    """Start the timer. Starting twice keeps the first start."""
+    return mission_service.start(user_id, mission_id)
+
+
+@router.post("/missions/{mission_id}/result", response_model=MissionDone, tags=["missions"])
+def mission_result(
+    mission_id: UUID,
+    body: MissionResultBody,
+    user_id: UserId,
+    settings: Annotated[Settings, Depends(get_settings)],
+    now: Annotated[datetime, Depends(get_now)],
+):
+    return mission_service.record_result(user_id, mission_id, body, settings, now)

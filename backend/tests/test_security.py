@@ -109,7 +109,7 @@ def test_row_level_security(world, conn, make_user):
                 for table in TABLES
             ]
 
-    assert counts(world.user_id) == [3, 1, 3, 1, 1, 1]
+    assert counts(world.user_id) == [3, 1, 3, 1, 3, 1]
     assert counts(make_user()) == [0, 0, 0, 0, 0, 0]
     for table in TABLES:
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():

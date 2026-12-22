@@ -18,16 +18,32 @@ class DetectedHabit(BaseModel):
     confidence: float = Field(ge=0, le=1)
 
 
+class MissionOutcome(BaseModel):
+    mission_id: str = Field(description="id from open_missions")
+    result: Literal["worked", "partly", "didnt"]
+
+
 class ReportAnalysis(BaseModel):
     habits: list[DetectedHabit]
     response_type: Literal["reply_only", "evidence_added", "mission_update"]
     reply: str = Field(description="One or two friendly lines to the user")
     safety_flag: bool
+    mission_results: list[MissionOutcome] = Field(
+        default_factory=list, description="Open missions the user says they tried"
+    )
+
+
+class PlannedMission(BaseModel):
+    text: Text = Field(description="One small, concrete step")
+    minutes: int = Field(ge=1, le=60, description="How long it takes, usually 2 to 15")
 
 
 class _Profile(BaseModel):
     name: Text = Field(description="Playful character name")
     description: Text = Field(description="Two or three sentences about the character")
+    missions: list[PlannedMission] = Field(
+        min_length=1, max_length=5, description="Three missions, from easiest to hardest"
+    )
 
 
 class RecruitProfile(_Profile):
@@ -43,4 +59,3 @@ class SuspectProfile(_Profile):
         "and oversleeping, cloud = daydreaming or drifting off, scroll = phone and screens"
     )
     triggers: list[Text] = Field(description="Likely triggers supported by the evidence")
-    first_mission: Text = Field(description="One small, concrete step for today")

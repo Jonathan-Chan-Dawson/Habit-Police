@@ -1,4 +1,4 @@
-"""What the user decides about a lead or a mission."""
+"""What the user decides about a lead."""
 
 from uuid import UUID
 
@@ -23,10 +23,10 @@ def promote(user_id: UUID, lead_id: UUID, ai: HabitAI) -> dict:
     }
     if lead["kind"] == "bad":
         profile = ai.create_suspect(payload)
-        triggers, first_mission = profile.triggers, profile.first_mission
+        triggers = profile.triggers
     else:
         profile = ai.create_recruit(payload)
-        triggers, first_mission = [], None
+        triggers = []
 
     with transaction() as conn:
         lock_user(conn, user_id)
@@ -44,8 +44,9 @@ def promote(user_id: UUID, lead_id: UUID, ai: HabitAI) -> dict:
             portrait_key=profile.portrait_key,
         )
         events.insert(conn, user_id, character["id"], "opened")
-        if first_mission:
-            missions.insert(conn, user_id, character["id"], first_mission)
+        for index, mission in enumerate(profile.missions):
+            status = "queued" if index else "open"
+            missions.insert(conn, user_id, character["id"], mission.text, mission.minutes, status)
         leads.set_status(conn, lead_id, "promoted")
         return _detail(conn, character)
 
@@ -67,26 +68,6 @@ def character_detail(user_id: UUID, character_id: UUID) -> dict:
         if character is None:
             raise HTTPException(404, "Character not found")
         return _detail(conn, character)
-
-
-def record_mission_result(user_id: UUID, mission_id: UUID, result: str) -> dict:
-    with transaction() as conn:
-        mission = missions.get_for_update(conn, user_id, mission_id)
-        if mission is None:
-            raise HTTPException(404, "Mission not found")
-        if mission["status"] == "done":
-            if mission["result"] == result:
-                return mission
-            raise HTTPException(409, "This mission already has a result")
-        events.insert(
-            conn,
-            user_id,
-            mission["character_id"],
-            "mission_done",
-            mission_id=mission_id,
-            result=result,
-        )
-        return missions.finish(conn, mission_id, result)
 
 
 def _get_lead(conn: Connection, user_id: UUID, lead_id: UUID) -> dict:

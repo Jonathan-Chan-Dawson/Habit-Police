@@ -17,7 +17,7 @@ def test_promoting_a_suspect_creates_the_character_and_first_mission(world):
     )
     assert suspect["triggers"] == ["Phone in bed"]
     assert len(suspect["evidence"]) == 3
-    assert suspect["missions"][0]["status"] == "open"
+    assert [m["status"] for m in suspect["missions"]] == ["open"]  # the rest stay hidden
     assert [c["id"] for c in world.client.get("/jail").json()] == [suspect["id"]]
     assert world.client.get("/academy").json() == []
     assert world.client.get(f"/characters/{suspect['id']}").json() == suspect
@@ -32,7 +32,7 @@ def test_promoting_a_recruit(world):
         "recruit",
         1,
     )
-    assert recruit["missions"] == []
+    assert [m["text"] for m in recruit["missions"]] == ["Put your shoes by the door"]
     assert [c["id"] for c in world.client.get("/academy").json()] == [recruit["id"]]
 
 

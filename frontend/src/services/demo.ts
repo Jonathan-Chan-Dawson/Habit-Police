@@ -19,6 +19,7 @@ const seed: Snapshot = {
     { id: 'c1', memberId: 'later', summary: 'Investigation opened' },
   ],
   missions: [],
+  leads: [],
   reports: [],
   members: [
     {
@@ -123,7 +124,7 @@ export const demo: PrecinctService = {
           : 'Got it, Detective. Your note is in the session log.';
     const report = { id, text, mood, reply, flagged: false, createdAt: new Date().toISOString() };
     return {
-      response: { id, reply, type: 'reply_only', flagged: false, habits: [], leads: [], updates: [] },
+      response: { id, reply, type: 'reply_only', flagged: false, habits: [], leads: [], updates: [], missionsDone: [] },
       reports: [report, ...previous],
     };
   },

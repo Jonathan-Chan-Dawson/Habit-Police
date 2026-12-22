@@ -3,6 +3,7 @@
 import json
 import logging
 from functools import lru_cache
+from time import monotonic, sleep
 from typing import Any
 from uuid import uuid4
 
@@ -10,6 +11,7 @@ from langchain_core.exceptions import OutputParserException
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
+from openai import APIConnectionError, APITimeoutError, InternalServerError, RateLimitError
 from pydantic import BaseModel, ValidationError
 
 from app.ai import prompts
@@ -26,10 +28,22 @@ class AIUnavailable(Exception):
     pass
 
 
+def chat_options(model: str, thinking: bool) -> dict[str, Any]:
+    """Extra ChatOpenAI arguments. enable_thinking is Qwen's own setting, so only Qwen gets it."""
+    return (
+        {}
+        if thinking or "qwen" not in model.lower()
+        else {"extra_body": {"enable_thinking": False}}
+    )
+
+
 class HabitAI:
-    def __init__(self, model: BaseChatModel, method: str = "function_calling"):
+    def __init__(
+        self, model: BaseChatModel, method: str = "function_calling", retry_within: float = 30
+    ):
         self._model = model
         self._method = method
+        self._retry_within = retry_within
 
     def analyze_report(self, payload: dict[str, Any]) -> ReportAnalysis:
         return self._call(ReportAnalysis, prompts.ANALYZE_REPORT, payload)
@@ -51,24 +65,39 @@ class HabitAI:
             HumanMessage(json.dumps(payload, default=str, ensure_ascii=False)),
         ]
         model = self._model.with_structured_output(schema, method=self._method)
+        started = monotonic()
+        failure: Exception | None = None
         for attempt in range(MAX_ATTEMPTS):
+            # Calls can take 40 seconds. Retrying a slow one would outlast the app's own timeout.
+            if attempt and monotonic() - started > self._retry_within:
+                break
             # Some providers cache answers, so a retry must differ from the request that failed.
             retry = [HumanMessage(f"{RETRY_NOTE} (retry {uuid4().hex})")] if attempt else []
+            sent = monotonic()
             try:
                 result = model.invoke(messages + retry)
             except (OutputParserException, ValidationError) as exc:
                 logger.warning("AI call %s was invalid: %s", schema.__name__, type(exc).__name__)
+                continue
+            except (APIConnectionError, InternalServerError, RateLimitError) as exc:
+                logger.warning("AI call %s failed: %s", schema.__name__, type(exc).__name__)
+                # A timeout already used up the wait, and one more try is enough for the rest.
+                if isinstance(exc, APITimeoutError) or failure:
+                    raise AIUnavailable from exc
+                failure = exc
+                sleep(1)
                 continue
             except Exception as exc:
                 # Log only the type: provider errors can echo the user's private report.
                 logger.error("AI call %s failed: %s", schema.__name__, type(exc).__name__)
                 raise AIUnavailable from exc
             if isinstance(result, schema):
+                logger.info("AI call %s took %.1fs", schema.__name__, monotonic() - sent)
                 return result
             # Happens when the model answers in plain text or leaves out a required field.
             logger.warning("AI call %s returned no structured output", schema.__name__)
-        logger.error("AI call %s gave up after %s attempts", schema.__name__, MAX_ATTEMPTS)
-        raise AIUnavailable("the model did not return the requested structure")
+        logger.error("AI call %s gave up without a usable answer", schema.__name__)
+        raise AIUnavailable("the model did not return the requested structure") from failure
 
 
 @lru_cache
@@ -84,6 +113,8 @@ def get_ai() -> HabitAI:
         api_key=settings.llm_api_key,
         base_url=settings.llm_base_url,
         timeout=settings.llm_timeout_seconds,
-        max_retries=1,
+        # The library also retries timeouts, which would double the longest wait.
+        max_retries=0,
+        **chat_options(settings.llm_model, settings.llm_thinking),
     )
-    return HabitAI(model, settings.llm_structured_method)
+    return HabitAI(model, settings.llm_structured_method, settings.llm_timeout_seconds / 2)

@@ -36,7 +36,13 @@ Any OpenAI-compatible API works. We use xkiro with `qwen/qwen3.7-max:free`:
   sometimes leaves out a required field.
 - An unusable answer is retried, up to 3 attempts in total. xkiro appears to cache identical
   requests, so each retry is made slightly different.
-- Calls often take 10 to 20 seconds, so the app should show a loading state.
+- Calls usually take 5 to 20 seconds and sometimes over 40. Nearly all of that is waiting in
+  the free model's queue, so the app shows a loading state.
+- `LLM_THINKING=false` (the default) stops Qwen from thinking before it answers. The slowest
+  calls we measured were the ones where it did.
+- An unusable answer is not retried if it already took half of `LLM_TIMEOUT_SECONDS`.
+- `uv run python -m scripts.eval_ai` sends 14 made-up reports to the real model and scores the
+  habits, quotes, missions and safety flag. Run it after changing a prompt or the model.
 
 ## Demo: "Suspect found!"
 
@@ -45,7 +51,7 @@ After the seed, two habits have evidence on 2 days each.
 1. `POST /reports` with `{"text": "I was scrolling in bed until 1am again", "mood": 2}`.
    `newly_ready_leads` contains "Suspect found!".
 2. `GET /leads?status=ready` and copy the `id`.
-3. `POST /leads/{id}/promote` creates the character and its first mission.
+3. `POST /leads/{id}/promote` creates the character and its missions.
 4. `GET /jail` lists it, and `GET /characters/{id}` shows its evidence and missions.
 5. `POST /missions/{id}/result` with `{"result": "worked"}`.
 
@@ -85,7 +91,9 @@ and several other images.
 | Day | The user's local day. Send `timezone` (like `Asia/Karachi`) with each report; default UTC. |
 | Ready | Evidence on 3 different days (`READY_THRESHOLD_DAYS`). |
 | Dismissed | Suggested again only after 3 new days of evidence. |
-| Clean day | A day with a report that does not mention the habit. Days without a report do not count. |
+| Clean day | A day after the habit was last seen, with a report that does not mention it or a mission that worked. Other days do not count. |
+| Missions | Each character starts with about three. One is open at a time, and a result opens the next. After the last one, missions repeat, starting with those that did not fail. |
+| Mission results | `worked` makes the day clean for a suspect and counts as practice for a recruit, once per day. `partly` and `didnt` are only recorded. |
 | Suspect | 3 clean days: contained. 7: closed. Seen again after either: jailbreak. |
 | Recruit | Rank follows consecutive days: 3 private, 5 corporal, 7 sergeant. A missed day resets the streak, never the rank. The stored streak updates with the next report. |
 | Safety flag | The report is saved, but adds no evidence and does not count as a clean day. |
@@ -106,7 +114,9 @@ and several other images.
 | `GET /jail`, `GET /academy` | Suspects, recruits |
 | `GET /characters/{id}` | Character with its evidence and missions |
 | `GET /missions?status=open` | Missions across all characters, newest first; `status` is optional |
-| `POST /missions/{id}/result` | `{result: "worked" \| "partly" \| "didnt"}` |
+| `POST /missions/{id}/start` | Start the timer (`started_at`, `minutes`). Repeating it keeps the first start |
+| `POST /missions/{id}/result` | `{result: "worked" \| "partly" \| "didnt", timezone?}`. Returns the mission plus `next_mission` and `character_updates` |
 | `GET /events?limit=50&offset=0` | Case timeline, newest first: `opened`, `contained`, `closed`, `jailbreak`, `rank_up`, `mission_done` |
 
-`mission_update` is only a label for now. Mission results change only through their endpoint.
+A report can also finish an open mission: when the user writes that they tried one, the AI returns
+its result and `POST /reports` lists it in `missions_done`.

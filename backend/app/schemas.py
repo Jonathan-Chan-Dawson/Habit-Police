@@ -17,17 +17,8 @@ RecruitPortrait = Literal["focus", "books", "riff", "strong"]
 CaseEventKind = Literal["opened", "contained", "closed", "jailbreak", "rank_up", "mission_done"]
 
 
-class ReportCreate(BaseModel):
-    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
-    mood: int = Field(ge=0, le=5)
+class _LocalDay(BaseModel):
     timezone: str = Field(default="UTC", description="IANA name, such as Asia/Karachi")
-
-    @field_validator("text")
-    @classmethod
-    def no_null_bytes(cls, value: str) -> str:
-        if "\x00" in value:
-            raise ValueError("text must not contain null bytes")
-        return value
 
     @field_validator("timezone")
     @classmethod
@@ -36,6 +27,18 @@ class ReportCreate(BaseModel):
             ZoneInfo(value)
         except (KeyError, ValueError, OSError) as exc:
             raise ValueError("unknown timezone") from exc
+        return value
+
+
+class ReportCreate(_LocalDay):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
+    mood: int = Field(ge=0, le=5)
+
+    @field_validator("text")
+    @classmethod
+    def no_null_bytes(cls, value: str) -> str:
+        if "\x00" in value:
+            raise ValueError("text must not contain null bytes")
         return value
 
 
@@ -92,10 +95,21 @@ class Character(BaseModel):
 
 
 class CharacterUpdate(BaseModel):
-    """A visible change caused by a report: a new suspect status or a new recruit rank."""
+    """A visible change caused by a report or a mission: a new suspect status or recruit rank."""
 
     event: Literal["contained", "closed", "jailbreak", "rank_up"]
     character: Character
+
+
+class Mission(BaseModel):
+    id: UUID
+    character_id: UUID
+    text: str
+    status: MissionStatus
+    result: MissionResult | None
+    minutes: int
+    started_at: datetime | None
+    created_at: datetime
 
 
 class ReportResult(BaseModel):
@@ -106,6 +120,8 @@ class ReportResult(BaseModel):
     habits_found: list[HabitFound]
     newly_ready_leads: list[ReadyLead]
     character_updates: list[CharacterUpdate]
+    # Missions this report completed. The default covers results stored before it existed.
+    missions_done: list[Mission] = []
 
 
 class Evidence(BaseModel):
@@ -117,13 +133,9 @@ class Evidence(BaseModel):
     created_at: datetime
 
 
-class Mission(BaseModel):
-    id: UUID
-    character_id: UUID
-    text: str
-    status: MissionStatus
-    result: MissionResult | None
-    created_at: datetime
+class MissionDone(Mission):
+    next_mission: Mission | None
+    character_updates: list[CharacterUpdate]
 
 
 class CharacterDetail(Character):
@@ -131,7 +143,7 @@ class CharacterDetail(Character):
     missions: list[Mission]
 
 
-class MissionResultBody(BaseModel):
+class MissionResultBody(_LocalDay):
     result: MissionResult
 
 

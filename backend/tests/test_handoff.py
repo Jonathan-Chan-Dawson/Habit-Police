@@ -94,7 +94,8 @@ def test_missions_across_characters(world):
     assert [m["id"] for m in world.client.get("/missions").json()] == [mission["id"]]
     assert len(world.client.get("/missions", params={"status": "open"}).json()) == 1
     world.client.post(f"/missions/{mission['id']}/result", json={"result": "worked"})
-    assert world.client.get("/missions", params={"status": "open"}).json() == []
+    following = world.client.get("/missions", params={"status": "open"}).json()
+    assert [m["text"] for m in following] == ["Read a page"]
     assert world.client.get("/missions", params={"status": "done"}).json()[0]["result"] == "worked"
     assert world.client.get("/missions", params={"status": "late"}).status_code == 422
 

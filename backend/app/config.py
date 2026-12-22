@@ -25,6 +25,8 @@ class Settings(BaseSettings):
         "function_calling"
     )
     llm_timeout_seconds: float = 60
+    # Qwen models "think" before answering unless told not to. It adds seconds to every call.
+    llm_thinking: bool = False
 
     ready_threshold_days: int = 3
     min_confidence: float = 0.6

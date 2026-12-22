@@ -3,7 +3,9 @@ import { Button, Label, center, row } from '@/components/ui';
 import { Officer } from '@/components/art/officer';
 import { MoodFace } from '@/components/mood';
 import { colors, palette } from '@/constants/precinct';
-import { Promotion } from './academy/rank';
+import { LeadCard } from './cases/lead-card';
+import { resultLabel } from './cases/mission-card';
+import { UpdateCard } from './cases/update-card';
 import { useSession } from './session';
 
 export function Reply() {
@@ -20,12 +22,47 @@ export function Reply() {
           {reply.reply}
         </Label>
       </View>
-      {!reply.flagged &&
-        reply.updates.map(({ event, member }) =>
-          event === 'rank_up' && member.kind === 'academy' && member.source === 'server' ? (
-            <Promotion key={member.id} motion={motion} member={member} />
-          ) : null,
-        )}
+      {!reply.flagged && (
+        <>
+          {reply.leads.map((lead) => (
+            <LeadCard key={lead.id} lead={lead} onOpen={() => setPanel(undefined)} />
+          ))}
+          {reply.updates.map((update) => (
+            <UpdateCard key={update.member.id + update.event} update={update} motion={motion} />
+          ))}
+          {reply.missionsDone.map((m) => (
+            <View key={m.id} style={{ backgroundColor: '#0003', borderRadius: 16, padding: 14 }}>
+              <Label size={12} weight="heavy" color={colors.gold}>
+                MISSION LOGGED · {resultLabel(m.result).toUpperCase()}
+              </Label>
+              <Label size={15}>{m.title}</Label>
+            </View>
+          ))}
+          {!!reply.habits.length && (
+            <View style={{ gap: 10 }}>
+              <Label size={13} weight="bold" color={colors.muted}>
+                Evidence filed
+              </Label>
+              {reply.habits.map((h) => {
+                const accent = palette[h.kind === 'bad' ? 'jail' : 'academy'].accent;
+                return (
+                  <View
+                    key={h.leadId}
+                    style={{ borderLeftWidth: 3, borderColor: accent, paddingLeft: 12, gap: 2 }}
+                  >
+                    <Label size={15} weight="heavy" color={accent}>
+                      {h.label}
+                    </Label>
+                    <Label size={14} color={colors.muted}>
+                      “{h.quote}”
+                    </Label>
+                  </View>
+                );
+              })}
+            </View>
+          )}
+        </>
+      )}
       <Button
         style={[center, { backgroundColor: palette.hq.accent, minHeight: 52, borderRadius: 16 }]}
         onPress={() => setPanel('Police Report')}

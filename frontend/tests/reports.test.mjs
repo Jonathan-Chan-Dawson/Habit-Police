@@ -73,6 +73,8 @@ const mission = {
   text: 'Walk before class',
   status: 'open',
   result: null,
+  minutes: 5,
+  started_at: null,
   created_at: stamp,
 };
 const event = {
@@ -236,7 +238,9 @@ test('every new report gets its own idempotency key', async () => {
 test('missions, case history and portraits come from the server', async () => {
   const { service } = fixture(() => Response.json(result));
   const snapshot = await service.load();
-  assert.deepEqual(snapshot.missions, [{ id: missionId, title: mission.text, active: true }]);
+  assert.deepEqual(snapshot.missions, [
+    { id: missionId, memberId, title: mission.text, active: true, minutes: 5 },
+  ]);
   assert.deepEqual(snapshot.history, [{ id: event.id, memberId, summary: 'Promoted' }]);
   const receipt = await service.submit(input, []);
   assert.equal(receipt.missions.length, 1);
