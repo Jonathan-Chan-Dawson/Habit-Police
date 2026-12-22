@@ -5,7 +5,8 @@ import { colors, palette } from '@/constants/precinct';
 import type { Suspect } from '@/services/precinct';
 import { CelebrationModal, type Celebration } from '@/features/academy/celebration-modal';
 import { useSession } from '@/features/session';
-import { completeJailMission, seedJailMissionCount, startJailMission, useJailMissionProgress } from './mission-state';
+import { Portrait } from '@/components/art/portrait';
+import { chooseJailPortrait, completeJailMission, ensureJailPortrait, getJailPortrait, jailPortraitChoices, seedJailMissionCount, startJailMission, useJailMissionProgress } from './mission-state';
 
 type Tab = 'Overview' | 'Evidence' | 'Missions';
 type PastMission = { title: string; date: string; note: string; difficulty: number; better: string };
@@ -23,7 +24,7 @@ const demoCases: Record<string, { explanation: string; triggers: string[]; evide
     triggers: ['Going to bed later than planned', 'Alarm close enough to reach from bed', 'Feeling tired on waking'],
     evidence: [{ date: 'Today · 7:35 AM', text: 'I snoozed twice and rushed to get ready.' }, { date: 'Yesterday · 10:50 PM', text: 'I stayed up watching one more episode.' }, { date: 'Tuesday · 7:20 AM', text: 'I turned off my alarm without getting out of bed.' }, { date: 'Monday · 11:40 PM', text: 'I went to sleep later than I wanted.' }, { date: 'Sunday · 8:10 AM', text: 'Getting up felt easier after I put my alarm across the room.' }],
     mission: { title: 'Operation: Stand Up', description: 'Make the first step of your morning a little easier.', steps: ['Set the alarm across the room', 'Put water beside the alarm', 'Stand up before deciding whether to snooze'] },
-    past: [{ title: 'Alarm across the room', date: 'Yesterday', note: 'Got out of bed to turn it off, then stayed up.', difficulty: 3, better: 'A little' }, { title: 'Morning water', date: 'Monday', note: 'Drank water after turning off the alarm.', difficulty: 2, better: 'Yes' }, { title: 'Wind-down reminder', date: 'Saturday', note: 'Started getting ready for bed when the reminder rang.', difficulty: 3, better: 'A little' }, { title: 'Put the phone away', date: 'Friday', note: 'Left my phone charging outside the bedroom and got to sleep earlier.', difficulty: 2, better: 'Yes' }],
+    past: [{ title: 'Alarm across the room', date: 'Yesterday', note: 'Got out of bed to turn it off, then stayed up.', difficulty: 3, better: 'A little' }, { title: 'Morning water', date: 'Monday', note: 'Drank water after turning off the alarm.', difficulty: 2, better: 'Yes' }, { title: 'Wind-down reminder', date: 'Saturday', note: 'Started getting ready for bed when the reminder rang.', difficulty: 3, better: 'A little' }],
   },
   cloud: {
     explanation: 'Daydreaming can pull attention away from what you meant to do. This case looks for when your focus tends to drift.',
@@ -41,13 +42,17 @@ export function CaseFile({ suspect }: { suspect: Suspect }) {
   const [difficulty, setDifficulty] = useState<number | null>(null);
   const [feeling, setFeeling] = useState<string | null>(null);
   const [missionNote, setMissionNote] = useState('');
+  const [showPortraitChoices, setShowPortraitChoices] = useState(false);
   const [recentLog, setRecentLog] = useState<PastMission | null>(null);
   const [celebration, setCelebration] = useState<Celebration | null>(null);
   const { motion } = useSession();
   const theme = palette.jail;
   const details = demoCases[suspect.id] ?? fallback;
+  ensureJailPortrait(suspect.id, suspect.portrait);
   seedJailMissionCount(suspect.id, details.past.length);
   const missionProgress = useJailMissionProgress(suspect.id);
+  const casePortrait = getJailPortrait(suspect.id, suspect.portrait);
+  const [visiblePortrait, setVisiblePortrait] = useState(casePortrait);
   const [localCount, setLocalCount] = useState(missionProgress.count);
   const [localTodayCompleted, setLocalTodayCompleted] = useState(missionProgress.completedToday);
   const completedCount = Math.max(missionProgress.count, localCount);
@@ -76,16 +81,16 @@ export function CaseFile({ suspect }: { suspect: Suspect }) {
   return (
     <Screen title="Case file" area="jail" back contentContainerStyle={{ gap: 14 }}>
       <View style={[row, { alignItems: 'flex-start', padding: 16, borderRadius: 18, backgroundColor: theme.panel, borderWidth: 1, borderColor: colors.line }]}>
-        <View style={[center, { width: 82, height: 96, borderRadius: 12, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.accent }]}><Label size={34}>▤</Label><Label size={11} weight="bold" color={theme.accent}>MUGSHOT</Label></View>
+        <Button accessibilityRole="button" accessibilityLabel="Choose case character" onPress={() => setShowPortraitChoices((open) => !open)} style={[center, { width: 82, height: 96, borderRadius: 12, backgroundColor: theme.bg, borderWidth: 1, borderColor: theme.accent, overflow: 'hidden' }]}><Portrait face={visiblePortrait} size={80} /></Button>
         <View style={{ flex: 1, gap: 4 }}><Label size={11} weight="bold" color={theme.accent}>CASE {suspect.id.toUpperCase()}</Label><Label size={23} weight="heavy">{suspect.name}</Label><Label color={colors.muted}>{suspect.habit}</Label><Label size={12} weight="bold" color={caseStageColor}>{caseStage.toUpperCase()}</Label></View>
       </View>
+      {showPortraitChoices ? <View style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: theme.panel }}><Label size={12} weight="bold" color={theme.accent}>Choose a character</Label><View style={[row, { justifyContent: 'space-between' }]}>{jailPortraitChoices.map((portrait) => <Button key={portrait} accessibilityLabel={`Choose ${portrait.replace('mugshot-', '')} portrait`} accessibilityState={{ selected: visiblePortrait === portrait }} onPress={() => { chooseJailPortrait(suspect.id, portrait); setVisiblePortrait(portrait); setShowPortraitChoices(false); }} style={[center, { width: 62, height: 68, borderRadius: 11, overflow: 'hidden', borderWidth: visiblePortrait === portrait ? 2 : 1, borderColor: visiblePortrait === portrait ? theme.accent : colors.line, backgroundColor: theme.bg }]}><Portrait face={portrait} size={58} /></Button>)}</View></View> : null}
       <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 4 }]}>{['Detected', 'Investigating', 'Contained', 'Closed'].map((stage, i) => { const stageIndex = ['Detected', 'Investigating', 'Contained', 'Closed'].indexOf(caseStage); const active = i <= stageIndex; return <View key={stage} style={[center, { flex: 1, gap: 5 }]}><View style={{ width: '90%', height: 4, borderRadius: 4, backgroundColor: active ? '#E7B45A' : '#405064' }} /><Label size={10} color={active ? '#E7B45A' : colors.muted}>{stage}</Label></View>; })}</View>
       <View style={[row, { borderBottomWidth: 1, borderColor: colors.line }]}>{tabs.map((item) => <Button key={item} accessibilityState={{ selected: tab === item }} onPress={() => setTab(item)} style={[center, { flex: 1, paddingVertical: 12, borderBottomWidth: tab === item ? 3 : 0, borderColor: theme.accent }]}><Label weight="bold" color={tab === item ? theme.accent : colors.muted}>{item}</Label></Button>)}</View>
 
       {tab === 'Overview' ? <View style={{ gap: 14, padding: 16, backgroundColor: theme.panel, borderRadius: 16 }}><Label size={18} weight="heavy">About this habit</Label><Label>{details.explanation}</Label><Label size={14} weight="bold" color={theme.accent}>Possible triggers</Label>{details.triggers.map((trigger) => <View key={trigger} style={[row, { alignItems: 'flex-start' }]}><Label color={theme.accent}>•</Label><Label style={{ flex: 1 }}>{trigger}</Label></View>)}<Label size={11} color={colors.muted}>Possible triggers are clues to explore, not assumptions about you.</Label></View> : null}
 
       {tab === 'Evidence' ? <View style={{ gap: 10, padding: 16, backgroundColor: theme.panel, borderRadius: 16 }}><View style={[row, { justifyContent: 'space-between' }]}><Label size={18} weight="heavy">Case evidence</Label><Label size={12} color={theme.accent}>{details.evidence.length} entries</Label></View>{details.evidence.map((entry, i) => {
-        const kind = 'Your report';
         const [time, ...dateParts] = entry.date.split(' · ');
         const date = dateParts.join(' · ') || entry.date;
         return <View key={`${entry.date}-${i}`} style={[row, { alignItems: 'stretch', gap: 10 }]}>

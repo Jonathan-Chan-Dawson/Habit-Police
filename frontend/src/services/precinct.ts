@@ -1,4 +1,4 @@
-export type Portrait = 'later' | 'snooze' | 'cloud' | 'scroll' | 'focus' | 'books' | 'riff' | 'strong';
+export type Portrait = 'later' | 'snooze' | 'cloud' | 'scroll' | 'focus' | 'books' | 'riff' | 'strong' | 'mugshot-raccoon' | 'mugshot-sloth' | 'mugshot-cat' | 'mugshot-rabbit' | 'academy-raccoon' | 'academy-sloth' | 'academy-cat' | 'academy-rabbit';
 type Character = {
   id: string;
   portrait: Portrait;

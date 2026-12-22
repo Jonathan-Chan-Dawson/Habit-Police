@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react';
+import type { Portrait } from '@/services/precinct';
 
 export type ActiveJailMission = { id: string; caseId: string; title: string };
 export type CompletedJailMission = { title: string; date: string; note: string; difficulty: number; better: string };
@@ -6,6 +7,10 @@ const active = new Map<string, ActiveJailMission>();
 const completed = new Set<string>();
 const counts = new Map<string, number>();
 const logs = new Map<string, CompletedJailMission[]>();
+const portraits = new Map<string, Portrait>();
+export const jailPortraitChoices: Portrait[] = ['mugshot-raccoon', 'mugshot-sloth', 'mugshot-cat', 'mugshot-rabbit'];
+const academyPortraits = new Map<string, Portrait>();
+export const academyPortraitChoices: Portrait[] = ['academy-raccoon', 'academy-sloth', 'academy-cat', 'academy-rabbit'];
 const listeners = new Set<() => void>();
 let snapshot: ActiveJailMission[] = [];
 let revision = 0;
@@ -17,6 +22,16 @@ export function getJailCaseStage(caseId: string, current: string) {
   if (count === undefined) return current;
   return count >= 7 ? 'Closed' : count >= 5 ? 'Contained' : current;
 }
+export function ensureJailPortrait(caseId: string, fallback: Portrait) {
+  if (!portraits.has(caseId)) portraits.set(caseId, jailPortraitChoices[Math.floor(Math.random() * jailPortraitChoices.length)] ?? fallback);
+}
+export function getJailPortrait(caseId: string, fallback: Portrait) { return portraits.get(caseId) ?? fallback; }
+export function chooseJailPortrait(caseId: string, portrait: Portrait) { portraits.set(caseId, portrait); notify(); }
+export function ensureAcademyPortrait(memberId: string, fallback: Portrait) {
+  if (!academyPortraits.has(memberId)) academyPortraits.set(memberId, academyPortraitChoices[Math.floor(Math.random() * academyPortraitChoices.length)] ?? fallback);
+}
+export function getAcademyPortrait(memberId: string, fallback: Portrait) { return academyPortraits.get(memberId) ?? fallback; }
+export function chooseAcademyPortrait(memberId: string, portrait: Portrait) { academyPortraits.set(memberId, portrait); notify(); }
 export function startJailMission(caseId: string, title: string) {
   const id = `${caseId}:${new Date().toDateString()}`;
   if (!active.has(id) && !completed.has(id)) { active.set(id, { id, caseId, title }); notify(); }
