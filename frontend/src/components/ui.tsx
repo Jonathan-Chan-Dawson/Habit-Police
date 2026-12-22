@@ -16,6 +16,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, column, palette, typeface, type Area } from '@/constants/precinct';
 import { useSession } from '@/features/session';
+import { Officer } from './art/officer';
 import { Icon } from './art/symbols';
 
 export const row = { flexDirection: 'row', alignItems: 'center', gap: 10 } as const;
@@ -59,7 +60,7 @@ export function Screen({
   scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>;
   children: ReactNode;
 } & ScrollViewProps) {
-  const { active, setPanel, error, data, reload } = useSession();
+  const { active, setPanel, error, data, reload, connected, motion } = useSession();
   const theme = palette[area];
   return (
     <SafeAreaView
@@ -90,30 +91,35 @@ export function Screen({
           </Label>
           <Button
             style={[center, { width: 44 }]}
-            accessibilityLabel={`Dispatch, ${active.length} active missions`}
-            onPress={() => setPanel('Missions')}
+            disabled={!data}
+            accessibilityLabel={
+              connected ? 'Police Report' : `Dispatch, ${active.length} active missions`
+            }
+            onPress={() => setPanel(connected ? 'Police Report' : 'Missions')}
           >
             <Icon name="missions" size={24} />
-            <View
-              style={[
-                center,
-                {
-                  position: 'absolute',
-                  top: 0,
-                  right: 0,
-                  minWidth: 19,
-                  minHeight: 19,
-                  borderRadius: 11,
-                  backgroundColor: colors.gold,
-                  borderWidth: 1,
-                  borderColor: theme.bg,
-                },
-              ]}
-            >
-              <Label color={colors.ink} size={11} weight="heavy">
-                {active.length}
-              </Label>
-            </View>
+            {!connected && (
+              <View
+                style={[
+                  center,
+                  {
+                    position: 'absolute',
+                    top: 0,
+                    right: 0,
+                    minWidth: 19,
+                    minHeight: 19,
+                    borderRadius: 11,
+                    backgroundColor: colors.gold,
+                    borderWidth: 1,
+                    borderColor: theme.bg,
+                  },
+                ]}
+              >
+                <Label color={colors.ink} size={11} weight="heavy">
+                  {active.length}
+                </Label>
+              </View>
+            )}
           </Button>
         </View>
         <ScrollView
@@ -127,9 +133,35 @@ export function Screen({
           ]}
         >
           {error ? (
-            <Button onPress={reload}>
-              <Label>Couldn’t load the precinct. Tap to retry.</Label>
-            </Button>
+            <View style={[center, { flexGrow: 1, gap: 14 }]}>
+              <Officer size={160} motion={motion} thinking happy={false} />
+              <Label size={22} weight="heavy">
+                Connection paused
+              </Label>
+              <Label
+                accessibilityRole="alert"
+                color={colors.muted}
+                style={{ textAlign: 'center', maxWidth: 280 }}
+              >
+                {error}
+              </Label>
+              <Button
+                onPress={reload}
+                style={[
+                  center,
+                  {
+                    paddingHorizontal: 24,
+                    backgroundColor: colors.blue,
+                    borderRadius: 16,
+                    minHeight: 50,
+                  },
+                ]}
+              >
+                <Label weight="heavy" color={colors.ink}>
+                  Retry connection
+                </Label>
+              </Button>
+            </View>
           ) : data ? (
             children
           ) : (

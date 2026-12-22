@@ -2,14 +2,16 @@ import { router } from 'expo-router';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/art/symbols';
-import { Officer } from '@/components/art/officer';
+import { Reply, ReportHistory } from './reports';
 import { Button, Label, ListLink, Segments, row, center } from '@/components/ui';
-import { colors, column, palette } from '@/constants/precinct';
+import { colors, column } from '@/constants/precinct';
 import { sections, useSession } from './session';
 
 function Dispatch() {
-  const { panel, setPanel, data, active } = useSession();
-  if (!panel || panel === 'Menu' || panel === 'Reaction' || !data) return null;
+  const { panel, setPanel, data, active, connected } = useSession();
+  if (!data) return <Label>Reconnect to load reports.</Label>;
+  if (!panel || panel === 'Menu' || panel === 'Reaction') return null;
+  if (connected) return <ReportHistory />;
   const cases = data.members.filter((m) => m.kind === 'jail');
   return (
     <View style={{ gap: 16 }}>
@@ -26,19 +28,7 @@ function Dispatch() {
             <Label color={colors.muted}>Your assignments will appear here.</Label>
           </View>
         ))}
-      {panel === 'Police Report' &&
-        (data.reports.length ? (
-          data.reports.map((r) => (
-            <View key={r.id} style={{ gap: 4 }}>
-              <Label color={colors.blue} size={13}>
-                {new Date(r.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-              </Label>
-              <Label>{r.text}</Label>
-            </View>
-          ))
-        ) : (
-          <Label>No reports yet. Send one from HQ.</Label>
-        ))}
+      {panel === 'Police Report' && <ReportHistory />}
       {panel === 'Case History' && (
         <>
           <Label color={colors.muted} size={14}>
@@ -66,7 +56,7 @@ function Dispatch() {
   );
 }
 export function Panels() {
-  const { panel, setPanel, motion } = useSession();
+  const { panel, setPanel, motion, connected } = useSession();
   const { bottom, top } = useSafeAreaInsets();
   const close = () => setPanel(undefined);
   if (!panel) return null;
@@ -102,13 +92,13 @@ export function Panels() {
         >
           <View style={[row, { justifyContent: 'space-between', marginBottom: 12 }]}>
             <Label weight="heavy" size={21}>
-              {menu ? 'Menu' : reaction ? 'Officer Bean' : 'Dispatch'}
+              {menu ? 'Menu' : reaction ? 'Officer Bean' : connected ? 'Police Report' : 'Dispatch'}
             </Label>
             <Button style={[center, { width: 44 }]} onPress={close} accessibilityLabel="Close">
               <Icon name="close" />
             </Button>
           </View>
-          <ScrollView keyboardShouldPersistTaps="handled">
+          <ScrollView key={panel} keyboardShouldPersistTaps="handled">
             {menu ? (
               <>
                 <ListLink
@@ -121,8 +111,8 @@ export function Panels() {
                 />
                 <ListLink
                   icon={<Icon name="missions" color={colors.blue} />}
-                  title="Dispatch"
-                  onPress={() => setPanel('Missions')}
+                  title={connected ? 'Police Report' : 'Dispatch'}
+                  onPress={() => setPanel(connected ? 'Police Report' : 'Missions')}
                 />
                 <ListLink
                   icon={<Icon name="settings" />}
@@ -134,28 +124,7 @@ export function Panels() {
                 />
               </>
             ) : reaction ? (
-              <View style={{ gap: 16 }}>
-                <View style={row}>
-                  <Officer motion={motion} happy size={96} />
-                  <View style={{ flex: 1, gap: 6 }}>
-                    <Label weight="heavy" size={20}>
-                      Got it, Detective!
-                    </Label>
-                    <Label color={colors.muted}>It’s in your Police Report for this session.</Label>
-                  </View>
-                </View>
-                <Button
-                  style={[
-                    center,
-                    { backgroundColor: palette.hq.accent, minHeight: 54, borderRadius: 16 },
-                  ]}
-                  onPress={close}
-                >
-                  <Label weight="heavy" color={colors.ink}>
-                    Just log it
-                  </Label>
-                </Button>
-              </View>
+              <Reply />
             ) : (
               <Dispatch />
             )}

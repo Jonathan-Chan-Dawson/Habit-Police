@@ -1,6 +1,14 @@
 import { router } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Keyboard, ScrollView, TextInput, View, useWindowDimensions } from 'react-native';
+import {
+  ActivityIndicator,
+  Keyboard,
+  ScrollView,
+  TextInput,
+  View,
+  useWindowDimensions,
+} from 'react-native';
+import { MoodPicker } from '@/components/mood';
 import { Officer } from '@/components/art/officer';
 import { Portrait } from '@/components/art/portrait';
 import { Insignia, Icon } from '@/components/art/symbols';
@@ -80,7 +88,7 @@ function Previews({ open, setOpen }: { open?: Department; setOpen: (value?: Depa
                   {m.name}
                 </Label>
                 <Label color={colors.muted} size={13}>
-                  {m.kind === 'jail' ? m.stage : `Level ${m.level}`}
+                  {m.kind === 'jail' ? m.stage : m.source === 'server' ? m.rank : `Level ${m.level}`}
                 </Label>
               </Button>
             ))}
@@ -103,30 +111,35 @@ function Previews({ open, setOpen }: { open?: Department; setOpen: (value?: Depa
 }
 const chips = ['Bored', 'Distracted', 'Stressed', 'Small win'];
 function Composer({ input }: { input: React.RefObject<React.ComponentRef<typeof TextInput> | null> }) {
-  const { draft, setDraft, log, suggestions } = useSession();
+  const { draft, setDraft, suggestions, submit, mood, setMood, pending, failure, uncertain } =
+    useSession();
   const [focused, focus] = useState(false);
-  const [pending, save] = useState(false);
-  const [failed, fail] = useState(false);
-  const lock = useRef(false);
   const { width } = useWindowDimensions();
-  async function submit() {
-    if (lock.current || !draft.trim()) return;
-    lock.current = true;
+  const disabled = pending || !draft.trim() || mood === undefined;
+  function send() {
+    if (disabled) return;
     Keyboard.dismiss();
-    save(true);
-    fail(false);
-    try {
-      await log(draft.trim());
-    } catch {
-      fail(true);
-    } finally {
-      save(false);
-      lock.current = false;
-    }
+    void submit();
   }
   return (
     <View style={{ gap: 9 }}>
-      {failed && <Label>Couldn’t log that. Try again.</Label>}
+      <MoodPicker value={mood} select={setMood} disabled={pending || !!uncertain} />
+      {!!failure && (
+        <Label accessibilityRole="alert" size={14} color={colors.gold}>
+          {failure}
+        </Label>
+      )}
+      {uncertain && (
+        <Button
+          style={[center, { backgroundColor: colors.blue, borderRadius: 14 }]}
+          disabled={pending}
+          onPress={send}
+        >
+          <Label weight="bold" color={colors.ink}>
+            {pending ? 'Checking…' : 'Check history'}
+          </Label>
+        </Button>
+      )}
       <View
         style={[
           row,
@@ -144,13 +157,14 @@ function Composer({ input }: { input: React.RefObject<React.ComponentRef<typeof 
           ref={input}
           onFocus={() => focus(true)}
           onBlur={() => focus(false)}
-          editable={!pending}
+          editable={!pending && !uncertain}
+          maxLength={5000}
           value={draft}
           onChangeText={setDraft}
           accessibilityLabel="Report anything"
           placeholder="Report anything…"
           placeholderTextColor={colors.muted}
-          onSubmitEditing={submit}
+          onSubmitEditing={send}
           returnKeyType="send"
           style={{
             fontSize: 17,
@@ -163,30 +177,35 @@ function Composer({ input }: { input: React.RefObject<React.ComponentRef<typeof 
           }}
         />
         <Button
-          disabled={pending || !draft.trim()}
+          disabled={disabled || !!uncertain}
           accessibilityLabel="Send report"
-          onPress={submit}
+          accessibilityHint="Enter text and choose a mood first"
+          onPress={send}
           style={[
             center,
             {
-              backgroundColor: !draft.trim() || pending ? '#365fa6' : colors.primary,
+              backgroundColor: disabled || uncertain ? '#365fa6' : colors.primary,
               borderRadius: 16,
               width: 46,
               height: 46,
             },
           ]}
         >
-          <Icon name="send" color={draft.trim() ? 'white' : '#c4daff'} size={26} />
+          {pending && !uncertain ? (
+            <ActivityIndicator accessibilityLabel="Sending report" color={colors.paper} />
+          ) : (
+            <Icon name="send" color={!disabled ? 'white' : '#c4daff'} size={26} />
+          )}
         </Button>
       </View>
-      {suggestions && (
+      {suggestions && !uncertain && (
         <View style={[row, { flexWrap: 'wrap', gap: 6 }]}>
           {chips.map((chip) => (
             <Button
               key={chip}
               disabled={pending}
               onPress={() => {
-                setDraft((old) => old + (old && !/\s$/.test(old) ? ' ' : '') + chip);
+                setDraft((old) => (old + (old && !/\s$/.test(old) ? ' ' : '') + chip).slice(0, 5000));
                 input.current?.focus();
               }}
               style={{ flexGrow: 1 }}
@@ -216,7 +235,7 @@ function Composer({ input }: { input: React.RefObject<React.ComponentRef<typeof 
   );
 }
 export default function Headquarters() {
-  const { motion, panel } = useSession();
+  const { motion, panel, pending, modeLabel, reply, uncertain, failure, draft } = useSession();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   // Keep the focused field above a resized viewport or software keyboard.
@@ -226,20 +245,20 @@ export default function Headquarters() {
   const { height, width } = useWindowDimensions();
   const [open, setOpen] = useState<Department>();
   const size = open
-    ? Math.max(138, Math.min(216, height - 650))
-    : Math.max(138, Math.min(274, width * 0.74, height - 510));
-  const happy = panel === 'Reaction';
+    ? Math.max(112, Math.min(205, height - 721))
+    : Math.max(130, Math.min(267, width * 0.74, height - 550 - (failure ? 66 : 0)));
+  const happy = panel === 'Reaction' && !reply?.flagged;
   return (
     <Screen
       scrollRef={scroll}
       onLayout={revealComposer}
       onContentSizeChange={revealComposer}
       title="Habit Police"
-      contentContainerStyle={open ? { gap: 7, paddingBottom: 9 } : undefined}
+      contentContainerStyle={{ gap: open ? 5 : 10, paddingBottom: 10 }}
     >
       <Previews open={open} setOpen={setOpen} />
-      <View style={[center, { flexGrow: 1, paddingVertical: open ? 0 : 8 }]}>
-        <Officer size={size} happy={happy} motion={motion} />
+      <View style={[center, { flexGrow: 1, paddingVertical: open ? 0 : 3 }]}>
+        <Officer size={size} thinking={pending} happy={happy} motion={motion} />
         <View style={[row, { gap: 7, marginTop: 6 }]}>
           <View
             style={{ width: 8, height: 8, backgroundColor: palette.academy.accent, borderRadius: 4 }}
@@ -249,16 +268,24 @@ export default function Headquarters() {
           </Label>
         </View>
         <Label
+          accessibilityLiveRegion="polite"
           size={width < 380 ? 25 : 28}
           style={{ textAlign: 'center', marginTop: 6, letterSpacing: -0.6 }}
           weight="heavy"
         >
-          {happy ? 'Got it, Detective!' : 'What’s up, Detective?'}
+          {pending
+            ? uncertain
+              ? 'Checking the log…'
+              : 'Thinking it over…'
+            : happy
+              ? 'Got it, Detective!'
+              : 'What’s up, Detective?'}
         </Label>
       </View>
       <Composer input={input} />
       <Label size={12} color={colors.muted} style={{ textAlign: 'center' }}>
-        Demo · Reports stay in this session
+        {!pending && draft && !uncertain ? 'Unsent · ' : ''}
+        {modeLabel}
       </Label>
     </Screen>
   );

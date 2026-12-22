@@ -57,6 +57,7 @@ const seed: Snapshot = {
       kind: 'academy',
       name: 'Captain Focus',
       habit: 'Studying',
+      source: 'demo',
       level: 5,
       xp: 75,
       quote: 'One question at a time.',
@@ -69,6 +70,7 @@ const seed: Snapshot = {
       kind: 'academy',
       name: 'Inspector Bookworm',
       habit: 'Reading',
+      source: 'demo',
       level: 3,
       xp: 48,
       quote: 'Every page is a clue.',
@@ -81,6 +83,7 @@ const seed: Snapshot = {
       kind: 'academy',
       name: 'Officer Riff',
       habit: 'Guitar practice',
+      source: 'demo',
       level: 2,
       xp: 32,
       quote: 'Let’s take it from the top!',
@@ -93,6 +96,7 @@ const seed: Snapshot = {
       kind: 'academy',
       name: 'Sergeant Strong',
       habit: 'Exercise',
+      source: 'demo',
       level: 4,
       xp: 60,
       quote: 'Every step counts.',
@@ -104,10 +108,23 @@ const seed: Snapshot = {
 let nextId = 0;
 // Deliberately stateless. The session owns the only copy of new reports.
 export const demo: PrecinctService = {
+  mode: 'demo',
   async load() {
     return seed;
   },
-  async log(text) {
-    return { id: String(++nextId), text, createdAt: new Date().toISOString() };
+
+  async submit({ text, mood }, previous) {
+    const id = String(++nextId);
+    const reply =
+      mood <= 1
+        ? 'Thanks for checking in. Take things at your own pace today.'
+        : mood >= 4
+          ? 'Glad to hear from you, Detective. I’ve saved your note.'
+          : 'Got it, Detective. Your note is in the session log.';
+    const report = { id, text, mood, reply, flagged: false, createdAt: new Date().toISOString() };
+    return {
+      response: { id, reply, type: 'reply_only', flagged: false, habits: [], leads: [], updates: [] },
+      reports: [report, ...previous],
+    };
   },
 };

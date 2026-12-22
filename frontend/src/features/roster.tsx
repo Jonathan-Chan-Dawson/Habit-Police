@@ -6,6 +6,7 @@ import { Icon, Insignia } from '@/components/art/symbols';
 import { Label, Button, Segments, Screen, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import type { Member } from '@/services/precinct';
+import { RankLine, EmptyAcademy } from './academy/rank';
 import { useSession } from './session';
 
 function Progress({ member: m }: { member: Member }) {
@@ -27,6 +28,7 @@ function Progress({ member: m }: { member: Member }) {
       </View>
     );
   }
+  if (m.source === 'server') return <RankLine member={m} />;
   return (
     <View style={{ gap: 5, width: '100%', maxWidth: 250 }}>
       <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
@@ -103,14 +105,18 @@ export function MemberLink({ member: m }: { member: Member }) {
   );
 }
 export function Roster({ kind }: { kind: Member['kind'] }) {
-  const { data } = useSession();
+  const { data, connected } = useSession();
   const jail = kind === 'jail';
   const [filter, select] = useState('All');
   const members = data?.members.filter((m) => m.kind === kind) ?? [];
   const visible = members.filter(
     (m) =>
       filter === 'All' ||
-      (m.kind === 'jail' ? m.stage === filter : filter === (m.level >= 4 ? 'Level 4+' : 'Level 1–3')),
+      (m.kind === 'jail'
+        ? m.stage === filter
+        : m.source === 'server'
+          ? filter === (m.streak ? 'On a streak' : 'No streak')
+          : filter === (m.level >= 4 ? 'Level 4+' : 'Level 1–3')),
   );
   return (
     <Screen title={jail ? 'Jail' : 'Academy'} area={kind} contentContainerStyle={{ gap: 11 }}>
@@ -118,30 +124,47 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
         <Insignia kind={kind} size={50} />
         <View style={{ flex: 1 }}>
           <Label weight="bold" size={12} color={palette[kind].accent} style={{ letterSpacing: 1.5 }}>
-            DEMO ROSTER
+            {connected ? 'CURRENT ROSTER' : 'DEMO ROSTER'}
           </Label>
           <Label weight="heavy" size={25}>
-            {members.length} {jail ? 'suspects' : 'recruits'}
+            {members.length} {jail ? 'suspect' : 'recruit'}
+            {members.length === 1 ? '' : 's'}
           </Label>
         </View>
       </View>
-      <Segments
-        current={filter}
-        items={jail ? ['All', 'Investigating', 'Contained'] : ['All', 'Level 1–3', 'Level 4+']}
-        area={kind}
-        onChange={select}
-      />
+      {!!members.length && (
+        <Segments
+          current={filter}
+          items={
+            jail
+              ? ['All', 'Investigating', 'Contained']
+              : connected
+                ? ['All', 'On a streak', 'No streak']
+                : ['All', 'Level 1–3', 'Level 4+']
+          }
+          area={kind}
+          onChange={select}
+        />
+      )}
       {visible.map((m) => (
         <MemberLink key={m.id} member={m} />
       ))}
-      {!visible.length && <Label>No matches in this group.</Label>}
+      {!members.length ? (
+        jail ? (
+          <Label>No suspects yet. You can keep reporting at HQ.</Label>
+        ) : (
+          <EmptyAcademy />
+        )
+      ) : (
+        !visible.length && <Label>No matches in this group.</Label>
+      )}
     </Screen>
   );
 }
 
 export function CharacterProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { data } = useSession();
+  const { data, connected } = useSession();
   const m = data?.members.find((m) => m.id === id);
   if (!m)
     return (
@@ -154,7 +177,7 @@ export function CharacterProfile() {
     <Screen title={m.kind === 'jail' ? 'Suspect profile' : 'Recruit profile'} area={m.kind} back>
       <View style={[center, { gap: 7, paddingVertical: 12 }]}>
         <Label size={12} color={theme.accent} weight="bold">
-          DEMO · {m.kind === 'jail' ? 'JAIL' : 'ACADEMY'}
+          {connected ? 'ROSTER' : 'DEMO'} · {m.kind === 'jail' ? 'JAIL' : 'ACADEMY'}
         </Label>
         <Portrait face={m.portrait} size={174} />
         <Label weight="heavy" size={28} style={{ textAlign: 'center' }}>
@@ -164,14 +187,16 @@ export function CharacterProfile() {
         <View style={{ marginVertical: 8, width: m.kind === 'academy' ? 240 : undefined }}>
           <Progress member={m} />
         </View>
-        <Label style={{ textAlign: 'center' }}>“{m.quote}”</Label>
+        <Label style={{ textAlign: 'center' }}>{connected ? m.quote : '“' + m.quote + '”'}</Label>
       </View>
-      <View style={{ padding: 20, borderRadius: 18, backgroundColor: theme.panel, gap: 6 }}>
-        <Label size={18} weight="heavy" color={theme.accent}>
-          {m.kind === 'jail' ? 'One thing to try' : m.ability}
-        </Label>
-        <Label>{m.tip}</Label>
-      </View>
+      {!connected && (
+        <View style={{ padding: 20, borderRadius: 18, backgroundColor: theme.panel, gap: 6 }}>
+          <Label size={18} weight="heavy" color={theme.accent}>
+            {m.kind === 'jail' ? 'One thing to try' : m.source === 'demo' ? m.ability : ''}
+          </Label>
+          <Label>{m.tip}</Label>
+        </View>
+      )}
     </Screen>
   );
 }

@@ -1,0 +1,180 @@
+import { z } from 'zod';
+import type { Member, OfficerResponse, Portrait, Rank, Report, Suspect } from './precinct';
+
+// Only this boundary knows the server's field names. Unrecognized extra fields are safe to ignore.
+const id = z.uuid();
+const day = z.iso.date();
+const timestamp = z.iso.datetime({ offset: true });
+const count = z.number().int().nonnegative();
+const kind = z.enum(['bad', 'good']);
+const responseType = z.enum(['reply_only', 'evidence_added', 'mission_update']);
+export const inputSchema = z.object({
+  text: z
+    .string()
+    .trim()
+    .min(1)
+    .max(5000)
+    .refine((value) => !value.includes('\0')),
+  mood: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)]),
+  timezone: z.string().refine((zone) => {
+    try {
+      new Intl.DateTimeFormat('en', { timeZone: zone });
+      return !/^[+-]/.test(zone);
+    } catch {
+      return false;
+    }
+  }),
+});
+export const reportSchema = z.object({
+  id,
+  text: z.string(),
+  mood: inputSchema.shape.mood,
+  response_type: responseType,
+  ai_reply: z.string(),
+  report_date: day,
+  safety_flag: z.boolean(),
+  created_at: timestamp,
+});
+export const characterSchema = z
+  .object({
+    id,
+    lead_id: id,
+    kind: z.enum(['suspect', 'recruit']),
+    name: z.string().min(1),
+    title: z.string(),
+    description: z.string(),
+    triggers: z.array(z.string()),
+    status: z.enum(['investigating', 'contained', 'closed', 'jailbreak', 'active']),
+    rank: z.enum(['recruit', 'private', 'corporal', 'sergeant']).nullable(),
+    streak: count,
+    clean_days: count,
+    created_at: timestamp,
+    portrait_key: z.string().optional(),
+  })
+  .refine((c) =>
+    c.kind === 'recruit' ? c.rank !== null && c.status === 'active' : c.status !== 'active',
+  );
+export const leadSchema = z.object({
+  id,
+  habit_key: z.string(),
+  label: z.string(),
+  kind,
+  evidence_count: count,
+  distinct_days: count,
+  first_seen: day,
+  last_seen: day,
+  status: z.enum(['tracking', 'ready', 'promoted', 'dismissed']),
+});
+export const resultSchema = z.object({
+  report_id: id,
+  reply: z.string().min(1),
+  response_type: responseType,
+  safety_flag: z.boolean(),
+  habits_found: z.array(
+    z.object({
+      lead_id: id,
+      habit_key: z.string(),
+      label: z.string(),
+      kind,
+      quote: z.string(),
+      confidence: z.number().min(0).max(1),
+    }),
+  ),
+  newly_ready_leads: z.array(
+    leadSchema.extend({
+      status: z.literal('ready'),
+      announcement: z.enum(['Suspect found!', 'Recruit found!']),
+    }),
+  ),
+  character_updates: z.array(
+    z.object({
+      event: z.enum(['contained', 'closed', 'jailbreak', 'rank_up']),
+      character: characterSchema,
+    }),
+  ),
+});
+export type ApiCharacter = z.infer<typeof characterSchema>;
+export type ApiReport = z.infer<typeof reportSchema>;
+export type ApiLead = z.infer<typeof leadSchema>;
+
+const ranks: Record<NonNullable<ApiCharacter['rank']>, Rank> = {
+  recruit: 'Recruit',
+  private: 'Private',
+  corporal: 'Corporal',
+  sergeant: 'Sergeant',
+};
+const stages: Record<Exclude<ApiCharacter['status'], 'active'>, Suspect['stage']> = {
+  investigating: 'Investigating',
+  contained: 'Contained',
+  closed: 'Closed',
+  jailbreak: 'Jailbreak',
+};
+
+// An unknown illustration key must never hide a real character or replace its server identity.
+function portrait(c: ApiCharacter): Portrait {
+  const hint = [c.portrait_key, c.title, c.name].join(' ');
+  if (c.kind === 'suspect') {
+    if (/scroll|phone|screen/i.test(hint)) return 'scroll';
+    if (/sleep|snooze/i.test(hint)) return 'snooze';
+    if (/cloud|dream/i.test(hint)) return 'cloud';
+    return 'later';
+  }
+  if (/book|read/i.test(hint)) return 'books';
+  if (/strong|walk|run|exercise/i.test(hint)) return 'strong';
+  if (/music|riff|guitar/i.test(hint)) return 'riff';
+  return 'focus';
+}
+export function mapMember(c: ApiCharacter): Member {
+  const common = {
+    id: c.id,
+    name: c.name,
+    habit: c.title,
+    portrait: portrait(c),
+    quote: c.description,
+    tip: '',
+  };
+  if (c.kind === 'recruit' && c.rank)
+    return { ...common, kind: 'academy', source: 'server', rank: ranks[c.rank], streak: c.streak };
+  if (c.kind === 'suspect' && c.status !== 'active')
+    return { ...common, kind: 'jail', stage: stages[c.status] };
+  throw new Error('Invalid character state');
+}
+export function mapReport(r: ApiReport): Report {
+  return {
+    id: r.id,
+    text: r.text,
+    createdAt: r.created_at,
+    mood: r.mood,
+    reply: r.ai_reply,
+    flagged: r.safety_flag,
+  };
+}
+export function mapResult(raw: unknown): OfficerResponse {
+  const r = resultSchema.parse(raw);
+  return {
+    id: r.report_id,
+    reply: r.reply,
+    type: r.response_type,
+    flagged: r.safety_flag,
+    habits: r.habits_found.map((h) => ({
+      leadId: h.lead_id,
+      key: h.habit_key,
+      kind: h.kind,
+      label: h.label,
+      quote: h.quote,
+      confidence: h.confidence,
+    })),
+    leads: r.newly_ready_leads.map((l) => ({
+      id: l.id,
+      key: l.habit_key,
+      label: l.label,
+      kind: l.kind,
+      days: l.distinct_days,
+      count: l.evidence_count,
+      announcement: l.announcement,
+      firstSeen: l.first_seen,
+      lastSeen: l.last_seen,
+    })),
+    updates: r.character_updates.map((u) => ({ event: u.event, member: mapMember(u.character) })),
+  };
+}

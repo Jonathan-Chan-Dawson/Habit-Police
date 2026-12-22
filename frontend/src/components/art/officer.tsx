@@ -3,7 +3,17 @@ import { View } from 'react-native';
 import Svg, { Circle, Ellipse, Path, G, Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
 import { Star } from './symbols';
 
-export function Officer({ size, happy, motion }: { size: number; happy: boolean; motion: boolean }) {
+export function Officer({
+  size,
+  happy,
+  motion,
+  thinking = false,
+}: {
+  thinking?: boolean;
+  size: number;
+  happy: boolean;
+  motion: boolean;
+}) {
   const [blink, setBlink] = useState(false);
   useEffect(() => {
     if (!motion) return;
@@ -13,7 +23,12 @@ export function Officer({ size, happy, motion }: { size: number; happy: boolean;
   }, [motion, blink]);
   const ink = '#17253d';
   return (
-    <View accessible accessibilityLabel={happy ? 'Officer Bean grinning' : 'Officer Bean smiling'}>
+    <View
+      accessible
+      accessibilityLabel={
+        thinking ? 'Officer Bean thinking' : happy ? 'Officer Bean grinning' : 'Officer Bean smiling'
+      }
+    >
       <Svg width={size} height={size} viewBox="0 0 280 280">
         <Defs>
           <LinearGradient id="hat" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -64,7 +79,13 @@ export function Officer({ size, happy, motion }: { size: number; happy: boolean;
         {[false, true].map((flip) => (
           <G key={String(flip)} transform={flip ? 'translate(280 0) scale(-1 1)' : undefined}>
             <Path
-              d={happy ? 'M81 134Q92 122 106 128' : 'M81 137Q91 127 105 132'}
+              d={
+                thinking && flip
+                  ? 'M81 130Q92 115 106 125'
+                  : happy
+                    ? 'M81 134Q92 122 106 128'
+                    : 'M81 137Q91 127 105 132'
+              }
               stroke="#583736"
               strokeWidth="6"
               strokeLinecap="round"
@@ -79,17 +100,19 @@ export function Officer({ size, happy, motion }: { size: number; happy: boolean;
                 fill="none"
               />
             ) : (
-              <>
+              <G transform={thinking ? 'translate(0 -4)' : undefined}>
                 <Ellipse cx="94" cy="164" rx="14" ry="20" fill={ink} />
                 <Circle cx={flip ? 99 : 89} cy="156" r="5.3" fill="#fff" />
                 <Circle cx={flip ? 90 : 98} cy="174" r="2.6" fill="#88b7ed" />
-              </>
+              </G>
             )}
             <Ellipse cx="77" cy="189" rx="18" ry="9" fill="#f79079" />
             <Path d="M69 191l3 -5m6 5l3 -5" stroke="#ffbe95" strokeWidth="2.5" strokeLinecap="round" />
           </G>
         ))}
-        {happy ? (
+        {thinking ? (
+          <Ellipse cx="150" cy="193" rx="9" ry="5" fill="#532f30" />
+        ) : happy ? (
           <>
             <Path d="M116 187H164Q160 215 140 215Q120 215 116 187" fill="#532f39" />
             <Path d="M126 209Q140 197 154 209Q140 222 126 209" fill="#fc8278" />

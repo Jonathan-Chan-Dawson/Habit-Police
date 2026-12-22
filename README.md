@@ -15,11 +15,10 @@ This is an early hackathon build, not a finished product.
 
 - **Backend:** the first full flow works, from report to evidence to "Suspect
   found!" to character and first mission.
-- **Frontend:** the interactive demo works offline with local fixtures.
-  Start at HQ, combine a draft with suggestions, send it and choose
-  **Just log it**. Open the clipboard and choose **Police Report** to see
-  the session log. Reports and settings reset on reload. The demo never
-  sends reports to the server.
+- **Frontend** opens in offline demo mode by default. At HQ, write a note,
+  pick a mood from 0 to 5 and send it. Open **Police Report** to see the reply.
+  Demo reports reset on reload. [Connect FastAPI](frontend/README.md#connecting-hq-to-fastapi)
+  for server analysis, persistent reports and live rosters.
 
 ## Repository layout
 
@@ -51,9 +50,8 @@ Paths in this section and the next are relative to `frontend/`.
 - In `src/features/`, work on HQ in `headquarters.tsx`, both departments
   and their profiles in `roster.tsx`, and menu and Dispatch in `panels.tsx`.
   Detective preferences and profile live in `personal.tsx`.
-- Keep session writes in `src/features/session.tsx`. Review the
-  [integration handoff](docs/frontend-contract.md) before replacing
-  the demo service. The API client is available for isolated checks.
+- Keep session writes in `src/features/session.tsx`. See the
+  [frontend guide](frontend/README.md) for file ownership and verification.
 
 ## App icon and images
 
@@ -76,7 +74,7 @@ Run frontend commands inside `frontend/`, including after moving from a
 root-level checkout. Run `npm ci`, then `npm start` and choose a platform,
 or use `npm run ios`, `npm run android` or `npm run web`. Use an SDK 58
 compatible client for native testing. Run `npx expo lint`,
-`npx tsc --noEmit` and `node --test tests/api.test.mjs` (Node 24) before sharing.
+`npx tsc --noEmit` and `node --test tests/*.test.mjs` (Node 24) before sharing.
 
 Backend: you need uv and Docker Desktop. Copy the variables you need from
 `backend/.env.example` into `backend/.env`, then run from `backend/`:
@@ -85,8 +83,7 @@ Backend: you need uv and Docker Desktop. Copy the variables you need from
 uv sync
 docker compose up -d --wait
 uv run python -m scripts.migrate_local
-uv run python -m scripts.seed
-uv run uvicorn app.main:app --reload
+uv run uvicorn app.main:app --host 127.0.0.1 --reload
 ```
 
 The API docs are then at http://127.0.0.1:8000/docs. See

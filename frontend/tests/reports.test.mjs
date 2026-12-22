@@ -1,0 +1,206 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { connectedService, Unconfirmed, explain } from '../src/services/connected.ts';
+import { ApiError, NetworkError } from '../src/services/api.ts';
+import { demo } from '../src/services/demo.ts';
+import { userToken } from '../src/services/auth.ts';
+import { mapResult } from '../src/services/wire.ts';
+
+const id = '00000000-0000-4000-8000-000000000101';
+test('the auth adapter refreshes tokens and rejects an account switch', async () => {
+  let session = { user: { id }, access_token: 'first' };
+  const token = userToken({ userId: id, getSession: async () => ({ data: { session } }) });
+  assert.equal(await token(), 'first');
+  session.access_token = 'refreshed';
+  assert.equal(await token(), 'refreshed');
+  session.user.id = 'another';
+  await assert.rejects(token(), /Missing access token/);
+  session = null;
+  await assert.rejects(token(), /Missing access token/);
+});
+const leadId = '00000000-0000-4000-8000-000000000102';
+const memberId = '00000000-0000-4000-8000-000000000103';
+const input = { text: 'Morning walk', mood: 0, timezone: 'America/Chicago' };
+const stamp = '2026-12-21T12:10:00+00:00';
+const row = {
+  id,
+  text: input.text,
+  mood: 0,
+  created_at: stamp,
+  ai_reply: 'Thanks for checking in.',
+  report_date: '2026-12-21',
+  safety_flag: false,
+  response_type: 'evidence_added',
+};
+const member = {
+  id: memberId,
+  lead_id: leadId,
+  name: 'Inspector Dawn',
+  title: 'Early starts',
+  kind: 'recruit',
+  status: 'active',
+  rank: 'sergeant',
+  streak: 0,
+  clean_days: 0,
+  created_at: stamp,
+  triggers: [],
+  portrait_key: 'future-art',
+  description: 'First up before sunrise.',
+};
+const result = {
+  report_id: id,
+  reply: row.ai_reply,
+  response_type: row.response_type,
+  safety_flag: false,
+  habits_found: [
+    {
+      lead_id: leadId,
+      habit_key: 'morning_walk',
+      label: 'Morning walk',
+      kind: 'good',
+      quote: 'walk',
+      confidence: 0.9,
+    },
+  ],
+  newly_ready_leads: [],
+  character_updates: [{ event: 'rank_up', character: member }],
+};
+const local = { mode: 'test', development: true, baseUrl: 'http://127.0.0.1:8000' };
+function fixture(post, history = () => [row], options = {}) {
+  const writes = [];
+  const service = connectedService({
+    ...local,
+    ...options,
+    transport: async (url, request) => {
+      if (request.method === 'POST') {
+        writes.push(JSON.parse(request.body));
+        assert.equal(url, local.baseUrl + '/reports');
+        assert.equal(request.headers.get('Content-Type'), 'application/json');
+        return post(request);
+      }
+      if (url.includes('/reports')) return Response.json(history());
+      if (url.endsWith('/academy')) return Response.json([member]);
+      if (url.endsWith('/health')) return Response.json({ status: 'ok' });
+      return Response.json([]);
+    },
+  });
+  return { writes, service };
+}
+test('wire fields stay out of the view and rank survives a broken streak', async () => {
+  const { service, writes } = fixture(() => Response.json(result));
+  const snapshot = await service.load();
+  assert.equal(snapshot.members[0].rank, 'Sergeant');
+  assert.equal(snapshot.members[0].streak, 0);
+  assert.equal(snapshot.members[0].portrait, 'focus');
+  assert.equal(snapshot.members[0].xp, undefined);
+  const receipt = await service.submit(input, []);
+  assert.deepEqual(writes, [input]);
+  assert.equal(receipt.response.id, id);
+  assert.equal(receipt.response.habits[0].leadId, leadId);
+  assert.equal(receipt.response.updates[0].member.id, memberId);
+  assert.equal(receipt.reports[0].createdAt, stamp);
+  assert.equal(receipt.reports[0].mood, 0);
+});
+test('ready lead preserves ID and distinct days independently from evidence count', () => {
+  const response = mapResult({
+    ...result,
+    newly_ready_leads: [
+      {
+        id: leadId,
+        habit_key: 'walking',
+        kind: 'good',
+        label: 'Walking',
+        announcement: 'Recruit found!',
+        status: 'ready',
+        first_seen: '2026-12-18',
+        last_seen: '2026-12-21',
+        distinct_days: 3,
+        evidence_count: 7,
+      },
+    ],
+  });
+  assert.equal(response.leads[0].days, 3);
+  assert.equal(response.leads[0].count, 7);
+  assert.equal(response.leads[0].id, leadId);
+  assert.throws(() => mapResult({ ...result, report_id: 'broken' }));
+});
+test('flagged reply retains the server message', () => {
+  const response = mapResult({
+    ...result,
+    safety_flag: true,
+    response_type: 'reply_only',
+    habits_found: [],
+    character_updates: [],
+  });
+  assert.equal(response.flagged, true);
+  assert.equal(response.reply, result.reply);
+});
+test('a missing, invalid or fractional mood, empty text or invalid zone never reaches POST', async () => {
+  const { service, writes } = fixture(assert.fail);
+  for (const change of [
+    { mood: undefined },
+    { mood: 2.5 },
+    { mood: -1 },
+    { mood: 6 },
+    { text: '  ' },
+    { timezone: 'Mars/Base' },
+  ]) {
+    await assert.rejects(service.submit({ ...input, ...change }, []), (error) => error.status === 422);
+  }
+  assert.equal(writes.length, 0);
+});
+test('authentication, validation, service and offline errors have distinct recovery copy', async () => {
+  const messages = new Set([explain(new NetworkError('offline', false))]);
+  for (const status of [401, 422, 503]) {
+    const { service, writes } = fixture(() => Response.json({ detail: 'private' }, { status }));
+    await assert.rejects(service.submit(input, []), (e) => e instanceof ApiError && e.status === status);
+    messages.add(explain(new ApiError(status)));
+    assert.equal(writes.length, 1);
+  }
+  assert.equal(messages.size, 4);
+});
+test('ambiguous timeout reconciles by new ID without resubmitting identical text', async () => {
+  const old = { ...row, id: memberId };
+  let rows = [old];
+  const { service, writes } = fixture(
+    ({ signal }) =>
+      new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error()))),
+    () => rows,
+    { timeoutMs: 10 },
+  );
+  const error = await service.submit(input, [old]).catch((e) => e);
+  assert(error instanceof Unconfirmed);
+  assert.equal(error.message, 'timeout');
+  assert.equal(await service.reconcile(error.pending), null);
+  rows = [row, old];
+  const recovered = await service.reconcile(error.pending);
+  assert.equal(recovered.response.id, id);
+  assert.equal(writes.length, 1);
+});
+test('a malformed response or interrupted history read never retries a write', async () => {
+  for (const answer of [result, {}]) {
+    let rows = [{ invalid: true }];
+    const { service, writes } = fixture(
+      () => Response.json(answer),
+      () => rows,
+    );
+    const error = await service.submit(input, []).catch((e) => e);
+    assert(error instanceof Unconfirmed);
+    rows = [row];
+    assert.equal((await service.reconcile(error.pending)).response.id, id);
+    assert.equal(writes.length, 1);
+  }
+});
+test('dev accounts require loopback, shared sessions require HTTPS and a user token', async () => {
+  assert.throws(() => connectedService({ ...local, development: false }));
+  assert.throws(() => connectedService({ ...local, baseUrl: 'https://shared.example' }));
+  assert.throws(() =>
+    connectedService({ ...local, mode: 'shared', getAccessToken: async () => 'token' }),
+  );
+  assert.throws(() => connectedService({ ...local, mode: 'shared', baseUrl: 'https://shared.example' }));
+});
+test('demo keeps synthetic notes isolated and resets on reload', async () => {
+  const receipt = await demo.submit({ ...input, mood: 5 }, []);
+  assert.equal(receipt.reports[0].mood, 5);
+  assert.equal((await demo.load()).reports.length, 0);
+});
