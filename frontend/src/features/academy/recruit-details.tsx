@@ -4,10 +4,10 @@ import { Animated, View } from 'react-native';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { CelebrationModal, type Celebration } from '@/features/academy/celebration-modal';
+import { useCustomRecruits } from '@/features/academy/custom-recruits';
 import {
-    allPracticedToday,
     saveDemoProgress,
-    useDemoProgress,
+    useDemoProgress
 } from '@/features/academy/demo-progress';
 import { useSession } from '@/features/session';
 import type { Rank, Recruit } from '@/services/precinct';
@@ -63,6 +63,7 @@ function RankProgress({ member }: { member: ServerRecruit }) {
 
 function DemoPractice({ member }: { member: DemoRecruit }) {
   const { motion, data } = useSession();
+  const custom = useCustomRecruits();
   const theme = palette.academy;
   // Level and XP live in a shared store so the Academy list shows the same numbers.
   const { level, xp, day } = useDemoProgress(member.id, member);
@@ -98,24 +99,18 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
     saveDemoProgress(member.id, { level: nextLevel, xp: nextXp, day: today });
 
     // Celebrate once every demo recruit has practiced today.
-    const rosterIds =
-      data?.members.filter((m) => m.kind === 'academy' && m.source === 'demo').map((m) => m.id) ??
-      [];
-    if (allPracticedToday(rosterIds, today)) {
-      wins.push({
-        title: '🏅 Full roster!',
-        message: 'Every recruit practiced today. Great work, Officer!',
-      });
-    }
+        const rosterIds = [
+      ...(data?.members
+        .filter((m) => m.kind === 'academy' && m.source === 'demo')
+        .map((m) => m.id) ?? []),
+      ...custom.map((m) => m.id),
+    ];
 
     if (wins.length > 0) setCelebrations((current) => [...current, ...wins]);
   }
 
   return (
     <Panel title="Practice session">
-              <Label size={12} color={colors.gold}>
-        v2 · level {level} · xp {xp} · day {String(day)} · done {String(practicedToday)}
-      </Label>
       <View style={[row, { justifyContent: 'space-between' }]}>
         <Label weight="bold" color={colors.gold}>
           Level {level}

@@ -6,6 +6,8 @@ import type { Member, Recruit } from '@/services/precinct';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
+import { AddHabit } from './academy/add-habit';
+import { useCustomRecruits } from './academy/custom-recruits';
 import { useDemoProgress } from './academy/demo-progress';
 import { EmptyAcademy, RankLine } from './academy/rank';
 import { RecruitDetails } from './academy/recruit-details';
@@ -115,7 +117,11 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
   const { data, connected } = useSession();
   const jail = kind === 'jail';
   const [filter, select] = useState('All');
-  const members = data?.members.filter((m) => m.kind === kind) ?? [];
+    const custom = useCustomRecruits();
+  const members = [
+    ...(data?.members.filter((m) => m.kind === kind) ?? []),
+    ...(kind === 'academy' && !connected ? custom : []),
+  ];
   const visible = members.filter(
     (m) =>
       filter === 'All' ||
@@ -139,6 +145,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
           </Label>
         </View>
       </View>
+            {kind === 'academy' && !connected && <AddHabit />}
       {!!members.length && (
         <Segments
           current={filter}
@@ -172,7 +179,8 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
 export function CharacterProfile() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data, connected } = useSession();
-  const m = data?.members.find((m) => m.id === id);
+    const custom = useCustomRecruits();
+  const m = data?.members.find((m) => m.id === id) ?? custom.find((m) => m.id === id);
   if (!m)
     return (
       <Screen title="Profile" back>
