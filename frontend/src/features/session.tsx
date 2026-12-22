@@ -50,13 +50,15 @@ function useSessionState(service: PrecinctService) {
     };
   }, [service, attempt]);
 
-  function receive({ reports, response, members }: Receipt) {
+  function receive({ reports, response, members, missions, history }: Receipt) {
     // The POST supplies events once. Reloading history must never replay a promotion.
     setData(
       (old) =>
         old && {
           ...old,
           reports,
+          missions: missions ?? old.missions,
+          history: history ?? old.history,
           members:
             members ??
             old.members.map((m) => response.updates.find((u) => u.member.id === m.id)?.member ?? m),

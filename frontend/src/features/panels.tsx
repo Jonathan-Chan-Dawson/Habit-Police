@@ -11,8 +11,6 @@ function Dispatch() {
   const { panel, setPanel, data, active, connected } = useSession();
   if (!data) return <Label>Reconnect to load reports.</Label>;
   if (!panel || panel === 'Menu' || panel === 'Reaction') return null;
-  if (connected) return <ReportHistory />;
-  const cases = data.members.filter((m) => m.kind === 'jail');
   return (
     <View style={{ gap: 16 }}>
       <Segments items={sections} current={panel} onChange={setPanel} />
@@ -32,16 +30,22 @@ function Dispatch() {
       {panel === 'Case History' && (
         <>
           <Label color={colors.muted} size={14}>
-            Demo case log · Newest first
+            {connected ? 'Case log' : 'Demo case log'} · Newest first
           </Label>
           {data.history.map((event) => {
-            const m = cases.find((item) => item.id === event.suspectId);
+            const m = data.members.find((item) => item.id === event.memberId);
             if (!m) return null;
             return (
               <ListLink
                 key={event.id}
                 title={m.name + ' · ' + event.summary}
-                icon={<Icon name="jail" color={colors.gold} />}
+                icon={
+                  m.kind === 'jail' ? (
+                    <Icon name="jail" color={colors.gold} />
+                  ) : (
+                    <Icon name="academy" color={colors.blue} />
+                  )
+                }
                 onPress={() => {
                   setPanel(undefined);
                   router.push({ pathname: '/character', params: { id: m.id } });
@@ -92,7 +96,7 @@ export function Panels() {
         >
           <View style={[row, { justifyContent: 'space-between', marginBottom: 12 }]}>
             <Label weight="heavy" size={21}>
-              {menu ? 'Menu' : reaction ? 'Officer Bean' : connected ? 'Police Report' : 'Dispatch'}
+              {menu ? 'Menu' : reaction ? 'Officer Bean' : 'Dispatch'}
             </Label>
             <Button style={[center, { width: 44 }]} onPress={close} accessibilityLabel="Close">
               <Icon name="close" />
@@ -111,7 +115,7 @@ export function Panels() {
                 />
                 <ListLink
                   icon={<Icon name="missions" color={colors.blue} />}
-                  title={connected ? 'Police Report' : 'Dispatch'}
+                  title="Dispatch"
                   onPress={() => setPanel(connected ? 'Police Report' : 'Missions')}
                 />
                 <ListLink

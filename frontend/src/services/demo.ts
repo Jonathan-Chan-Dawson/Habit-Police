@@ -14,9 +14,9 @@ export const scrollfather: Suspect = {
 const seed: Snapshot = {
   detective: 'Detective Riley',
   history: [
-    { id: 'c3', suspectId: 'cloud', summary: 'Case contained' },
-    { id: 'c2', suspectId: 'snooze', summary: 'Investigation opened' },
-    { id: 'c1', suspectId: 'later', summary: 'Investigation opened' },
+    { id: 'c3', memberId: 'cloud', summary: 'Case contained' },
+    { id: 'c2', memberId: 'snooze', summary: 'Investigation opened' },
+    { id: 'c1', memberId: 'later', summary: 'Investigation opened' },
   ],
   missions: [],
   reports: [],

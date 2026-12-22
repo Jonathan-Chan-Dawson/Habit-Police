@@ -24,6 +24,8 @@ test('read requests preserve the API prefix and use a fresh token for private ro
   await api.readyLeads();
   await api.reports(50);
   await api.character('a/b');
+  await api.missions('open');
+  await api.events(50);
   assert.deepEqual(calls, [
     [baseUrl + 'health', null],
     [baseUrl + 'jail', 'Bearer 1'],
@@ -31,6 +33,8 @@ test('read requests preserve the API prefix and use a fresh token for private ro
     [baseUrl + 'leads?status=ready', 'Bearer 3'],
     [baseUrl + 'reports?limit=50&offset=50', 'Bearer 4'],
     [baseUrl + 'characters/a%2Fb', 'Bearer 5'],
+    [baseUrl + 'missions?status=open', 'Bearer 6'],
+    [baseUrl + 'events?limit=50&offset=50', 'Bearer 7'],
   ]);
 });
 
@@ -57,4 +61,17 @@ test('cancellation is forwarded to the transport', async () => {
   });
   controller.abort();
   await assert.rejects(api.academy(controller.signal), { name: 'AbortError' });
+});
+
+test('a report carries its idempotency key', async () => {
+  let key;
+  const api = createApi({
+    baseUrl,
+    transport: async (_, options) => {
+      key = options.headers.get('Idempotency-Key');
+      return Response.json({});
+    },
+  });
+  await api.submit({ text: 'Walk', mood: 3, timezone: 'UTC' }, 'abc');
+  assert.equal(key, 'abc');
 });

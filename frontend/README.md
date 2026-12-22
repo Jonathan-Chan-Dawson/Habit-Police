@@ -101,18 +101,23 @@ access. This branch does not include a sign-in screen.
 4. Match the ID in `GET /reports` for the canonical `created_at` and history
    reply (`ai_reply`). Refresh both rosters for server-owned ranks and streaks.
    A roster failure keeps previous members plus returned character updates.
-5. Keep unsent text and mood in memory on failure. A lost acknowledgement
-   requires **Check history** before another send. Without an ID, only one new
-   row matching text and mood can confirm a write. Concurrent matching reports
-   and late writes remain ambiguous. Never automatically retry a POST.
+5. Keep unsent text and mood in memory on failure. Every send carries a new
+   `Idempotency-Key`. A lost acknowledgement requires **Check history**, which
+   looks for the report in history and, if it is missing, resends it with the
+   same key. The server saves it at most once and replays the first result.
+   Never automatically retry a POST.
+6. `GET /missions` fills Dispatch's Missions tab and the badge count.
+   `GET /events` fills Case History. Characters carry a `portrait_key`.
 
 ### Team decisions
 
-- Agree on a server idempotency key before enabling automatic retries.
-- Coordinate stable portrait keys and progression with the backend owner.
-  Unknown portraits have local fallbacks. XP remains demo-only.
-- Keep discovery, mission actions and case timelines separate from this pass.
-  The client already has reads for ready leads and individual character details.
-  Confirm the aggregate mission count and event feed before showing them live.
+- The server supports `Idempotency-Key`, so automatic retries are now safe to
+  add. They are not enabled yet.
+- Portraits come from the server's `portrait_key`. An unknown key, or one that
+  belongs to the other department, falls back to the name-based guess. XP
+  remains demo-only.
+- Missions and Case History are live. Discovery (promoting ready leads) and
+  mission actions (recording a result) are not wired in the app yet; the
+  endpoints exist.
 
 See [backend schemas](../backend/app/schemas.py) for field definitions.
