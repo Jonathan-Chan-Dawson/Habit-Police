@@ -11,13 +11,15 @@ def insert(
     name: str,
     description: str,
     triggers: list[str],
+    portrait_key: str,
 ) -> dict:
     is_suspect = lead["kind"] == "bad"
     return conn.execute(
         """
         insert into characters
-          (user_id, lead_id, kind, name, title, description, triggers, status, rank, streak)
-        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning *
+          (user_id, lead_id, kind, name, title, description, triggers, status, rank, streak,
+           portrait_key)
+        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning *
         """,
         (
             user_id,
@@ -30,6 +32,7 @@ def insert(
             "investigating" if is_suspect else "active",
             None if is_suspect else "recruit",
             0 if is_suspect else 1,
+            portrait_key,
         ),
     ).fetchone()
 

@@ -2,6 +2,8 @@ from datetime import date, datetime
 from uuid import UUID
 
 from psycopg import Connection
+from psycopg.types.json import Jsonb
+from pydantic_core import to_jsonable_python
 
 
 def insert(
@@ -15,16 +17,41 @@ def insert(
     report_date: date,
     safety_flag: bool = False,
     created_at: datetime | None = None,
+    idempotency_key: str | None = None,
 ) -> dict:
     return conn.execute(
         """
         insert into reports (user_id, text, mood, response_type, ai_reply, report_date,
-                             safety_flag, created_at)
-        values (%s, %s, %s, %s, %s, %s, %s, coalesce(%s, clock_timestamp()))
+                             safety_flag, created_at, idempotency_key)
+        values (%s, %s, %s, %s, %s, %s, %s, coalesce(%s, clock_timestamp()), %s)
         returning *
         """,
-        (user_id, text, mood, response_type, ai_reply, report_date, safety_flag, created_at),
+        (
+            user_id,
+            text,
+            mood,
+            response_type,
+            ai_reply,
+            report_date,
+            safety_flag,
+            created_at,
+            idempotency_key,
+        ),
     ).fetchone()
+
+
+def get_by_idempotency_key(conn: Connection, user_id: UUID, key: str) -> dict | None:
+    return conn.execute(
+        "select * from reports where user_id = %s and idempotency_key = %s", (user_id, key)
+    ).fetchone()
+
+
+def save_result(conn: Connection, report_id: UUID, result: dict) -> None:
+    """Keep the full POST /reports answer, so a retry with the same key can replay it."""
+    conn.execute(
+        "update reports set result = %s where id = %s",
+        (Jsonb(to_jsonable_python(result)), report_id),
+    )
 
 
 def list_for_user(conn: Connection, user_id: UUID, limit: int, offset: int) -> list[dict]:

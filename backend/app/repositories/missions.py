@@ -16,6 +16,17 @@ def list_for_character(conn: Connection, character_id: UUID) -> list[dict]:
     ).fetchall()
 
 
+def list_for_user(conn: Connection, user_id: UUID, status: str | None = None) -> list[dict]:
+    return conn.execute(
+        """
+        select * from missions
+        where user_id = %(user)s and (%(status)s::text is null or status = %(status)s)
+        order by created_at desc, id
+        """,
+        {"user": user_id, "status": status},
+    ).fetchall()
+
+
 def get_for_update(conn: Connection, user_id: UUID, mission_id: UUID) -> dict | None:
     return conn.execute(
         "select * from missions where id = %s and user_id = %s for update", (mission_id, user_id)

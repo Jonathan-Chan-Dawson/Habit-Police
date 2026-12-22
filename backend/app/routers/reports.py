@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query, Response
 
 from app.ai.client import HabitAI, get_ai
 from app.auth import UserId
@@ -26,8 +26,22 @@ def create_report(
     ai: Annotated[HabitAI, Depends(get_ai)],
     settings: Annotated[Settings, Depends(get_settings)],
     now: Annotated[datetime, Depends(get_now)],
+    response: Response,
+    idempotency_key: Annotated[
+        str | None,
+        Header(
+            alias="Idempotency-Key",
+            min_length=1,
+            max_length=100,
+            description="Optional. A retry with the same key returns the first result "
+            "instead of saving the report again.",
+        ),
+    ] = None,
 ):
-    return submit_report(user_id, body, ai, settings, now)
+    result, replayed = submit_report(user_id, body, ai, settings, now, idempotency_key)
+    if replayed:
+        response.headers["Idempotent-Replayed"] = "true"
+    return result
 
 
 @router.get("", response_model=list[Report])

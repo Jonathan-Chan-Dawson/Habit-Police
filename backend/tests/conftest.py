@@ -48,9 +48,12 @@ class FakeModel:
                     name="Baron Von Scroll",
                     description="He never sleeps.",
                     triggers=["Phone in bed"],
+                    portrait_key="scroll",
                     first_mission="Charge your phone outside the bedroom tonight.",
                 )
-            return RecruitProfile(name="Captain Stride", description="Always up early.")
+            return RecruitProfile(
+                name="Captain Stride", description="Always up early.", portrait_key="strong"
+            )
 
         return RunnableLambda(answer)
 
