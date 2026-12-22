@@ -1,5 +1,14 @@
 import { z } from 'zod';
-import type { Member, OfficerResponse, Portrait, Rank, Report, Suspect } from './precinct';
+import type {
+  CaseEvent,
+  Member,
+  Mission,
+  OfficerResponse,
+  Portrait,
+  Rank,
+  Report,
+  Suspect,
+} from './precinct';
 
 // Only this boundary knows the server's field names. Unrecognized extra fields are safe to ignore.
 const id = z.uuid();
@@ -93,7 +102,28 @@ export const resultSchema = z.object({
     }),
   ),
 });
+export const missionSchema = z.object({
+  id,
+  character_id: id,
+  text: z.string(),
+  status: z.enum(['open', 'done']),
+  result: z.enum(['worked', 'partly', 'didnt']).nullable(),
+  created_at: timestamp,
+});
+export const eventSchema = z.object({
+  id,
+  character_id: id,
+  character_name: z.string(),
+  character_kind: z.enum(['suspect', 'recruit']),
+  event: z.enum(['opened', 'contained', 'closed', 'jailbreak', 'rank_up', 'mission_done']),
+  report_id: id.nullable(),
+  mission_id: id.nullable(),
+  result: z.enum(['worked', 'partly', 'didnt']).nullable(),
+  created_at: timestamp,
+});
 export type ApiCharacter = z.infer<typeof characterSchema>;
+export type ApiMission = z.infer<typeof missionSchema>;
+export type ApiCaseEvent = z.infer<typeof eventSchema>;
 export type ApiReport = z.infer<typeof reportSchema>;
 export type ApiLead = z.infer<typeof leadSchema>;
 
@@ -110,8 +140,15 @@ const stages: Record<Exclude<ApiCharacter['status'], 'active'>, Suspect['stage']
   jailbreak: 'Jailbreak',
 };
 
+const faces = {
+  suspect: ['later', 'snooze', 'cloud', 'scroll'],
+  recruit: ['focus', 'books', 'riff', 'strong'],
+} satisfies Record<ApiCharacter['kind'], Portrait[]>;
+
 // An unknown illustration key must never hide a real character or replace its server identity.
 function portrait(c: ApiCharacter): Portrait {
+  const known = faces[c.kind] as string[];
+  if (c.portrait_key && known.includes(c.portrait_key)) return c.portrait_key as Portrait;
   const hint = [c.portrait_key, c.title, c.name].join(' ');
   if (c.kind === 'suspect') {
     if (/scroll|phone|screen/i.test(hint)) return 'scroll';
@@ -138,6 +175,21 @@ export function mapMember(c: ApiCharacter): Member {
   if (c.kind === 'suspect' && c.status !== 'active')
     return { ...common, kind: 'jail', stage: stages[c.status] };
   throw new Error('Invalid character state');
+}
+export function mapMission(m: ApiMission): Mission {
+  return { id: m.id, title: m.text, active: m.status === 'open' };
+}
+const outcomes = { worked: 'it worked', partly: 'partly worked', didnt: 'didn’t work' };
+export function mapEvent(e: ApiCaseEvent): CaseEvent {
+  const summaries = {
+    opened: e.character_kind === 'suspect' ? 'Investigation opened' : 'Joined the Academy',
+    contained: 'Case contained',
+    closed: 'Case closed',
+    jailbreak: 'Jailbreak!',
+    rank_up: 'Promoted',
+    mission_done: 'Mission done' + (e.result ? ', ' + outcomes[e.result] : ''),
+  };
+  return { id: e.id, memberId: e.character_id, summary: summaries[e.event] };
 }
 export function mapReport(r: ApiReport): Report {
   return {

@@ -11,6 +11,10 @@ HabitKind = Literal["bad", "good"]
 LeadStatus = Literal["tracking", "ready", "promoted", "dismissed"]
 ResponseType = Literal["reply_only", "evidence_added", "mission_update"]
 MissionResult = Literal["worked", "partly", "didnt"]
+MissionStatus = Literal["open", "done"]
+SuspectPortrait = Literal["later", "snooze", "cloud", "scroll"]
+RecruitPortrait = Literal["focus", "books", "riff", "strong"]
+CaseEventKind = Literal["opened", "contained", "closed", "jailbreak", "rank_up", "mission_done"]
 
 
 class ReportCreate(BaseModel):
@@ -83,6 +87,7 @@ class Character(BaseModel):
     rank: Literal["recruit", "private", "corporal", "sergeant"] | None
     streak: int
     clean_days: int
+    portrait_key: SuspectPortrait | RecruitPortrait
     created_at: datetime
 
 
@@ -116,7 +121,7 @@ class Mission(BaseModel):
     id: UUID
     character_id: UUID
     text: str
-    status: Literal["open", "done"]
+    status: MissionStatus
     result: MissionResult | None
     created_at: datetime
 
@@ -128,3 +133,17 @@ class CharacterDetail(Character):
 
 class MissionResultBody(BaseModel):
     result: MissionResult
+
+
+class CaseEvent(BaseModel):
+    """One entry in the case timeline. report_id is set for changes caused by a report."""
+
+    id: UUID
+    character_id: UUID
+    character_name: str
+    character_kind: Literal["suspect", "recruit"]
+    event: CaseEventKind
+    report_id: UUID | None
+    mission_id: UUID | None
+    result: MissionResult | None
+    created_at: datetime

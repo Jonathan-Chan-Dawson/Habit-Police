@@ -92,13 +92,11 @@ export function Screen({
           <Button
             style={[center, { width: 44 }]}
             disabled={!data}
-            accessibilityLabel={
-              connected ? 'Police Report' : `Dispatch, ${active.length} active missions`
-            }
+            accessibilityLabel={`Dispatch, ${active.length} active missions`}
             onPress={() => setPanel(connected ? 'Police Report' : 'Missions')}
           >
             <Icon name="missions" size={24} />
-            {!connected && (
+            {(!connected || active.length > 0) && (
               <View
                 style={[
                   center,

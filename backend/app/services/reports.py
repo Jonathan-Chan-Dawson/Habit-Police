@@ -5,6 +5,7 @@ from datetime import date, datetime
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
+from fastapi import HTTPException
 from psycopg import Connection
 
 from app import rules
@@ -12,7 +13,7 @@ from app.ai.client import HabitAI
 from app.ai.models import DetectedHabit, ReportAnalysis
 from app.config import Settings
 from app.db import lock_user, transaction
-from app.repositories import characters, leads, reports
+from app.repositories import characters, events, leads, reports
 from app.schemas import ReportCreate
 
 SAFETY_REPLY = (
@@ -24,21 +25,46 @@ DEFAULT_REPLY = "Report filed, Detective. Thanks for checking in."
 
 
 def submit_report(
-    user_id: UUID, body: ReportCreate, ai: HabitAI, settings: Settings, now: datetime
-) -> dict:
+    user_id: UUID,
+    body: ReportCreate,
+    ai: HabitAI,
+    settings: Settings,
+    now: datetime,
+    idempotency_key: str | None = None,
+) -> tuple[dict, bool]:
+    """Return the result and whether it is a replay of an earlier request with the same key."""
     today = now.astimezone(ZoneInfo(body.timezone)).date()
 
     # No connection is held during the slow AI call. If the call fails nothing is saved, so the
     # app can safely send the same report again.
     with transaction() as conn:
+        if saved := _saved(conn, user_id, body, idempotency_key):
+            return saved, True
         payload = _ai_payload(conn, user_id, body, today)
     analysis = ai.analyze_report(payload)
 
     with transaction() as conn:
         lock_user(conn, user_id)
+        # Another request with the same key may have finished during the AI call.
+        if saved := _saved(conn, user_id, body, idempotency_key):
+            return saved, True
         if analysis.safety_flag:
-            return _save_flagged(conn, user_id, body, analysis, today)
-        return _save_analyzed(conn, user_id, body, analysis, today, settings)
+            result = _save_flagged(conn, user_id, body, analysis, today, idempotency_key)
+        else:
+            result = _save_analyzed(conn, user_id, body, analysis, today, settings, idempotency_key)
+        reports.save_result(conn, result["report_id"], result)
+        return result, False
+
+
+def _saved(conn: Connection, user_id: UUID, body: ReportCreate, key: str | None) -> dict | None:
+    if key is None:
+        return None
+    report = reports.get_by_idempotency_key(conn, user_id, key)
+    if report is None:
+        return None
+    if (report["text"], report["mood"]) != (body.text, body.mood):
+        raise HTTPException(409, "This Idempotency-Key was already used for a different report")
+    return report["result"]
 
 
 def _ai_payload(conn: Connection, user_id: UUID, body: ReportCreate, today: date) -> dict:
@@ -62,7 +88,12 @@ def _ai_payload(conn: Connection, user_id: UUID, body: ReportCreate, today: date
 
 
 def _save_flagged(
-    conn: Connection, user_id: UUID, body: ReportCreate, analysis: ReportAnalysis, today: date
+    conn: Connection,
+    user_id: UUID,
+    body: ReportCreate,
+    analysis: ReportAnalysis,
+    today: date,
+    idempotency_key: str | None,
 ) -> dict:
     """Keep the report and nothing else: no evidence and no effect on any character."""
     report = reports.insert(
@@ -74,6 +105,7 @@ def _save_flagged(
         ai_reply=analysis.reply.strip() or SAFETY_REPLY,
         report_date=today,
         safety_flag=True,
+        idempotency_key=idempotency_key,
     )
     return _result(report, [], [], [])
 
@@ -85,6 +117,7 @@ def _save_analyzed(
     analysis: ReportAnalysis,
     today: date,
     settings: Settings,
+    idempotency_key: str | None,
 ) -> dict:
     cast = characters.list_for_user(conn, user_id)
     found = _resolve_habits(conn, user_id, body.text, analysis.habits, cast, today, settings)
@@ -100,6 +133,7 @@ def _save_analyzed(
         response_type=response_type,
         ai_reply=analysis.reply.strip() or DEFAULT_REPLY,
         report_date=today,
+        idempotency_key=idempotency_key,
     )
 
     newly_ready = []
@@ -110,7 +144,7 @@ def _save_analyzed(
             title = "Suspect found!" if habit.kind == "bad" else "Recruit found!"
             newly_ready.append({**refreshed, "announcement": title})
 
-    updates = _update_characters(conn, user_id, cast, set(found), today, settings)
+    updates = _update_characters(conn, user_id, report["id"], cast, set(found), today, settings)
     habits = [
         {
             "lead_id": lead["id"],
@@ -172,6 +206,7 @@ def refresh_lead(conn: Connection, lead_id: UUID, threshold: int) -> dict:
 def _update_characters(
     conn: Connection,
     user_id: UUID,
+    report_id: UUID,
     cast: list[dict],
     seen_lead_ids: set[UUID],
     today: date,
@@ -212,6 +247,7 @@ def _update_characters(
             conn, character["id"], status=status, rank=rank, streak=streak, clean_days=clean_days
         )
         if event:
+            events.insert(conn, user_id, character["id"], event, report_id=report_id)
             updates.append({"event": event, "character": updated})
     return updates
 

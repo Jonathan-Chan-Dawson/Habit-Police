@@ -25,11 +25,22 @@ class ReportAnalysis(BaseModel):
     safety_flag: bool
 
 
-class RecruitProfile(BaseModel):
+class _Profile(BaseModel):
     name: Text = Field(description="Playful character name")
     description: Text = Field(description="Two or three sentences about the character")
 
 
-class SuspectProfile(RecruitProfile):
+class RecruitProfile(_Profile):
+    portrait_key: Literal["focus", "books", "riff", "strong"] = Field(
+        description="Picture closest to the habit: focus = study or focused work, books = "
+        "reading or learning, riff = music or creative practice, strong = exercise or movement"
+    )
+
+
+class SuspectProfile(_Profile):
+    portrait_key: Literal["later", "snooze", "cloud", "scroll"] = Field(
+        description="Picture closest to the habit: later = putting things off, snooze = sleep "
+        "and oversleeping, cloud = daydreaming or drifting off, scroll = phone and screens"
+    )
     triggers: list[Text] = Field(description="Likely triggers supported by the evidence")
     first_mission: Text = Field(description="One small, concrete step for today")

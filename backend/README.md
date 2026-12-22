@@ -67,7 +67,7 @@ Supabase is Postgres plus user accounts. You need it for real logins.
 
 1. Create a project at https://supabase.com.
 2. Create the tables, either way:
-   - paste `supabase/migrations/20261221000000_foundation.sql` into the SQL Editor and run it, or
+   - paste each file in `supabase/migrations/` into the SQL Editor and run them in name order, or
    - run `npx supabase init`, `npx supabase login`, `npx supabase link`, `npx supabase db push`.
 3. In `.env`, set `DATABASE_URL` (from the Connect button) and `SUPABASE_URL`, and set
    `DEV_MODE=false`. Set `SUPABASE_JWT_SECRET` only if the project still uses the legacy secret.
@@ -90,19 +90,23 @@ and several other images.
 | Recruit | Rank follows consecutive days: 3 private, 5 corporal, 7 sergeant. A missed day resets the streak, never the rank. The stored streak updates with the next report. |
 | Safety flag | The report is saved, but adds no evidence and does not count as a clean day. |
 | AI failure | `POST /reports` and promote return 503 and save nothing, so the app can retry. |
+| Duplicate sends | Send an `Idempotency-Key` header (1–100 characters, such as a UUID) with `POST /reports`. A retry with the same key returns the first result with `Idempotent-Replayed: true` and saves nothing. The same key with a different text or mood returns 409. Without the header every POST saves a new report. |
+| Portraits | Each character has a `portrait_key` chosen by the AI. Suspects: `later`, `snooze`, `cloud`, `scroll`. Recruits: `focus`, `books`, `riff`, `strong`. |
 
 ## Endpoints
 
 | Method and path | What it does |
 |---|---|
 | `GET /health` | Server check, no login needed |
-| `POST /reports` | Send a report: `{text, mood, timezone?}` |
+| `POST /reports` | Send a report: `{text, mood, timezone?}`, optional `Idempotency-Key` header |
 | `GET /reports` | Report history, newest first |
 | `GET /leads?status=ready` | Habits being tracked; `status` is optional |
 | `POST /leads/{id}/promote` | Create the character |
 | `POST /leads/{id}/dismiss` | Dismiss the lead |
 | `GET /jail`, `GET /academy` | Suspects, recruits |
 | `GET /characters/{id}` | Character with its evidence and missions |
+| `GET /missions?status=open` | Missions across all characters, newest first; `status` is optional |
 | `POST /missions/{id}/result` | `{result: "worked" \| "partly" \| "didnt"}` |
+| `GET /events?limit=50&offset=0` | Case timeline, newest first: `opened`, `contained`, `closed`, `jailbreak`, `rank_up`, `mission_done` |
 
 `mission_update` is only a label for now. Mission results change only through their endpoint.

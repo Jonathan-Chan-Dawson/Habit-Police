@@ -66,14 +66,36 @@ const result = {
   character_updates: [{ event: 'rank_up', character: member }],
 };
 const local = { mode: 'test', development: true, baseUrl: 'http://127.0.0.1:8000' };
+const missionId = '00000000-0000-4000-8000-000000000104';
+const mission = {
+  id: missionId,
+  character_id: memberId,
+  text: 'Walk before class',
+  status: 'open',
+  result: null,
+  created_at: stamp,
+};
+const event = {
+  id: '00000000-0000-4000-8000-000000000105',
+  character_id: memberId,
+  character_name: member.name,
+  character_kind: 'recruit',
+  event: 'rank_up',
+  report_id: id,
+  mission_id: null,
+  result: null,
+  created_at: stamp,
+};
 function fixture(post, history = () => [row], options = {}) {
   const writes = [];
+  const keys = [];
   const service = connectedService({
     ...local,
     ...options,
     transport: async (url, request) => {
       if (request.method === 'POST') {
         writes.push(JSON.parse(request.body));
+        keys.push(request.headers.get('Idempotency-Key'));
         assert.equal(url, local.baseUrl + '/reports');
         assert.equal(request.headers.get('Content-Type'), 'application/json');
         return post(request);
@@ -81,10 +103,12 @@ function fixture(post, history = () => [row], options = {}) {
       if (url.includes('/reports')) return Response.json(history());
       if (url.endsWith('/academy')) return Response.json([member]);
       if (url.endsWith('/health')) return Response.json({ status: 'ok' });
+      if (url.endsWith('/missions')) return Response.json([mission]);
+      if (url.includes('/events')) return Response.json([event]);
       return Response.json([]);
     },
   });
-  return { writes, service };
+  return { writes, keys, service };
 }
 test('wire fields stay out of the view and rank survives a broken streak', async () => {
   const { service, writes } = fixture(() => Response.json(result));
@@ -159,7 +183,7 @@ test('authentication, validation, service and offline errors have distinct recov
   }
   assert.equal(messages.size, 4);
 });
-test('ambiguous timeout reconciles by new ID without resubmitting identical text', async () => {
+test('ambiguous timeout finds a saved report in history without resending', async () => {
   const old = { ...row, id: memberId };
   let rows = [old];
   const { service, writes } = fixture(
@@ -171,11 +195,63 @@ test('ambiguous timeout reconciles by new ID without resubmitting identical text
   const error = await service.submit(input, [old]).catch((e) => e);
   assert(error instanceof Unconfirmed);
   assert.equal(error.message, 'timeout');
-  assert.equal(await service.reconcile(error.pending), null);
   rows = [row, old];
   const recovered = await service.reconcile(error.pending);
   assert.equal(recovered.response.id, id);
   assert.equal(writes.length, 1);
+});
+test('a report missing from history is resent with the same idempotency key', async () => {
+  const old = { ...row, id: memberId };
+  let rows = [old];
+  let first = true;
+  const { service, writes, keys } = fixture(
+    ({ signal }) => {
+      if (!first) {
+        rows = [row, old];
+        return Response.json(result);
+      }
+      first = false;
+      return new Promise((_, reject) => signal.addEventListener('abort', () => reject(new Error())));
+    },
+    () => rows,
+    { timeoutMs: 10 },
+  );
+  const error = await service.submit(input, [old]).catch((e) => e);
+  assert(error instanceof Unconfirmed);
+  const recovered = await service.reconcile(error.pending);
+  assert.equal(recovered.response.id, id);
+  assert.equal(recovered.response.updates[0].event, 'rank_up');
+  assert.deepEqual(writes, [input, input]);
+  assert.equal(keys.length, 2);
+  assert.ok(keys[0]);
+  assert.equal(keys[0], keys[1]);
+});
+test('every new report gets its own idempotency key', async () => {
+  const { service, keys } = fixture(() => Response.json(result));
+  await service.submit(input, []);
+  await service.submit(input, []);
+  assert.equal(keys.length, 2);
+  assert.notEqual(keys[0], keys[1]);
+});
+test('missions, case history and portraits come from the server', async () => {
+  const { service } = fixture(() => Response.json(result));
+  const snapshot = await service.load();
+  assert.deepEqual(snapshot.missions, [{ id: missionId, title: mission.text, active: true }]);
+  assert.deepEqual(snapshot.history, [{ id: event.id, memberId, summary: 'Promoted' }]);
+  const receipt = await service.submit(input, []);
+  assert.equal(receipt.missions.length, 1);
+  assert.equal(receipt.history[0].memberId, memberId);
+  const riff = mapResult({
+    ...result,
+    character_updates: [{ event: 'rank_up', character: { ...member, portrait_key: 'riff' } }],
+  });
+  assert.equal(riff.updates[0].member.portrait, 'riff');
+  // A suspect key on a recruit falls back to the recruit artwork.
+  const wrong = mapResult({
+    ...result,
+    character_updates: [{ event: 'rank_up', character: { ...member, portrait_key: 'scroll' } }],
+  });
+  assert.equal(wrong.updates[0].member.portrait, 'focus');
 });
 test('a malformed response or interrupted history read never retries a write', async () => {
   for (const answer of [result, {}]) {

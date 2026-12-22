@@ -7,7 +7,7 @@ from psycopg import Connection
 
 from app.ai.client import HabitAI
 from app.db import lock_user, transaction
-from app.repositories import characters, leads, missions
+from app.repositories import characters, events, leads, missions
 
 
 def promote(user_id: UUID, lead_id: UUID, ai: HabitAI) -> dict:
@@ -41,7 +41,9 @@ def promote(user_id: UUID, lead_id: UUID, ai: HabitAI) -> dict:
             name=profile.name,
             description=profile.description,
             triggers=triggers,
+            portrait_key=profile.portrait_key,
         )
+        events.insert(conn, user_id, character["id"], "opened")
         if first_mission:
             missions.insert(conn, user_id, character["id"], first_mission)
         leads.set_status(conn, lead_id, "promoted")
@@ -76,6 +78,14 @@ def record_mission_result(user_id: UUID, mission_id: UUID, result: str) -> dict:
             if mission["result"] == result:
                 return mission
             raise HTTPException(409, "This mission already has a result")
+        events.insert(
+            conn,
+            user_id,
+            mission["character_id"],
+            "mission_done",
+            mission_id=mission_id,
+            result=result,
+        )
         return missions.finish(conn, mission_id, result)
 
 
