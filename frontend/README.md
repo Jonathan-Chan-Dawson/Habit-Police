@@ -26,6 +26,9 @@ Paths below are relative to `src/`. Follow the
 | Change | Start here |
 | --- | --- |
 | HQ layout and Officer Bean | `features/headquarters.tsx`, `components/art/officer.tsx` |
+| Dialogue, waiting and reactions | `features/thinking.tsx`, `features/headquarters.tsx` |
+| Composer, Ask Bean, references and profile entry | `features/composer.tsx` |
+| Officer preferences and Advanced | `features/personal.tsx`, `services/preferences.ts` |
 | Mood labels, colors and expressions | `components/mood.tsx` |
 | Reply and history | `features/reports.tsx` |
 | Roster and promotion animation | `features/roster.tsx`, `features/academy/rank.tsx` |
@@ -146,6 +149,20 @@ access. This branch does not include a sign-in screen.
   with AsyncStorage (`services/preferences.ts`).
 
 See [backend schemas](../backend/app/schemas.py) for field definitions.
+
+## HQ handoff
+
+Ask Bean offers local writing prompts. A reference stays beside the draft
+until removal, confirmed submission or session reset. The review sheet
+requires a deliberate send without it. The regular report endpoint may
+record evidence. Visitor AI gets the typed note and mood with the visitor's
+key and returns a reply only. Hotline is a silent visual preview.
+
+For Tayyab before Pass 2, a proposed non-writing exchange could accept
+`{"version":1,"intent":"advice","reference":{"kind":"case","id":"<owned-id>"},"text":"Where can I start?","mood":0,"timezone":"America/Chicago"}`
+and return `{"reply":"Try opening your notes.","flagged":false}`.
+Validate ownership server-side and keep the existing report write and
+recovery contract separate. The frontend sends none of these new fields.
 
 ## Phase 3 integration handoff
 

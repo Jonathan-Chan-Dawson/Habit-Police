@@ -1,22 +1,52 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, Easing, Platform, View } from 'react-native';
-import { Label, center } from '@/components/ui';
-import { colors } from '@/constants/precinct';
+import { Animated, Easing, Platform } from 'react-native';
+import { Label } from '@/components/ui';
 
 const native = Platform.OS !== 'web';
-const lines = [
-  'Reading your report…',
-  'Dusting for fingerprints…',
-  'Checking the case board…',
-  'Comparing notes with the squad…',
-  'Looking for a pattern…',
-  'Writing it up…',
-];
-const LINE_MS = 4500;
-const SLOW_AFTER = 5; // lines, so about 22 seconds
+export const dialogue = {
+  return: [
+    'Welcome back. Your chair has been promoted.',
+    'The stapler confessed. Long story.',
+    'I saved your place. The printer ate the bookmark.',
+  ],
+  greeting: [
+    "What's the situation, Detective?",
+    "You bring the story. I'll draw the little arrows.",
+    "The desk is clear. Please don't open the drawer.",
+  ],
+  tap: ['Yes, Detective?', 'Badge inspection?', 'Reporting for forehead duty.'],
+  repeat: [
+    'We have enough fingerprints.',
+    "I'm going to need a tiny windshield wiper.",
+    'The forehead has declined further comment.',
+    'Another print. Same tiny suspect.',
+  ],
+  Mission: ['How much time can we commandeer?', 'One small assignment. Minimal paperwork.'],
+  Advice: ["Let's find the part that feels hardest.", 'Want a practical idea or a minute to talk?'],
+  Investigate: ['What happened just before that?', "Let's check my theory against yours."],
+  voice: [
+    'The telephone is still in training.',
+    'Dispatch is untangling the cord.',
+    'The switchboard is on a donut break.',
+  ],
+  support: ["I'm listening.", 'We can stop here.', 'Would a smaller step help?'],
+  waiting: [
+    'Reading your report…',
+    'Still working on your reply…',
+    'Taking a little longer than usual. Your draft is still here.',
+  ],
+};
 
 /** Officer Bean sways while an answer is on its way. */
-export function Pondering({ active, motion, children }: { active: boolean; motion: boolean; children: ReactNode }) {
+export function Pondering({
+  active,
+  motion,
+  children,
+}: {
+  active: boolean;
+  motion: boolean;
+  children: ReactNode;
+}) {
   const [sway] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (!active || !motion) return;
@@ -44,55 +74,24 @@ export function Pondering({ active, motion, children }: { active: boolean; motio
   );
 }
 
-function Dot({ index, motion }: { index: number; motion: boolean }) {
-  const [pulse] = useState(() => new Animated.Value(motion ? 0.3 : 1));
-  useEffect(() => {
-    if (!motion) {
-      pulse.setValue(1);
-      return;
-    }
-    const to = (toValue: number) =>
-      Animated.timing(pulse, { toValue, duration: 380, useNativeDriver: native });
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.delay(index * 180),
-        to(1),
-        to(0.3),
-        Animated.delay((2 - index) * 180),
-      ]),
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [index, motion, pulse]);
-  return (
-    <Animated.View
-      style={{ width: 9, height: 9, borderRadius: 9, backgroundColor: colors.gold, opacity: pulse }}
-    />
-  );
-}
-
-/** Mounted only while waiting, so every report starts from the first line. */
-export function ThinkingNotes({ motion }: { motion: boolean }) {
+export function ThinkingNotes({ checking }: { checking: boolean }) {
   const [tick, setTick] = useState(0);
   useEffect(() => {
-    const id = setInterval(() => setTick((n) => n + 1), LINE_MS);
-    return () => clearInterval(id);
+    const next = setTimeout(() => setTick(1), 5000);
+    const slow = setTimeout(() => setTick(2), 18000);
+    return () => {
+      clearTimeout(next);
+      clearTimeout(slow);
+    };
   }, []);
   return (
-    // The heading already announces the wait. Reading every line aloud would be noise.
-    <View
-      style={[center, { gap: 8, marginTop: 6, minHeight: 58 }]}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
+    <Label
+      accessibilityLiveRegion="polite"
+      weight="heavy"
+      size={20}
+      style={{ textAlign: 'center', marginTop: 6 }}
     >
-      <View style={{ flexDirection: 'row', gap: 7 }}>
-        {[0, 1, 2].map((i) => (
-          <Dot key={i} index={i} motion={motion} />
-        ))}
-      </View>
-      <Label size={14} color={colors.muted}>
-        {tick >= SLOW_AFTER ? 'Still on it. Busy night at the precinct…' : lines[tick]}
-      </Label>
-    </View>
+      {checking && tick < 2 ? 'Checking history…' : dialogue.waiting[tick]}
+    </Label>
   );
 }

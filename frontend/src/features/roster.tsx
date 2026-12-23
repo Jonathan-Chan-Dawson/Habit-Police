@@ -1,3 +1,4 @@
+import { AskAbout } from '@/features/composer';
 import { Identity } from './cases/identity';
 import { Portrait } from '@/components/art/portrait';
 import { Icon, Insignia } from '@/components/art/symbols';
@@ -327,6 +328,7 @@ export function CharacterProfile() {
         )}
         <Label style={{ textAlign: 'center' }}>{connected ? m.quote : '“' + m.quote + '”'}</Label>
       </View>
+      <AskAbout member={m} />
       {!connected && (
         <View style={{ padding: 20, borderRadius: 18, backgroundColor: theme.panel, gap: 6 }}>
           <Label size={18} weight="heavy" color={theme.accent}>

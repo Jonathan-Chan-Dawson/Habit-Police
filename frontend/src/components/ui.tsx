@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { type ReactNode } from 'react';
 import {
+  useWindowDimensions,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -63,6 +64,11 @@ export function Screen({
   children: ReactNode;
 } & ScrollViewProps) {
   const { missionCount, setPanel, error, data, reload, motion } = useSession();
+  const { width, fontScale } = useWindowDimensions();
+  const showLabel =
+    Math.min(width, column.maxWidth) >=
+      (title.length > 12 ? 450 : missionCount ? 410 : 384) * Math.max(1, fontScale) &&
+    missionCount < 100;
   const theme = palette[area];
   return (
     <SafeAreaView
@@ -87,23 +93,37 @@ export function Screen({
             accessibilityRole="header"
             size={22}
             weight="heavy"
-            style={{ textAlign: 'center', flex: 1 }}
+            style={{
+              textAlign: 'center',
+              flex: 1,
+              marginLeft: showLabel ? (missionCount ? 70 : 56) : 0,
+            }}
           >
             {title}
           </Label>
           <Button
-            style={[center, { width: 44 }]}
+            style={[
+              center,
+              row,
+              { gap: 5, width: showLabel ? (missionCount ? 114 : 100) : 44 },
+              showLabel && { backgroundColor: theme.panel, borderRadius: 22 },
+            ]}
             disabled={!data}
-            accessibilityLabel={`Dispatch, ${missionCount} active missions`}
+            accessibilityLabel={`Dispatch, ${missionCount} open mission${missionCount === 1 ? '' : 's'}`}
             onPress={() => setPanel('Missions')}
           >
-            <Icon name="missions" size={24} />
+            <Icon name="missions" size={showLabel ? 18 : 24} color={theme.accent} />
+            {showLabel && (
+              <Label size={13} weight="heavy">
+                Dispatch
+              </Label>
+            )}
             {missionCount > 0 && (
               <View
                 style={[
                   center,
                   {
-                    position: 'absolute',
+                    position: showLabel ? 'relative' : 'absolute',
                     top: 0,
                     right: 0,
                     minWidth: 19,

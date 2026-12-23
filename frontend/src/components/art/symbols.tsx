@@ -9,6 +9,11 @@ export function Star({ x, y, size, color }: { x: number; y: number; size: number
   );
 }
 const paths = {
+  plus: 'M5 12h14M12 5v14',
+  ask: 'M9 19l-5 3 1-6a9 8 0 1 1 4 3ZM9.5 9a2.6 2.6 0 1 1 4 2.2Q12 12 12 13M12 16v.1',
+  phone: 'M4 3h4l2 5-3 2q2 5 7 7l2-3 5 2v4q0 2-3 1C10 20 4 14 3 6Q2 3 4 3Z',
+  search: 'M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0Zm-2 5 6 6',
+  idea: 'M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9ZM10 21h4',
   info: 'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20M12 11v6M12 7v.4',
   menu: 'M3 6h18M3 12h14M3 18h18',
   right: 'M9 5l7 7-7 7',

@@ -14,6 +14,8 @@ import {
 } from '@/services/preferences';
 import type {
   Member,
+  Intent,
+  DraftReference,
   MissionResult,
   Mood,
   OfficerResponse,
@@ -25,7 +27,16 @@ import type {
 } from '@/services/precinct';
 
 export const sections = ['Missions', 'Police Report', 'Case History'] as const;
-export type Panel = (typeof sections)[number] | 'Menu' | 'Discovery' | 'Reaction' | 'Demo & AI';
+export type Panel =
+  | (typeof sections)[number]
+  | 'Menu'
+  | 'Discovery'
+  | 'Reaction'
+  | 'Demo & AI'
+  | 'Ask Bean'
+  | 'Add reference'
+  | 'Reference'
+  | 'Review send';
 const labels = {
   demo: 'Demo · Session only',
   test: 'Local API · Mock model',
@@ -41,6 +52,8 @@ function useSessionState(service: PrecinctService, owner: string) {
   const { still, suggestions } = preferences;
   const [systemStill, setSystemStill] = useState(true);
   const [draft, setDraft] = useState('');
+  const [intent, setIntent] = useState<Intent>();
+  const [reference, setReference] = useState<DraftReference>();
   const [mood, setMood] = useState<Mood>();
   const [reply, setReply] = useState<OfficerResponse>();
   const [failure, setFailure] = useState('');
@@ -226,6 +239,8 @@ function useSessionState(service: PrecinctService, owner: string) {
     setReply(response);
     setUncertain(undefined);
     setDraft('');
+    setIntent(undefined);
+    setReference(undefined);
     setMood(undefined);
     setPanel('Reaction');
   }
@@ -274,6 +289,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   }
   return {
     data,
+    demoTasks,
     missionCount:
       (data?.missions.filter((m) => m.active).length ?? 0) + (connected ? 0 : demoTasks.length),
     caseLog: connected
@@ -310,6 +326,12 @@ function useSessionState(service: PrecinctService, owner: string) {
     motion: !still && !systemStill,
     suggestions,
     setSuggestions: (value: boolean) => prefer({ suggestions: value }),
+    preferences,
+    prefer,
+    intent,
+    setIntent,
+    reference,
+    setReference,
     draft,
     setDraft,
     mood,

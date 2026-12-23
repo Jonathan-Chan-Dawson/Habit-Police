@@ -5,6 +5,31 @@ import { ApiError, NetworkError } from '../src/services/api.ts';
 import { demo } from '../src/services/demo.ts';
 import { userToken } from '../src/services/auth.ts';
 import { mapResult } from '../src/services/wire.ts';
+import storage from '@react-native-async-storage/async-storage';
+import { defaults, loadPreferences, savePreferences } from '../src/services/preferences.ts';
+
+test('older preferences migrate per detective without persisting unrelated fields', async (t) => {
+  const saved = new Map([
+    ['habit-police:preferences:first', JSON.stringify({
+      name: 'Inspector', still: true, suggestions: false, draft: 'private',
+    })],
+    ['habit-police:preferences:second', '{broken'],
+  ]);
+  // Node exposes the storage package through a CommonJS wrapper.
+  const original = { getItem: storage.getItem, setItem: storage.setItem };
+  storage.getItem = async (key) => saved.get(key);
+  storage.setItem = async (key, value) => saved.set(key, value);
+  t.after(() => Object.assign(storage, original));
+  const first = await loadPreferences('first');
+  assert.deepEqual(first, {
+    name: 'Inspector', still: true, suggestions: false, humor: 'Moderate', guidance: 'Balanced',
+  });
+  savePreferences('first', { ...first, guidance: 'Quick', humor: 'Off' });
+  assert.equal((await loadPreferences('first')).guidance, 'Quick');
+  assert.equal((await loadPreferences('first')).humor, 'Off');
+  assert.deepEqual(await loadPreferences('second'), defaults);
+  assert.deepEqual(await loadPreferences('guest'), defaults);
+});
 
 const id = '00000000-0000-4000-8000-000000000101';
 test('the auth adapter refreshes tokens and rejects an account switch', async () => {

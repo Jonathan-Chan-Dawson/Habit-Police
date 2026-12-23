@@ -5,10 +5,12 @@ import { z } from 'zod';
 const schema = z.object({
   name: z.string().max(30).catch(''),
   still: z.boolean().catch(false),
+  humor: z.enum(['Off', 'Moderate', 'High']).catch('Moderate'),
+  guidance: z.enum(['Quick', 'Balanced', 'Guided']).catch('Balanced'),
   suggestions: z.boolean().catch(true),
 });
 export type Preferences = z.infer<typeof schema>;
-export const defaults: Preferences = { name: '', still: false, suggestions: true };
+export const defaults: Preferences = schema.parse({});
 
 const key = (owner: string) => 'habit-police:preferences:' + owner;
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Switch, TextInput, View } from 'react-native';
 import { Officer } from '@/components/art/officer';
 import { Icon } from '@/components/art/symbols';
-import { Label, ListLink, Screen, center, row } from '@/components/ui';
+import { Button, Segments, Label, ListLink, Screen, center, row } from '@/components/ui';
 import { colors, palette, typeface } from '@/constants/precinct';
 import { getJailCaseStage, useJailMissionRevision } from './jail/mission-state';
 import { useSession } from './session';
@@ -101,34 +101,110 @@ export function Profile() {
   );
 }
 export function Settings() {
-  const { connected, motion, still, setStill, suggestions, setSuggestions } = useSession();
+  const {
+    connected,
+    motion,
+    still,
+    setStill,
+    suggestions,
+    setSuggestions,
+    preferences,
+    prefer,
+    modeLabel,
+    visitorActive,
+    visitorAvailable,
+    setPanel,
+  } = useSession();
+  const [advanced, setAdvanced] = useState(false);
+  const card = { padding: 16, gap: 12, borderRadius: 20, backgroundColor: palette.hq.panel };
   return (
     <Screen title="Settings" back>
-      <View style={[center, { paddingVertical: 18 }]}>
-        <Officer size={124} motion={motion} happy={false} />
+      <View style={[row, { paddingHorizontal: 8 }]}>
+        <Officer size={80} motion={motion} happy={false} />
+        <View style={{ flex: 1, gap: 3 }}>
+          <Label weight="heavy" size={21}>
+            Officer & AI
+          </Label>
+          <Label color={colors.muted} size={14}>
+            These settings change Bean’s local prompts and layout. AI replies stay the same.
+          </Label>
+        </View>
       </View>
-      <Label weight="bold" color={colors.blue}>
-        Preferences
-      </Label>
-      <View style={[row, { minHeight: 52 }]}>
-        <Label style={{ flex: 1 }}>Reduce motion</Label>
-        <Switch accessibilityLabel="Reduce motion" value={still} onValueChange={setStill} />
-      </View>
-      <View style={[row, { minHeight: 52 }]}>
-        <Label style={{ flex: 1 }}>Show report suggestions</Label>
-        <Switch
-          accessibilityLabel="Show report suggestions"
-          value={suggestions}
-          onValueChange={setSuggestions}
+      <View style={card}>
+        <Label weight="heavy">Humor</Label>
+        <Segments
+          items={['Off', 'Moderate', 'High'] as const}
+          current={preferences.humor}
+          onChange={(humor) => prefer({ humor })}
         />
+        <Label weight="heavy">Writing guidance</Label>
+        <Segments
+          items={['Quick', 'Balanced', 'Guided'] as const}
+          current={preferences.guidance}
+          onChange={(guidance) => prefer({ guidance })}
+        />
+        <Label size={14} color={colors.muted}>
+          {preferences.guidance === 'Quick'
+            ? 'A compact composer without extra hints.'
+            : preferences.guidance === 'Balanced'
+              ? 'Starters step aside once you begin typing.'
+              : 'Keep starters and a writing tip in view as you type.'}
+        </Label>
+        <View style={[row, { minHeight: 44 }]}>
+          <Label style={{ flex: 1 }}>Show report suggestions</Label>
+          <Switch
+            accessibilityLabel="Show report suggestions"
+            value={suggestions}
+            onValueChange={setSuggestions}
+          />
+        </View>
       </View>
-      <Label color={colors.muted} size={14}>
-        {connected
-          ? 'Reports are saved on the server. Drafts reset when you reload.'
-          : 'Demo progress and reports reset on reload.'}{' '}
-        Checklists reset on reload. Your name and settings are saved on this device. Device motion
-        preferences always take priority.
-      </Label>
+      <View style={card}>
+        <Label weight="heavy" color={colors.blue}>
+          Appearance & accessibility
+        </Label>
+        <View style={[row, { minHeight: 44 }]}>
+          <Label style={{ flex: 1 }}>Reduce motion</Label>
+          <Switch accessibilityLabel="Reduce motion" value={still} onValueChange={setStill} />
+        </View>
+        <Label color={colors.muted} size={14}>
+          Your device’s reduced motion setting always takes priority.
+        </Label>
+      </View>
+      <Button
+        accessibilityState={{ expanded: advanced }}
+        style={[row, { justifyContent: 'space-between', paddingHorizontal: 10 }]}
+        onPress={() => setAdvanced(!advanced)}
+      >
+        <Label weight="heavy">Advanced</Label>
+        <Icon name={advanced ? 'up' : 'down'} />
+      </Button>
+      {advanced && (
+        <View style={card}>
+          <Label weight="heavy" color={colors.gold}>
+            {modeLabel}
+          </Label>
+          <Label>
+            {connected
+              ? 'The server receives your note, mood and time zone. Reports and case progress survive reload.'
+              : visitorActive
+                ? 'Your note, mood and key go through Vercel to xKiro for a reply only. No history is sent. Reload clears your key.'
+                : 'Sample replies run on this device. Nothing is sent.'}
+          </Label>
+          <Label color={colors.muted} size={14}>
+            Your name and preferences stay on this device. Reload clears drafts, references,
+            checklist ticks
+            {connected ? ' and temporary selections.' : ', demo progress and session history.'}
+          </Label>
+          {visitorAvailable && (
+            <ListLink
+              title="Demo & AI"
+              icon={<Icon name="info" color={colors.blue} />}
+              onPress={() => setPanel('Demo & AI')}
+            />
+          )}
+        </View>
+      )}
     </Screen>
   );
 }

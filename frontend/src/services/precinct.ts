@@ -71,6 +71,14 @@ export type CaseEvent = {
   summary: string;
 };
 export type Mood = 0 | 1 | 2 | 3 | 4 | 5;
+export type Intent = 'Mission' | 'Advice' | 'Investigate';
+// Display only. Never mix historical context into a new report.
+export type DraftReference = {
+  kind: 'Case' | 'Recruit' | 'Mission' | 'Recent report';
+  id: string;
+  title: string;
+  preview: string;
+};
 export type ReportInput = { text: string; mood: Mood; timezone: string };
 export type Report = {
   visitor?: boolean;

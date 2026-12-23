@@ -1,3 +1,4 @@
+import { ComposerPanel } from './composer';
 import { CasePortrait } from './cases/identity';
 import { router } from 'expo-router';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
@@ -17,14 +18,7 @@ function Dispatch() {
   const { panel, setPanel, data, active, connected, caseLog, outcome } = useSession();
   const done = data?.missions.filter((m) => !m.active && m.id !== outcome?.id) ?? [];
   if (!data) return <Label>Reconnect to load reports.</Label>;
-  if (
-    !panel ||
-    panel === 'Menu' ||
-    panel === 'Reaction' ||
-    panel === 'Discovery' ||
-    panel === 'Demo & AI'
-  )
-    return null;
+  if (!panel) return null;
   return (
     <View style={{ gap: 16 }}>
       {panel === 'Missions' && <MissionOutcome />}
@@ -163,6 +157,11 @@ export function Panels() {
   const { bottom, top } = useSafeAreaInsets();
   const close = () => setPanel(undefined);
   if (!panel) return null;
+  const composer =
+    panel === 'Ask Bean' ||
+    panel === 'Reference' ||
+    panel === 'Add reference' ||
+    panel === 'Review send';
   const menu = panel === 'Menu',
     reaction = panel === 'Reaction' || panel === 'Discovery';
   return (
@@ -199,7 +198,7 @@ export function Panels() {
                 ? 'Menu'
                 : reaction
                   ? 'Officer Bean'
-                  : panel === 'Demo & AI'
+                  : composer || panel === 'Demo & AI'
                     ? panel
                     : 'Dispatch'}
             </Label>
@@ -207,13 +206,15 @@ export function Panels() {
               <Icon name="close" />
             </Button>
           </View>
-          {!menu && !reaction && panel !== 'Demo & AI' && (
+          {!composer && !menu && !reaction && panel !== 'Demo & AI' && (
             <View style={{ marginBottom: 12 }}>
               <Segments items={sections} current={panel} onChange={setPanel} />
             </View>
           )}
           <ScrollView key={panel} keyboardShouldPersistTaps="handled">
-            {menu ? (
+            {composer ? (
+              <ComposerPanel />
+            ) : menu ? (
               <>
                 {visitorAvailable && (
                   <ListLink

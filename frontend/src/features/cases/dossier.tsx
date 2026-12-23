@@ -1,3 +1,4 @@
+import { AskAbout } from '@/features/composer';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 import { Identity, usePhase } from './identity';
@@ -172,6 +173,7 @@ export function LiveCaseFile({ suspect, missions }: { suspect: Suspect; missions
   return (
     <Screen title="Case file" area="jail" back>
       <Identity member={suspect} />
+      <AskAbout member={suspect} />
       {!!dossier && !!failure && <Status failure={failure} reload={reload} />}
       <Segments items={tabs} current={tab} onChange={setTab} area="jail" />
       {!dossier ? (
