@@ -1,3 +1,4 @@
+import { suggestion } from '@/services/guidance';
 import { Action, wrap, fieldStyle } from './mission-editor';
 import { available, linked, planFor } from '@/services/attempt';
 import { memberRef } from '../composer';
@@ -9,7 +10,7 @@ import { router } from 'expo-router';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { useSession } from '@/features/session';
-import type { Mission, MissionResult, Member, Plan } from '@/services/precinct';
+import type { Mission, MissionResult, Member, Plan, Suspect } from '@/services/precinct';
 import { clock, secondsLeft } from '@/services/timer';
 import { UpdateCard } from '../cases/update-card';
 
@@ -55,8 +56,20 @@ function Timer({ startedAt, minutes }: { startedAt: string; minutes: number }) {
   );
 }
 
-export function MissionLibrary({ member, suggestion }: { member?: Member; suggestion?: Plan }) {
-  const { missions, editPlan } = useSession();
+export function MissionLibrary({
+  member,
+  suggestion,
+  compact = false,
+}: {
+  compact?: boolean;
+  member?: Member;
+  suggestion?: Plan;
+}) {
+  const { missions, editPlan, roster } = useSession();
+  const escaped = roster.find(
+    (m): m is Suspect =>
+      m.kind === 'jail' && m.stage === 'Jailbreak' && (!member || m.id === member.id),
+  );
   const [past, toggle] = useState(false);
   const list = missions.filter((m) => !member || linked(m, member.id));
   const open = list
@@ -70,13 +83,20 @@ export function MissionLibrary({ member, suggestion }: { member?: Member; sugges
   const people = member ? [memberRef(member)] : [];
   return (
     <View style={{ gap: 12 }}>
+      {escaped &&
+        !past &&
+        !open.some((m) => m.local?.plan.recovery && m.memberId === escaped.id) && (
+          <Recovery suspect={escaped} />
+        )}
       {member && <MissionOutcome memberId={member.id} />}
       <Action primary title="+ Create a mission" onPress={() => editPlan(planFor('', people))} />
-      <View style={wrap}>
-        <Action primary={!past} title="All open" onPress={() => toggle(false)} />
-        <Action primary={past} title="History" onPress={() => toggle(true)} />
-      </View>
-      {!past && !open.length && (
+      {!compact && (
+        <View style={wrap}>
+          <Action primary={!past} title="All open" onPress={() => toggle(false)} />
+          <Action primary={past} title="History" onPress={() => toggle(true)} />
+        </View>
+      )}
+      {!escaped && (!past || compact) && !open.length && (
         <View style={{ gap: 8, padding: 14, borderRadius: 16, backgroundColor: palette.hq.panel }}>
           <Label color={colors.gold} weight="heavy" size={13}>
             RECOMMENDED
@@ -105,8 +125,10 @@ export function MissionLibrary({ member, suggestion }: { member?: Member; sugges
           />
         </View>
       )}
-      {past && !shown.length && <Label color={colors.muted}>No attempts filed yet.</Label>}
-      {shown.map((m) => (
+      {!compact && past && !shown.length && (
+        <Label color={colors.muted}>No attempts filed yet.</Label>
+      )}
+      {(compact ? open.slice(0, 1) : shown).map((m) => (
         <MissionCard key={m.id} mission={m} showMember={!member} />
       ))}
     </View>
@@ -145,7 +167,12 @@ export function MissionCard({
   const theme = palette[members[0]?.kind ?? 'hq'];
   const paused = !!m.local?.pausedAt;
   const checked = checks[m.id] ?? [];
-  const steps = plan?.steps ?? m.title.split(/(?<=[.!?])\s+/).filter(Boolean);
+  const steps =
+    plan?.steps ??
+    m.title
+      .replace(/([.!?])\s+/g, '$1\n')
+      .split('\n')
+      .filter(Boolean);
   const blocked = !!busy || !!uncertain;
   const clash = !!m.minutes && !!running && running.id !== m.id;
   function copy() {
@@ -498,6 +525,106 @@ function OrderOffer({ id, title }: { id: string; title: string }) {
       ) : (
         <Action title="Make a standing order" onPress={() => edit(true)} />
       )}
+    </View>
+  );
+}
+
+export function Recovery({ suspect, reportId }: { suspect: Suspect; reportId?: string }) {
+  const {
+    connected,
+    transitions,
+    changeCase,
+    missions,
+    editPlan,
+    setPanel,
+    setReferences,
+    setIntent,
+  } = useSession();
+  const [confirm, ask] = useState(false);
+  const event = transitions.find((e) => e.memberId === suspect.id);
+  const previous = missions.find((m) => !m.active && m.result && m.memberId === suspect.id);
+  const ref = memberRef(suspect);
+  if (suspect.stage !== 'Jailbreak') {
+    if (connected || !['Closed', 'Contained'].includes(suspect.stage)) return null;
+    if (!confirm && !reportId) return <Action title="Report a return" onPress={() => ask(true)} />;
+    return (
+      <View style={{ gap: 8 }}>
+        <Label weight="bold">Did {suspect.habit.toLowerCase()} happen again today?</Label>
+        <Label size={14}>Only confirm a new incident. Earlier achievements stay on file.</Label>
+        <Action
+          title="Confirm recurrence"
+          onPress={() => {
+            ask(false);
+            changeCase(suspect, reportId);
+          }}
+        />
+        <Action
+          title="No, leave it"
+          onPress={() => (reportId ? setPanel(undefined) : ask(false))}
+        />
+      </View>
+    );
+  }
+  const response = missions.find(
+    (m) =>
+      event &&
+      m.local?.plan.recovery === event.id &&
+      m.memberId === suspect.id &&
+      m.result === 'worked',
+  );
+  const goal = suggestion('', previous, suspect.tip);
+  return (
+    <View
+      style={{
+        gap: 10,
+        padding: 14,
+        borderRadius: 16,
+        backgroundColor: '#462e39',
+        borderLeftWidth: 4,
+        borderColor: '#ffac91',
+      }}
+    >
+      <Label weight="heavy" color="#ffb89f">
+        JAILBREAK · {suspect.name}
+      </Label>
+      <Label>Bean here. You haven’t lost your progress. Let’s use what we know.</Label>
+      {previous && (
+        <Label size={14}>
+          Last strategy · {previous.title} · {resultLabel(previous.result)}
+        </Label>
+      )}
+      {response && !connected ? (
+        <Action
+          title="Confirm it’s contained again"
+          primary
+          onPress={() => changeCase(suspect, undefined, response.id)}
+        />
+      ) : (
+        <Action
+          title="Review recovery mission"
+          primary
+          onPress={() =>
+            editPlan({
+              ...planFor(goal, [ref]),
+              minutes: 2,
+              name: 'Recovery · ' + suspect.name,
+              recovery: event?.id,
+            })
+          }
+        />
+      )}
+      <Action
+        title="Investigate with Bean"
+        onPress={() => {
+          setReferences((old) => [
+            ref,
+            ...old.filter((r) => r.id !== ref.id || r.kind !== ref.kind),
+          ]);
+          setIntent('Investigate');
+          setPanel(undefined);
+          router.dismissTo('/');
+        }}
+      />
     </View>
   );
 }

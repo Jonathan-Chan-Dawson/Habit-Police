@@ -1,7 +1,9 @@
+import { addReference, type Report } from '@/services/precinct';
+import { Icon } from '@/components/art/symbols';
 import { useState } from 'react';
 import { Action, wrap, fieldStyle } from './missions/mission-editor';
 import { observations, sensitive, support, suggestion } from '@/services/guidance';
-import { linked, planFor } from '@/services/attempt';
+import { tally, linked, planFor } from '@/services/attempt';
 import { router } from 'expo-router';
 import { View, TextInput } from 'react-native';
 import { Button, Label, center, row } from '@/components/ui';
@@ -9,13 +11,23 @@ import { Officer } from '@/components/art/officer';
 import { MoodFace } from '@/components/mood';
 import { colors, palette } from '@/constants/precinct';
 import { LeadCard } from './cases/lead-card';
-import { resultLabel } from './missions/mission-card';
+import { Recovery, resultLabel } from './missions/mission-card';
 import { UpdateCard } from './cases/update-card';
 import { useSession } from './session';
 
 export function Reply() {
-  const { reply, motion, setPanel, modeLabel, data } = useSession();
+  const { reply, motion, setPanel, modeLabel, data, roster, connected } = useSession();
   if (!reply) return null;
+  const original = data?.reports.find((r) => r.id === reply.id);
+  const possible =
+    !connected && original && !original.visitor
+      ? roster.find(
+          (m) =>
+            m.kind === 'jail' &&
+            ['Closed', 'Contained', 'Jailbreak'].includes(m.stage) &&
+            observations(original.text).includes(m.habit),
+        )
+      : undefined;
   const evidence = reply.habits.filter(
     (h) =>
       !reply.leads.some((l) => l.id === h.leadId) &&
@@ -49,7 +61,8 @@ export function Reply() {
       </View>
       {!reply.flagged && (
         <>
-          {reply.leads.map((lead) => (
+          {possible?.kind === 'jail' && <Recovery suspect={possible} reportId={reply.id} />}
+          {reply.leads.slice(0, 1).map((lead) => (
             <LeadCard key={lead.id} lead={lead} onOpen={() => setPanel(undefined)} />
           ))}
           {reply.updates.map((update) => (
@@ -115,56 +128,229 @@ export function Reply() {
   );
 }
 
-export function ReportHistory() {
-  const { data, modeLabel, connected } = useSession();
+export function Original({ report: r }: { report: Report }) {
+  const { setPanel, setReferences, pending, uncertain } = useSession();
   return (
-    <View style={{ gap: 14 }}>
-      <Label color={colors.muted} weight="bold" size={13}>
-        {modeLabel}
-      </Label>
-      {connected && data?.reports.length === 50 && (
-        <Label size={13} color={colors.muted}>
-          Showing the latest 50 reports
+    <View style={{ backgroundColor: colors.paper, padding: 15, borderRadius: 16, gap: 10 }}>
+      <View style={row}>
+        <MoodFace value={r.mood} />
+        <Label color={colors.ink} size={14} style={{ flex: 1 }}>
+          Mood {r.mood}/5 · {new Date(r.createdAt).toLocaleString()}
         </Label>
-      )}
-      {!data?.reports.length && <Label>No reports yet. Send one from HQ.</Label>}
-      {data?.reports.map((r) => (
-        <View
-          key={r.id}
-          style={{ backgroundColor: colors.paper, padding: 15, borderRadius: 16, gap: 10 }}
+      </View>
+      <Label weight="bold" color={colors.ink}>
+        {r.text}
+      </Label>
+      <View style={{ borderLeftWidth: 3, borderColor: colors.blue, paddingLeft: 12, gap: 3 }}>
+        <Label size={13} color="#29539d" weight="bold">
+          {r.visitor ? 'xKiro · Reply only' : 'Officer Bean'}
+        </Label>
+        <Label size={15} color={colors.ink}>
+          {r.reply}
+        </Label>
+      </View>
+      {!r.visitor && !r.flagged && (
+        <Button
+          disabled={!!pending || !!uncertain}
+          onPress={() => {
+            setReferences((old) =>
+              addReference(old, {
+                kind: 'report',
+                id: r.id,
+                title: new Date(r.createdAt).toLocaleString(),
+                preview: r.text,
+              }),
+            );
+            setPanel(undefined);
+            router.navigate('/');
+          }}
         >
-          <View style={row}>
-            <MoodFace value={r.mood} />
-            <Label size={13} color={colors.ink}>
-              Mood {r.mood}/5
-            </Label>
-            <Label size={13} style={{ flex: 1, textAlign: 'right' }} color={colors.ink}>
-              {new Date(r.createdAt).toLocaleString(undefined, {
-                month: 'short',
-                day: 'numeric',
-                hour: 'numeric',
-                minute: '2-digit',
-              })}
-            </Label>
-          </View>
-          <Label weight="bold" color={colors.ink}>
-            {r.text}
+          <Label weight="heavy" color="#29539d">
+            Reference in HQ →
           </Label>
-          <View style={{ borderLeftWidth: 3, borderColor: colors.blue, paddingLeft: 12, gap: 3 }}>
-            <Label size={13} color="#29539d" weight="bold">
-              Officer Bean{connected ? '' : r.visitor ? ' · xKiro AI' : ' · Demo'}
-            </Label>
-            <Label size={15} color={colors.ink}>
-              {r.reply}
-            </Label>
-          </View>
-        </View>
-      ))}
+        </Button>
+      )}
     </View>
   );
 }
-
-// An explicit, read-only local turn. Never pass attachments to report submission or visitor AI.
+export function ReportHistory() {
+  const { data, modeLabel, connected, missions, orders, setOrders, setPanel, editPlan, reviews } =
+    useSession();
+  const [archive, expand] = useState(false);
+  const [selected, select] = useState<string>();
+  const [why, explain] = useState(false);
+  const [forget, confirm] = useState<string>();
+  const reports = [...new Map(data?.reports.map((r) => [r.id, r])).values()];
+  const cutoff = new Date();
+  cutoff.setHours(0, 0, 0, 0);
+  cutoff.setDate(cutoff.getDate() - 6);
+  const recent = reports.filter((r) => !r.visitor && new Date(r.createdAt) >= cutoff);
+  const days = new Set(recent.map((r) => new Date(r.createdAt).toDateString()));
+  const { done, worked, rated, partly, missed, unrated } = tally(missions);
+  const example = done.find((m) => m.result === 'worked');
+  const corrections = Object.values(reviews).filter((v) => v.correction);
+  return (
+    <View style={{ gap: 14, paddingBottom: 18 }}>
+      <Label color={colors.muted} size={13}>
+        {modeLabel}
+        {connected ? ' · Latest 50 reports' : ''}
+      </Label>
+      <View style={{ borderRadius: 18, backgroundColor: '#263d5c', padding: 16, gap: 10 }}>
+        <View style={row}>
+          <Icon name="search" color={colors.gold} size={18} />
+          <Label color={colors.gold} weight="heavy" size={13}>
+            FIELD NOTES · LAST 7 DAYS
+          </Label>
+        </View>
+        <Label weight="heavy" size={22}>
+          {recent.length
+            ? recent.length +
+              ' ' +
+              (recent.length === 1 ? 'report' : 'reports') +
+              ' across ' +
+              days.size +
+              (days.size === 1 ? ' day' : ' days')
+            : 'One check-in gives us a starting point.'}
+        </Label>
+        {recent.length ? (
+          <View style={[row, { gap: 5 }]}>
+            {Array.from({ length: 7 }, (_, i) => {
+              const d = new Date(cutoff);
+              d.setDate(d.getDate() + i);
+              return (
+                <View key={i} style={{ flex: 1, gap: 6 }}>
+                  <View
+                    style={{
+                      height: 6,
+                      backgroundColor: days.has(d.toDateString()) ? colors.blue : colors.line,
+                      borderRadius: 6,
+                    }}
+                  />
+                  <Label style={{ textAlign: 'center' }} size={12}>
+                    {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
+                  </Label>
+                </View>
+              );
+            })}
+          </View>
+        ) : (
+          <Action
+            title="Go to HQ"
+            onPress={() => {
+              setPanel(undefined);
+              router.navigate('/');
+            }}
+          />
+        )}
+      </View>
+      {!!done.length && (
+        <>
+          <Label weight="heavy" size={18}>
+            Helpful strategies
+          </Label>
+          <Label>
+            {worked} of {rated} rated helpful · {partly} partly · {missed} didn’t · {unrated}{' '}
+            unrated
+          </Label>
+          {example && (
+            <>
+              <Label color={colors.blue}>You marked this helpful</Label>
+              <Label weight="bold">{example.title}</Label>
+              <Action
+                primary
+                title="Review a replay"
+                onPress={() =>
+                  editPlan({
+                    ...(example.local?.plan ?? planFor(example.title, [])),
+                    minutes: example.minutes,
+                    id: undefined,
+                    revision: 0,
+                    daily: false,
+                    when: '',
+                  })
+                }
+              />
+            </>
+          )}
+          <Action title={why ? 'Hide attempts' : 'Why this?'} onPress={() => explain(!why)} />
+          {why &&
+            done.map((m) => (
+              <View key={m.id} style={{ gap: 4 }}>
+                <Label weight="bold" color={colors.gold} size={14}>
+                  {m.result ? resultLabel(m.result) : 'Unrated'} · {m.local ? 'Session' : modeLabel}
+                </Label>
+                <Label>{m.title}</Label>
+              </View>
+            ))}
+        </>
+      )}
+      {!!(corrections.length || Object.keys(orders).length) && (
+        <Label weight="heavy" size={18}>
+          Bean remembers · This session
+        </Label>
+      )}
+      {corrections.map((v, i) => (
+        <Label key={i}>Correction · {v.correction}</Label>
+      ))}
+      {Object.entries(orders).map(([id, value]) => (
+        <View
+          key={id}
+          style={{ borderLeftWidth: 3, borderColor: colors.gold, paddingLeft: 12, gap: 6 }}
+        >
+          <Label color={colors.gold} weight="heavy" size={14}>
+            Standing order
+          </Label>
+          <Label>{value}</Label>
+          {forget === id ? (
+            <>
+              <Label>Remove this order? The attempt stays on file.</Label>
+              <View style={wrap}>
+                <Action
+                  title="Remove order"
+                  onPress={() => {
+                    setOrders((old) => {
+                      const next = { ...old };
+                      delete next[id];
+                      return next;
+                    });
+                    confirm(undefined);
+                  }}
+                />
+                <Action title="Keep" onPress={() => confirm(undefined)} />
+              </View>
+            </>
+          ) : (
+            <Action title="Forget" onPress={() => confirm(id)} />
+          )}
+        </View>
+      ))}
+      {!!reports.length && (
+        <Button
+          style={[row, { borderTopWidth: 1, borderColor: colors.line, paddingVertical: 12 }]}
+          accessibilityState={{ expanded: archive }}
+          onPress={() => expand(!archive)}
+        >
+          <Icon name="history" color={colors.blue} />
+          <Label weight="heavy" style={{ flex: 1 }}>
+            Original entries · {reports.length}
+          </Label>
+          <Icon name={archive ? 'up' : 'down'} />
+        </Button>
+      )}
+      {archive &&
+        reports.map((r) => (
+          <View key={r.id}>
+            <Button onPress={() => select(selected === r.id ? undefined : r.id)}>
+              <Label weight="bold" color={colors.blue}>
+                {new Date(r.createdAt).toLocaleString()} · {r.visitor ? 'Visitor reply' : 'Report'}
+              </Label>
+            </Button>
+            {selected === r.id && <Original report={r} />}
+          </View>
+        ))}
+    </View>
+  );
+} // An explicit, read-only local turn. Never pass attachments to report submission or visitor AI.
 export function Conversation() {
   const {
     draft,

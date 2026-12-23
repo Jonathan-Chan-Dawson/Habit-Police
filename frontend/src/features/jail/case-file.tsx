@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import { Button, Label, Screen, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import type { Suspect } from '@/services/precinct';
-import { MissionLibrary } from '../missions/mission-card';
+import { Recovery, MissionLibrary } from '../missions/mission-card';
 import { planFor } from '@/services/attempt';
 
 import { Portrait } from '@/components/art/portrait';
@@ -262,7 +262,13 @@ export function CaseFile({
   const [visiblePortrait, setVisiblePortrait] = useState(casePortrait);
   const { count: completedCount, completedToday: todayCompleted } = missionProgress;
   const caseStage =
-    completedCount >= 7 ? 'Closed' : completedCount >= 5 ? 'Contained' : suspect.stage;
+    suspect.stage === 'Jailbreak'
+      ? 'Jailbreak'
+      : completedCount >= 7
+        ? 'Closed'
+        : completedCount >= 5
+          ? 'Contained'
+          : suspect.stage;
   const labels: Record<string, string[]> = {
     snooze: [
       'Slow mornings',
@@ -410,6 +416,7 @@ export function CaseFile({
 
       {tab === 'Overview' && (
         <>
+          <Recovery suspect={{ ...suspect, stage: caseStage as Suspect['stage'] }} />
           <CaseTrail suspect={{ ...suspect, stage: caseStage as Suspect['stage'] }} />
           <Finding member={suspect} rows={rows} view={() => setTab('Evidence')} />
           <Button
@@ -422,11 +429,13 @@ export function CaseFile({
           </Button>
           <Label color={colors.muted} size={14}>
             Demo · {completedCount} completed.{' '}
-            {completedCount < 5
-              ? 'Contain at 5.'
-              : completedCount < 7
-                ? 'Close at 7.'
-                : 'Case closed.'}
+            {caseStage === 'Jailbreak'
+              ? 'Earlier milestones kept.'
+              : completedCount < 5
+                ? 'Contain at 5.'
+                : completedCount < 7
+                  ? 'Close at 7.'
+                  : 'Case closed.'}
           </Label>
           <Label color={theme.accent} weight="heavy">
             Possible triggers · Sample

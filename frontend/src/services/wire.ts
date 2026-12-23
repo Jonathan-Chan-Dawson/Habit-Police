@@ -267,6 +267,8 @@ export function mapEvent(e: ApiCaseEvent): CaseEvent {
   return {
     id: e.id,
     at: e.created_at,
+    missionId: e.mission_id ?? undefined,
+    reportId: e.report_id ?? undefined,
     mission: e.event === 'mission_done',
     memberId: e.character_id,
     summary: summaries[e.event],

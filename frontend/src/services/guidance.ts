@@ -30,6 +30,8 @@ export function observations(text: string) {
         found.add('Scrolling');
       if (/^(studied|studying|read a chapter)\b/.test(action.trim())) found.add('Study');
       if (/^(overslept|hit snooze)\b/.test(action.trim())) found.add('Oversleeping');
+      if (/^daydreamed\b/.test(action.trim())) found.add('Daydreaming');
+      if (/^procrastinated\b/.test(action.trim())) found.add('Procrastination');
     }
   }
   return [...found];

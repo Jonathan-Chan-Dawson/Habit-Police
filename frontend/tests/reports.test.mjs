@@ -275,7 +275,7 @@ test('missions, case history and portraits come from the server', async () => {
     { id: missionId, memberId, title: mission.text, active: true, minutes: 5 },
   ]);
   assert.deepEqual(snapshot.history, [
-    { id: event.id, memberId, at: event.created_at, mission: false, summary: 'Promoted' },
+    { id: event.id, reportId: event.report_id, missionId: undefined, memberId, at: event.created_at, mission: false, summary: 'Promoted' },
   ]);
   const receipt = await service.submit(input, []);
   assert.equal(receipt.missions.length, 1);

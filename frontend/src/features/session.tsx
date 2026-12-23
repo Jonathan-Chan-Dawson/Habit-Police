@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo } from 'react-native';
 import { available, savePlan, changeAttempt, type Change } from '@/services/attempt';
-import { completeJailMission, useJailEvents } from './jail/mission-state';
+import { getJailCaseStage, completeJailMission, useJailEvents } from './jail/mission-state';
 import { useCustomRecruits } from './academy/custom-recruits';
 import { configuredService } from '@/services/config';
 import type { Account } from '@/services/auth';
@@ -15,6 +15,8 @@ import {
 } from '@/services/preferences';
 import type {
   Member,
+  CaseEvent,
+  Suspect,
   Mission,
   Plan,
   Intent,
@@ -53,6 +55,9 @@ const labels = {
 function useSessionState(service: PrecinctService, owner: string) {
   const [data, setData] = useState<Snapshot>();
   const [error, setError] = useState('');
+  const [historyFilter, filterHistory] = useState<'All' | 'Missions' | 'Cases'>('All');
+  const [selectedEvent, selectEvent] = useState<string>();
+  const [expanded, setExpanded] = useState(false);
   const [panel, setPanel] = useState<Panel>();
   const [preferences, setPreferences] = useState(defaults);
   const { still, suggestions } = preferences;
@@ -104,6 +109,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const active = missions.filter((m) => available(m));
   const running = active.find((m) => m.minutes && m.startedAt && !m.local?.pausedAt);
   function editPlan(draft: Plan) {
+    setExpanded(true);
     setEditor(draft);
     setDiscard(false);
     setPicking(false);
@@ -126,7 +132,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     updatePlans((old) => old.map((item) => (item.id === m.id && item.active ? updated : item)));
     if (change.action === 'finish' && !updated.active) {
       if (!connected && m.local.plan.daily)
-        completeJailMission(m.memberId, {
+        completeJailMission(m.memberId, m.id, {
           title: m.title,
           date: 'Today',
           note: change.note || 'Attempt recorded.',
@@ -368,7 +374,60 @@ function useSessionState(service: PrecinctService, owner: string) {
       setPending(false);
     }
   }
+
+  // Explicit demo transitions are separate from server-authoritative case updates.
+  const [transitions, recordTransition] = useState<CaseEvent[]>([]);
+  const [pins, setPins] = useState<string[]>([]);
+  const roster: Member[] = connected
+    ? [...(data?.members ?? [])]
+    : [...(data?.members ?? []), ...custom].map((m) => {
+        if (m.kind !== 'jail') return m;
+        const last = transitions.find((e) => e.memberId === m.id);
+        return { ...m, stage: getJailCaseStage(m.id, last?.stage ?? m.stage) as Suspect['stage'] };
+      });
+  roster.sort((a, b) => Number(pins.includes(b.id)) - Number(pins.includes(a.id)));
+  function changeCase(suspect: Suspect, reportId?: string, missionId?: string) {
+    if (connected) return;
+    const stage = missionId ? 'Contained' : 'Jailbreak';
+    const entry: CaseEvent = {
+      id: 'return-' + ++serial.current,
+      at: new Date().toISOString(),
+      memberId: suspect.id,
+      stage,
+      reportId,
+      missionId,
+      summary: missionId
+        ? 'Contained again · Recovery confirmed'
+        : 'Jailbreak · New incident confirmed',
+    };
+    recordTransition((old) => {
+      const current = old.find((e) => e.memberId === suspect.id);
+      if (missionId ? current?.stage !== 'Jailbreak' : current?.stage === 'Jailbreak') return old;
+      return [entry, ...old];
+    });
+  }
+  const log = [
+    ...transitions,
+    ...plans
+      .filter((m) => m.local?.endedAt && (!m.local.plan.daily || m.local.cancelled))
+      .map((m) => ({
+        id: m.id,
+        missionId: m.id,
+        at: m.local?.endedAt,
+        memberId: m.memberId,
+        mission: true,
+        summary: (m.local?.cancelled ? 'Cancelled · ' : 'Completed · ') + m.title,
+      })),
+    ...(!connected ? dailyLog : []),
+    ...(data?.history ?? []),
+  ];
   return {
+    expanded,
+    setExpanded,
+    historyFilter,
+    filterHistory,
+    selectedEvent,
+    selectEvent,
     data,
     missions,
     active,
@@ -383,12 +442,14 @@ function useSessionState(service: PrecinctService, owner: string) {
     discard,
     setDiscard,
     missionCount: new Set(active.map((m) => m.id)).size,
-    caseLog: connected
-      ? (data?.history ?? [])
-      : [...dailyLog, ...(data?.history ?? [])].sort((a, b) =>
-          (b.at ?? '').localeCompare(a.at ?? ''),
-        ),
-    roster: connected ? (data?.members ?? []) : [...(data?.members ?? []), ...custom],
+    caseLog: [...new Map<string, CaseEvent>(log.map((e) => [e.id, e])).values()].sort((a, b) =>
+      (b.at ?? '').localeCompare(a.at ?? ''),
+    ),
+    roster,
+    pins,
+    setPins,
+    transitions,
+    changeCase,
     checks,
     setChecks,
     cases,

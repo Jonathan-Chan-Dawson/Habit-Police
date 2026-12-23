@@ -9,7 +9,7 @@ import { colors, palette } from '@/constants/precinct';
 import { useSession } from '@/features/session';
 import { explain } from '@/services/connected';
 import type { Dossier, EvidenceRow, Member, Suspect } from '@/services/precinct';
-import { MissionLibrary } from '../missions/mission-card';
+import { Recovery, MissionLibrary } from '../missions/mission-card';
 import { linked } from '@/services/attempt';
 
 function useDossier(id: string) {
@@ -405,11 +405,7 @@ export function LiveCaseFile({
         <Status failure={failure} reload={reload} />
       ) : tab === 'Overview' ? (
         <View style={{ gap: 12 }}>
-          {suspect.stage === 'Jailbreak' && (
-            <Label weight="heavy" color="#ffad94">
-              Your earlier strategies are still on file.
-            </Label>
-          )}
+          <Recovery suspect={suspect} />
           <CaseTrail suspect={suspect} />
           <Finding member={suspect} rows={dossier.evidence} view={() => setTab('Evidence')} />
           {!!dossier.triggers.length && (

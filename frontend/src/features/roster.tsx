@@ -1,3 +1,4 @@
+import { linked } from '@/services/attempt';
 import { MissionLibrary } from './missions/mission-card';
 import { AskAbout } from '@/features/composer';
 import { Identity } from './cases/identity';
@@ -12,7 +13,7 @@ import { View } from 'react-native';
 import { AddHabit } from './academy/add-habit';
 
 import { currentLevel, useDemoRevision, useDemoProgress } from './academy/demo-progress';
-import { EmptyAcademy, RankLine } from './academy/rank';
+import { EmptyAcademy, RankLine, InsigniaPatch, demoRank } from './academy/rank';
 import { RecruitDetails } from './academy/recruit-details';
 import { LeadCard } from './cases/lead-card';
 import { LiveCaseFile, RecruitFile } from './cases/dossier';
@@ -34,11 +35,14 @@ function DemoLevel({ member: m }: { member: Extract<Recruit, { source: 'demo' }>
   return (
     <View style={{ gap: 5, width: '100%', maxWidth: 250 }}>
       <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-        <Label size={13} color={colors.gold} weight="bold">
-          Level {level}
-        </Label>
+        <View style={[row, { gap: 4 }]}>
+          <InsigniaPatch rank={demoRank(level)} />
+          <Label size={13} color={colors.gold} weight="bold">
+            {demoRank(level)} · Lv {level}
+          </Label>
+        </View>
         <Label size={12} color={colors.muted}>
-          {xp}/100 XP
+          {xp} XP
         </Label>
       </View>
       <View style={{ backgroundColor: '#102724', height: 6, borderRadius: 6 }}>
@@ -59,11 +63,13 @@ function Progress({ member: m, stage }: { member: Member; stage?: string }) {
   if (m.kind === 'jail') {
     const currentStage = stage ?? m.stage;
     const color =
-      currentStage === 'Contained'
-        ? '#E7B45A'
-        : currentStage === 'Closed'
-          ? '#63D7AB'
-          : colors.gold;
+      currentStage === 'Jailbreak'
+        ? '#ffac91'
+        : currentStage === 'Contained'
+          ? '#E7B45A'
+          : currentStage === 'Closed'
+            ? '#63D7AB'
+            : colors.gold;
     return (
       <View
         style={{
@@ -92,71 +98,104 @@ export function MemberLink({
   stage?: string;
   portrait?: Member['portrait'];
 }) {
+  const { pins, setPins } = useSession();
+  const pinned = pins.includes(m.id);
+  const pin = (
+    <Button
+      accessibilityLabel={(pinned ? 'Unpin ' : 'Pin ') + m.name}
+      accessibilityHint="Keep at the top for this session"
+      accessibilityState={{ selected: pinned }}
+      style={[
+        center,
+        {
+          position: 'absolute',
+          right: 4,
+          top: 6,
+          width: 44,
+          borderRadius: 22,
+          backgroundColor: pinned ? '#ffcd5d26' : 'transparent',
+        },
+      ]}
+      onPress={() => setPins((old) => (pinned ? old.filter((id) => id !== m.id) : [...old, m.id]))}
+    >
+      <Icon
+        name="pin"
+        size={19}
+        color={pinned ? colors.gold : m.kind === 'jail' && m.leadId ? colors.ink : colors.muted}
+      />
+    </Button>
+  );
   if (m.kind === 'jail' && m.leadId)
     return (
-      <Button onPress={() => router.push({ pathname: '/character', params: { id: m.id } })}>
-        <Identity member={m} compact />
-      </Button>
+      <View>
+        <Button onPress={() => router.push({ pathname: '/character', params: { id: m.id } })}>
+          <Identity member={m} compact />
+        </Button>
+        {pin}
+      </View>
     );
   const theme = palette[m.kind];
   return (
-    <Button
-      onPress={() => router.push({ pathname: '/character', params: { id: m.id } })}
-      style={[
-        row,
-        {
-          paddingHorizontal: 12,
-          paddingVertical: 8,
-          borderRadius: 20,
-          backgroundColor: theme.panel,
-          borderWidth: 1,
-          borderColor: colors.line,
-          gap: 12,
-        },
-      ]}
-    >
-      <View
+    <View>
+      <Button
+        onPress={() => router.push({ pathname: '/character', params: { id: m.id } })}
         style={[
-          center,
+          row,
           {
-            backgroundColor: theme.bg,
-            borderRadius: 15,
-            width: 82,
-            height: 84,
-            overflow: 'hidden',
+            paddingHorizontal: 12,
+            paddingVertical: 8,
+            borderRadius: 20,
+            backgroundColor: theme.panel,
+            borderWidth: 1,
+            borderColor: colors.line,
+            gap: 12,
           },
         ]}
       >
-        {m.kind === 'jail' &&
-          [14, 30, 46, 62].map((top) => (
-            <View
-              key={top}
-              style={{
-                height: 1,
-                backgroundColor: '#ffffff29',
-                position: 'absolute',
-                top,
-                width: '100%',
-              }}
-            />
-          ))}
-        <Portrait face={portrait ?? m.portrait} />
-      </View>
-      <View style={{ flex: 1, gap: 3 }}>
-        <Label weight="heavy" size={17}>
-          {m.name}
-        </Label>
-        <Label color={colors.muted} size={14} style={{ marginBottom: 3 }}>
-          {m.habit}
-        </Label>
-        <Progress member={m} stage={stage} />
-      </View>
-      <Icon name="right" size={16} color={colors.muted} />
-    </Button>
+        <View
+          style={[
+            center,
+            {
+              backgroundColor: theme.bg,
+              borderRadius: 15,
+              width: 82,
+              height: 84,
+              overflow: 'hidden',
+            },
+          ]}
+        >
+          {m.kind === 'jail' &&
+            [14, 30, 46, 62].map((top) => (
+              <View
+                key={top}
+                style={{
+                  height: 1,
+                  backgroundColor: '#ffffff29',
+                  position: 'absolute',
+                  top,
+                  width: '100%',
+                }}
+              />
+            ))}
+          <Portrait face={portrait ?? m.portrait} />
+        </View>
+        <View style={{ flex: 1, gap: 3 }}>
+          <Label weight="heavy" size={17}>
+            {m.name}
+          </Label>
+          <Label color={colors.muted} size={14} style={{ marginBottom: 3 }}>
+            {m.habit}
+          </Label>
+          <Progress member={m} stage={stage} />
+        </View>
+        <View style={{ width: 22 }} />
+      </Button>
+      {pin}
+    </View>
   );
 }
 export function Roster({ kind }: { kind: Member['kind'] }) {
-  const { data, connected, roster } = useSession();
+  const { data, connected, roster, active, pins } = useSession();
   useJailMissionRevision();
   useDemoRevision();
   const jail = kind === 'jail';
@@ -181,7 +220,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
           : stageOf(m) === filter
         : m.source === 'server'
           ? filter === 'Ready to train'
-            ? data?.missions.some((t) => t.memberId === m.id && t.active)
+            ? active.some((t) => linked(t, m.id))
             : m.streak > 0
           : filter === (currentLevel(m.id, m.level) >= 4 ? 'Level 4+' : 'Level 1–3')),
   );
@@ -204,6 +243,11 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
           </Label>
         </View>
       </View>
+      {members.some((m) => pins.includes(m.id)) && (
+        <Label size={13} color={colors.gold}>
+          Pinned first · This session
+        </Label>
+      )}
       {kind === 'academy' && !connected && <AddHabit />}
       {data?.leads
         .filter((lead) => (lead.kind === 'bad') === jail)
@@ -217,7 +261,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
             jail
               ? connected
                 ? ['All', 'At large', 'Contained', 'Closed']
-                : ['All', 'Investigating', 'Contained', 'Closed']
+                : ['All', 'At large', 'Contained', 'Closed']
               : connected
                 ? ['All', 'Ready to train', 'On a streak']
                 : ['All', 'Level 1–3', 'Level 4+']
@@ -306,7 +350,9 @@ export function CharacterProfile() {
           <Label color={theme.accent} size={12} weight="heavy">
             {m.source === 'server'
               ? m.rank.toUpperCase()
-              : 'DEMO · LEVEL ' + currentLevel(m.id, m.level)}{' '}
+              : demoRank(currentLevel(m.id, m.level)).toUpperCase() +
+                ' · LV ' +
+                currentLevel(m.id, m.level)}{' '}
             · AC-{m.id.slice(-6).toUpperCase()}
           </Label>
           <Label weight="heavy" size={21}>

@@ -230,3 +230,11 @@ test('local observations do not count plans, negations, moods or references',asy
  assert.equal(response.flagged,true)
  assert.deepEqual(response.leads,[])
 })
+
+import {tally} from '../src/services/attempt.ts'
+test('helpful excludes duplicates, cancellations and unrated attempts from denominator',()=>{
+ const list=['worked','worked','partly','didnt',undefined].map((result,id)=>({id,result,active:false}))
+ const {done,...counts}=tally([...list,list[0],{id:8,local:{cancelled:true}},{id:9,active:true}])
+ assert.equal(done.length,5)
+ assert.deepEqual(counts,{worked:2,rated:4,missed:1,partly:1,unrated:1})
+})

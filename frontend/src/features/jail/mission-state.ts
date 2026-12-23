@@ -17,6 +17,7 @@ function subscribe(listener: () => void) { listeners.add(listener); return () =>
 function notify() { revision += 1; listeners.forEach((listener) => listener()); }
 export function seedJailMissionCount(caseId: string, count: number) { if (!counts.has(caseId)) counts.set(caseId, count); }
 export function getJailCaseStage(caseId: string, current: string) {
+  if (current === 'Jailbreak') return current;
   const count = counts.get(caseId);
   if (count === undefined) return current;
   return count >= 7 ? 'Closed' : count >= 5 ? 'Contained' : current;
@@ -31,10 +32,10 @@ export function ensureAcademyPortrait(memberId: string, fallback: Portrait) {
 }
 export function getAcademyPortrait(memberId: string, fallback: Portrait) { return academyPortraits.get(memberId) ?? academyPortraitChoices[['books','strong','riff','focus'].indexOf(memberId)] ?? fallback; }
 export function chooseAcademyPortrait(memberId: string, portrait: Portrait) { academyPortraits.set(memberId, portrait); notify(); }
-export function completeJailMission(caseId: string, log: CompletedJailMission) {
+export function completeJailMission(caseId: string, missionId:string, log: CompletedJailMission) {
   const id = `${caseId}:${new Date().toDateString()}`;
   if (completed.has(id)) return;
-  completedEvents = [{ id, memberId: caseId, mission: true, at: new Date().toISOString(), summary: 'Completed · ' + log.title }, ...completedEvents];
+  completedEvents = [{ id, missionId, memberId: caseId, mission: true, at: new Date().toISOString(), summary: 'Completed · ' + log.title }, ...completedEvents];
  completed.add(id);
   counts.set(caseId, (counts.get(caseId) ?? 0) + 1);
   logs.set(caseId, [log, ...(logs.get(caseId) ?? [])]);

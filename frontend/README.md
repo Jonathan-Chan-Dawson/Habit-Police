@@ -33,7 +33,8 @@ Paths below are relative to `src/`. Follow the
 | Reply and history | `features/reports.tsx` |
 | Roster and promotion animation | `features/roster.tsx`, `features/academy/rank.tsx` |
 | Draft, submit lock, recovery and account reset | `features/session.tsx` |
-| Discovery, missions, timers and live case files | `features/cases/` |
+| Discovery, evidence and live case files | `features/cases/` |
+| Mission briefing, runner and timer | `features/missions/`, `services/attempt.ts`, `services/timer.ts` |
 | HTTP, validation and reconciliation | `services/api.ts`, `services/wire.ts`, `services/connected.ts` |
 | Mode selection and account identity | `services/config.ts`, `services/auth.ts` |
 | Shared types and offline examples | `services/precinct.ts`, `services/demo.ts` |
@@ -248,3 +249,11 @@ claiming unrelated dates prove improvement. Rank thresholds match rules.py.
 Create in Dispatch or review a profile suggestion. Opening a tab does not start an attempt. Local plans, timers, steps, notes, group roles and due dates clear on reload. Only the unchanged daily Jail assignment counts for demo case progress. Practice XP remains separate. Connected missions use existing single-member start/result calls. Remix and Replay create independent session drafts. A connected result requires an explicit rating.
 
 For persistence, agree with Tayyab on a versioned plan snapshot, ordered authorized participants, one attempt ID per replay, due instant and zone, pause intervals, checklist and terminal state independent of rating. Require revision checks and a replay-safe result write before enabling sync or automatic retries.
+
+### V3 · Dispatch
+Expand Missions to see all assignments or history. Police Report counts distinct nonvisitor entries over the last seven local calendar days in the loaded page. Helpful means worked divided by rated attempts. Partly and negative results stay in the denominator. Cancellations are excluded. Standing orders clear on reload. Forget removes only the order. Case History follows source IDs and marks missing sources. Connected lists need server pagination beyond 50 records.
+
+### Return and recovery
+In demo, file “I daydreamed during class today.” Confirm a new occurrence only if it happened. A contained or closed demo profile also offers manual confirmation. Review the recovery suggestion, try it, rate it helpful and explicitly confirm containment. Case History preserves the earlier milestones and the linked attempt. Pins and demo transitions clear on reload. Demo badges use levels 3, 5 and 7 for cosmetic rank bands. Connected badges use the exact returned rank.
+
+Connected transitions still rely on server analysis. Tayyab should gate recurrence on an owned, confirmed current incident, reject historical mentions, and avoid treating unrelated notes as clean days. Persist a recovery link to the incident and allow one confirmation per cycle. No frontend-only event changes a server case.

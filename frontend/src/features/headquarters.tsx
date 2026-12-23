@@ -136,6 +136,7 @@ function Bean({ size, hotline, toggle }: { size: number; hotline: boolean; toggl
     references,
     intent,
     setPanel,
+    transitions,
     preferences: { humor },
     name,
     failure,
@@ -180,6 +181,10 @@ function Bean({ size, hotline, toggle }: { size: number; hotline: boolean; toggl
       return dialogue.repeat[(tap - 2) % dialogue.repeat.length];
     }
     if (intent) return dialogue[intent][intent === 'Mission' && !playful ? 0 : visits % 2];
+    if (transitions.length)
+      return transitions[0].stage === 'Jailbreak'
+        ? 'A familiar face. We still have your notes.'
+        : 'Back in containment. Your record stays intact.';
     if (playful && visits > 1) return dialogue.return[visits % dialogue.return.length];
     return humor === 'High' ? dialogue.greeting[1] : greeting;
   }

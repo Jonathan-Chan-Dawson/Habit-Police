@@ -9,6 +9,7 @@ export function Star({ x, y, size, color }: { x: number; y: number; size: number
   );
 }
 const paths = {
+  pin:'M8 3h8l-1 7 4 4v1H5v-1l4-4-1-7M12 15v7',
   target: 'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M8 12a4 4 0 1 0 8 0 4 4 0 1 0-8 0M12 12h.1',
   plus: 'M5 12h14M12 5v14',
   ask: 'M14 4H9a7 7 0 0 0-5 12l-1 5 5-2h5a8 8 0 0 0 8-8M17 2l1.4 3.6L22 7l-3.6 1.4L17 12l-1.4-3.6L12 7l3.6-1.4Z M7 12h4',

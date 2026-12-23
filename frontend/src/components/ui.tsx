@@ -1,4 +1,4 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { type ReactNode } from 'react';
 import {
   useWindowDimensions,
@@ -63,6 +63,7 @@ export function Screen({
   scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>;
   children: ReactNode;
 } & ScrollViewProps) {
+  const { fromHistory } = useLocalSearchParams();
   const { missionCount, setPanel, error, data, reload, motion } = useSession();
   const { width, fontScale } = useWindowDimensions();
   const showLabel =
@@ -82,9 +83,12 @@ export function Screen({
         <View style={[row, { paddingHorizontal: 10, paddingVertical: 9 }]}>
           <Button
             accessibilityLabel={back ? 'Back' : 'Open menu'}
-            onPress={() =>
-              back ? (router.canGoBack() ? router.back() : router.replace('/')) : setPanel('Menu')
-            }
+            onPress={() => {
+              if (!back) return setPanel('Menu');
+              if (router.canGoBack()) router.back();
+              else router.replace('/');
+              if (fromHistory === '1') setPanel('Case History');
+            }}
             style={[center, { width: 44 }]}
           >
             <Icon name={back ? 'back' : 'menu'} size={25} />

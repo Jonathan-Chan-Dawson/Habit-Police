@@ -50,6 +50,7 @@ export type Plan = {
   when: string;
   zone: string;
   daily?: boolean;
+  recovery?: string;
 };
 export type LocalAttempt = {
   plan: Plan;
@@ -97,6 +98,9 @@ export type Dossier = {
   missions: Mission[];
 };
 export type CaseEvent = {
+  stage?: Suspect['stage'];
+  missionId?: string;
+  reportId?: string;
   at?: string;
   mission?: boolean;
   id: string;

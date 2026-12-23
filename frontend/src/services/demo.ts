@@ -177,7 +177,7 @@ export function createDemo(): PrecinctService {
           history.unshift({
             id,
             memberId: 'scroll',
-            mission: true,
+            mission: true,missionId:id,
             at: new Date().toISOString(),
             summary:
               'Mission done · ' +

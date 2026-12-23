@@ -8,7 +8,11 @@ import type { Rank, Recruit } from '@/services/precinct';
 
 const stripes: Record<Rank, number> = { Recruit: 0, Private: 1, Corporal: 2, Sergeant: 3 };
 
-function InsigniaPatch({ rank }: { rank: Rank }) {
+// Cosmetic demo bands only. Connected profiles always display their API rank.
+export function demoRank(level: number): Rank {
+  return level >= 7 ? 'Sergeant' : level >= 5 ? 'Corporal' : level >= 3 ? 'Private' : 'Recruit';
+}
+export function InsigniaPatch({ rank }: { rank: Rank }) {
   return (
     <Svg width={18} height={20} viewBox="0 0 18 20">
       <Path d="M1 3L9 0L17 3V13L9 20L1 13Z" fill="#553f25" />

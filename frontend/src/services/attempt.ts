@@ -79,3 +79,14 @@ export function changeAttempt(m: Mission, change: Change, at: string): Mission {
     };
   return m;
 }
+
+export function tally(missions: Mission[]) {
+  const done = [...new Map(missions.map((m) => [m.id, m])).values()].filter(
+    (m) => !m.active && !m.local?.cancelled,
+  );
+  const worked = done.filter((m) => m.result === 'worked').length;
+  const partly = done.filter((m) => m.result === 'partly').length;
+  const missed = done.filter((m) => m.result === 'didnt').length;
+  const rated = worked + partly + missed;
+  return { done, rated, worked, partly, missed, unrated: done.length - rated };
+}
