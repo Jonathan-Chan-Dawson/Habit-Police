@@ -15,6 +15,8 @@ import { colors, palette, typeface } from '@/constants/precinct';
 import type { DraftReference, Member, Intent } from '@/services/precinct';
 import { useSession } from './session';
 
+// Modes for Mission: Will Have to modify slightly
+
 const modes = {
   Mission: {
     title: 'Give me a mission',
@@ -59,7 +61,11 @@ export function AskAbout({ member }: { member: Member }) {
   const [confirm, setConfirm] = useState(false);
   const next = memberRef(member);
   function open() {
-    if (!confirm && reference && (reference.id !== next.id || reference.kind !== next.kind)) {
+    if (
+      !confirm &&
+      reference &&
+      (reference.id !== next.id || reference.kind !== next.kind)
+    ) {
       setConfirm(true);
       return;
     }
@@ -80,16 +86,20 @@ export function AskAbout({ member }: { member: Member }) {
         style={[
           row,
           center,
-          { paddingHorizontal: 12, backgroundColor: colors.ink, borderRadius: 16 },
+          {
+            paddingHorizontal: 12,
+            backgroundColor: colors.ink,
+            borderRadius: 16,
+          },
         ]}
       >
         <Icon name="ask" color={colors.blue} />
         <Label style={{ flexShrink: 1 }} weight="bold" color={colors.blue}>
-          {pending || uncertain
-            ? 'Finish your report at HQ'
-            : confirm
-              ? 'Replace reference'
-              : 'Ask Bean about this ' + next.kind.toLowerCase()}
+          {pending || uncertain ?
+            'Finish your report at HQ'
+          : confirm ?
+            'Replace reference'
+          : 'Ask Bean about this ' + next.kind.toLowerCase()}
         </Label>
       </Button>
       {confirm && (
@@ -102,7 +112,8 @@ export function AskAbout({ member }: { member: Member }) {
 }
 
 function Picker() {
-  const { roster, data, setPanel, setReference, active, connected, demoTasks } = useSession();
+  const { roster, data, setPanel, setReference, active, connected, demoTasks } =
+    useSession();
   const [kind, setKind] = useState<DraftReference['kind']>();
   if (!kind)
     return (
@@ -121,23 +132,24 @@ function Picker() {
       </>
     );
   const items: DraftReference[] =
-    kind === 'Recent report'
-      ? (data?.reports ?? []).map((r) => ({
-          kind,
-          id: r.id,
-          title: new Date(r.createdAt).toLocaleString(),
-          preview: r.text,
-        }))
-      : kind === 'Mission'
-        ? [...active, ...(connected ? [] : demoTasks)].map((m) => ({
-            kind,
-            id: m.id,
-            title: m.title,
-            preview:
-              roster.find((person) => person.id === ('caseId' in m ? m.caseId : m.memberId))
-                ?.name ?? 'Open mission',
-          }))
-        : roster.map(memberRef).filter((r) => r.kind === kind);
+    kind === 'Recent report' ?
+      (data?.reports ?? []).map((r) => ({
+        kind,
+        id: r.id,
+        title: new Date(r.createdAt).toLocaleString(),
+        preview: r.text,
+      }))
+    : kind === 'Mission' ?
+      [...active, ...(connected ? [] : demoTasks)].map((m) => ({
+        kind,
+        id: m.id,
+        title: m.title,
+        preview:
+          roster.find(
+            (person) => person.id === ('caseId' in m ? m.caseId : m.memberId),
+          )?.name ?? 'Open mission',
+      }))
+    : roster.map(memberRef).filter((r) => r.kind === kind);
   return (
     <>
       <Button style={row} onPress={() => setKind(undefined)}>
@@ -148,15 +160,20 @@ function Picker() {
       </Button>
       {!items.length && (
         <Label color={colors.muted}>
-          {kind === 'Mission'
-            ? 'No open missions. Check Dispatch for new leads.'
-            : 'No entries on file yet.'}
+          {kind === 'Mission' ?
+            'No open missions. Check Dispatch for new leads.'
+          : 'No entries on file yet.'}
         </Label>
       )}
       {items.map((item) => (
         <Button
           key={item.id}
-          style={{ paddingVertical: 12, gap: 4, borderBottomWidth: 1, borderColor: colors.line }}
+          style={{
+            paddingVertical: 12,
+            gap: 4,
+            borderBottomWidth: 1,
+            borderColor: colors.line,
+          }}
           onPress={() => {
             setReference(item);
             setPanel(undefined);
@@ -173,8 +190,16 @@ function Picker() {
 }
 
 export function ComposerPanel() {
-  const { panel, setPanel, setIntent, reference, setReference, submit, visitorActive, connected } =
-    useSession();
+  const {
+    panel,
+    setPanel,
+    setIntent,
+    reference,
+    setReference,
+    submit,
+    visitorActive,
+    connected,
+  } = useSession();
   const close = () => setPanel(undefined);
   if (panel === 'Add reference') return <Picker />;
   if (panel === 'Ask Bean')
@@ -207,7 +232,9 @@ export function ComposerPanel() {
   if (panel === 'Reference' && reference)
     return (
       <View style={{ gap: 10 }}>
-        <Label color={colors.blue}>{reference.kind} · Only visible to you</Label>
+        <Label color={colors.blue}>
+          {reference.kind} · Only visible to you
+        </Label>
         <Label weight="heavy">{reference.title}</Label>
         <Label>{reference.preview}</Label>
         <ListLink
@@ -228,30 +255,35 @@ export function ComposerPanel() {
   return (
     <View style={{ gap: 14 }}>
       <Label>
-        {visitorActive
-          ? 'Only your typed note, mood and key go to xKiro via Vercel for a reply. No case is saved.'
-          : connected
-            ? 'This saves a regular report. Your words can count as evidence or update missions.'
-            : 'This adds a regular demo report and may update sample cases. Replies are prewritten.'}
+        {visitorActive ?
+          'Only your typed note, mood and key go to xKiro via Vercel for a reply. No case is saved.'
+        : connected ?
+          'This saves a regular report. Your words can count as evidence or update missions.'
+        : 'This adds a regular demo report and may update sample cases. Replies are prewritten.'
+        }
       </Label>
       {reference && (
         <Label color={colors.gold}>
-          References aren’t supported here. “{reference.title}” will stay out of the report.
+          References aren’t supported here. “{reference.title}” will stay out of
+          the report.
         </Label>
       )}
       <Button
-        style={[center, { backgroundColor: colors.blue, borderRadius: 16, minHeight: 50 }]}
+        style={[
+          center,
+          { backgroundColor: colors.blue, borderRadius: 16, minHeight: 50 },
+        ]}
         onPress={() => {
           close();
           void submit();
         }}
       >
         <Label weight="heavy" color={colors.ink}>
-          {reference
-            ? 'Send without reference'
-            : visitorActive
-              ? 'Send for reply'
-              : 'Send as report'}
+          {reference ?
+            'Send without reference'
+          : visitorActive ?
+            'Send for reply'
+          : 'Send as report'}
         </Label>
       </Button>
       <Button style={center} onPress={close}>
@@ -261,7 +293,11 @@ export function ComposerPanel() {
   );
 }
 
-export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) => void }) {
+export function Composer({
+  onFocusChange,
+}: {
+  onFocusChange: (value: boolean) => void;
+}) {
   const {
     draft,
     setDraft,
@@ -304,11 +340,16 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
     if (!uncertain && (reference || intent)) setPanel('Review send');
     else void submit();
   }
-  const starters = mode ? [mode.starter] : ['I kept scrolling', 'I studied', 'I felt stressed'];
+  const starters =
+    mode ?
+      [mode.starter]
+    : ['I kept scrolling', 'I studied', 'I felt stressed'];
   const showStarters =
     !locked &&
     suggestions &&
-    (mode ? !draft : guidance === 'Guided' || (guidance === 'Balanced' && !draft));
+    (mode ? !draft : (
+      guidance === 'Guided' || (guidance === 'Balanced' && !draft)
+    ));
   return (
     <View style={{ gap: 9 }}>
       <MoodPicker value={mood} select={setMood} disabled={locked} />
@@ -337,7 +378,12 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
               onPress={() => setIntent(undefined)}
               style={[
                 row,
-                { backgroundColor: accent + '20', borderRadius: 18, paddingHorizontal: 12, gap: 6 },
+                {
+                  backgroundColor: accent + '20',
+                  borderRadius: 18,
+                  paddingHorizontal: 12,
+                  gap: 6,
+                },
               ]}
             >
               <Icon name={mode.icon} color={accent} size={17} />
@@ -366,7 +412,11 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
                 style={[row, { flex: 1, paddingLeft: 12, gap: 6 }]}
                 onPress={() => setPanel('Reference')}
               >
-                <Icon name={icons[reference.kind]} color={colors.blue} size={17} />
+                <Icon
+                  name={icons[reference.kind]}
+                  color={colors.blue}
+                  size={17}
+                />
                 <Label style={{ flex: 1 }} numberOfLines={1} size={14}>
                   {reference.title}
                 </Label>
@@ -426,9 +476,9 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
           value={draft}
           onChangeText={setDraft}
           onContentSizeChange={
-            Platform.OS === 'web'
-              ? undefined
-              : (e) => setHeight(Math.ceil(e.nativeEvent.contentSize.height))
+            Platform.OS === 'web' ?
+              undefined
+            : (e) => setHeight(Math.ceil(e.nativeEvent.contentSize.height))
           }
           accessibilityLabel={mode?.hint ?? 'Report anything'}
           placeholder={mode?.hint ?? 'Report anything…'}
@@ -443,21 +493,28 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
             flex: 1,
             minWidth: 0,
             minHeight: 23 * fontScale,
-            height: Platform.OS === 'web' ? 23 * fontScale : Math.min(height, limit),
+            height:
+              Platform.OS === 'web' ? 23 * fontScale : Math.min(height, limit),
             outlineWidth: 0,
           }}
         />
         <Button
           disabled={disabled || !!uncertain}
           accessibilityLabel={
-            mode ? 'Review ' + intent + ' report' : reference ? 'Review report' : 'Send report'
+            mode ? 'Review ' + intent + ' report'
+            : reference ?
+              'Review report'
+            : 'Send report'
           }
           accessibilityHint="Enter text and choose a mood first"
           onPress={send}
           style={[
             center,
             {
-              backgroundColor: mode ? accent : disabled || uncertain ? '#365fa6' : colors.primary,
+              backgroundColor:
+                mode ? accent
+                : disabled || uncertain ? '#365fa6'
+                : colors.primary,
               opacity: mode && disabled ? 0.55 : 1,
               borderRadius: 16,
               width: 46,
@@ -465,24 +522,31 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
             },
           ]}
         >
-          {pending && !uncertain ? (
-            <ActivityIndicator accessibilityLabel="Sending report" color={colors.paper} />
-          ) : (
-            <Icon
+          {pending && !uncertain ?
+            <ActivityIndicator
+              accessibilityLabel="Sending report"
+              color={colors.paper}
+            />
+          : <Icon
               name={mode?.icon ?? 'send'}
-              color={mode ? colors.ink : !disabled ? 'white' : '#c4daff'}
+              color={
+                mode ? colors.ink
+                : !disabled ?
+                  'white'
+                : '#c4daff'
+              }
               size={25}
             />
-          )}
+          }
         </Button>
       </View>
       {guidance === 'Guided' && !locked && (
         <Label color={colors.muted} size={14}>
-          {mood === undefined
-            ? 'Pick a mood, even if it’s 0.'
-            : mode
-              ? 'Write the request in your own words.'
-              : 'Try one detail about what happened and when.'}
+          {mood === undefined ?
+            'Pick a mood, even if it’s 0.'
+          : mode ?
+            'Write the request in your own words.'
+          : 'Try one detail about what happened and when.'}
         </Label>
       )}
       {showStarters && (
@@ -493,7 +557,10 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
               style={{ flexGrow: 1 }}
               onPress={() => {
                 setDraft((old) =>
-                  (old + (old && !/\s$/.test(old) ? ' ' : '') + chip).slice(0, 5000),
+                  (old + (old && !/\s$/.test(old) ? ' ' : '') + chip).slice(
+                    0,
+                    5000,
+                  ),
                 );
                 input.current?.focus();
               }}
@@ -511,7 +578,11 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
                   },
                 ]}
               >
-                <Label size={13} weight="bold" color={mode ? accent : '#dbe6fa'}>
+                <Label
+                  size={13}
+                  weight="bold"
+                  color={mode ? accent : '#dbe6fa'}
+                >
                   {mode ? 'Start with “' + chip.trim() + '…”' : chip}
                 </Label>
               </View>
