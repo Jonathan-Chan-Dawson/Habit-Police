@@ -1,3 +1,4 @@
+import { useSession } from '../session';
 import { Evidence, Finding, CaseTrail } from '../cases/dossier';
 import { AskAbout, memberRef } from '@/features/composer';
 import { useState } from 'react';
@@ -292,7 +293,25 @@ export function CaseFile({
       'A short break',
     ],
   };
-  const rows = demoCases[suspect.id]
+  const { transitions, data } = useSession();
+  const recent = transitions
+    .filter((e) => e.memberId === suspect.id && e.stage === 'Jailbreak')
+    .flatMap((e) => {
+      const report = data?.reports.find((r) => r.id === e.reportId && !r.flagged && !r.visitor);
+      return report
+        ? [
+            {
+              id: e.id,
+              reportId: report.id,
+              quote: report.text,
+              day: report.day ?? new Date(report.createdAt).toLocaleDateString('sv-SE'),
+              at: report.createdAt,
+              clue: 'Confirmed returns',
+            },
+          ]
+        : [];
+    });
+  const samples = demoCases[suspect.id]
     ? details.evidence.map((e, i) => ({
         id: 'sample-' + suspect.id + i,
         reportId: 'sample-report-' + suspect.id + i,
@@ -301,6 +320,7 @@ export function CaseFile({
         clue: labels[suspect.id]?.[i],
       }))
     : [];
+  const rows = [...recent, ...samples];
 
   return (
     <Screen
@@ -418,6 +438,11 @@ export function CaseFile({
         <>
           <Recovery suspect={{ ...suspect, stage: caseStage as Suspect['stage'] }} />
           <CaseTrail suspect={{ ...suspect, stage: caseStage as Suspect['stage'] }} />
+          {recent[0] && (
+            <Label color={colors.muted} size={14}>
+              Last confirmed sighting · {new Date(recent[0].at).toLocaleString()}
+            </Label>
+          )}
           <Finding member={suspect} rows={rows} view={() => setTab('Evidence')} />
           <Button
             onPress={() => setTab('Missions')}

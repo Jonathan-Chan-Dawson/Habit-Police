@@ -1,9 +1,10 @@
+import { memberRef } from './composer';
 import { addReference, type Report } from '@/services/precinct';
 import { Icon } from '@/components/art/symbols';
 import { useState } from 'react';
 import { Action, wrap, fieldStyle } from './missions/mission-editor';
 import { observations, sensitive, support, suggestion } from '@/services/guidance';
-import { tally, linked, planFor } from '@/services/attempt';
+import { tally, planFor } from '@/services/attempt';
 import { router } from 'expo-router';
 import { View, TextInput } from 'react-native';
 import { Button, Label, center, row } from '@/components/ui';
@@ -66,7 +67,12 @@ export function Reply() {
             <LeadCard key={lead.id} lead={lead} onOpen={() => setPanel(undefined)} />
           ))}
           {reply.updates.map((update) => (
-            <UpdateCard key={update.member.id + update.event} update={update} motion={motion} />
+            <View key={update.member.id + update.event} style={{ gap: 6 }}>
+              <UpdateCard update={update} motion={motion} />
+              {update.event === 'jailbreak' && update.member.kind === 'jail' && (
+                <Recovery notification suspect={update.member} />
+              )}
+            </View>
           ))}
           {reply.missionsDone.map((m) => (
             <View key={m.id} style={{ backgroundColor: '#0003', borderRadius: 16, padding: 14 }}>
@@ -174,8 +180,18 @@ export function Original({ report: r }: { report: Report }) {
   );
 }
 export function ReportHistory() {
-  const { data, modeLabel, connected, missions, orders, setOrders, setPanel, editPlan, reviews } =
-    useSession();
+  const {
+    data,
+    modeLabel,
+    connected,
+    missions,
+    roster,
+    orders,
+    setOrders,
+    setPanel,
+    editPlan,
+    reviews,
+  } = useSession();
   const [archive, expand] = useState(false);
   const [selected, select] = useState<string>();
   const [why, explain] = useState(false);
@@ -210,7 +226,9 @@ export function ReportHistory() {
               ' across ' +
               days.size +
               (days.size === 1 ? ' day' : ' days')
-            : 'One check-in gives us a starting point.'}
+            : done.length
+              ? 'No check-ins this week'
+              : 'One check-in gives us a starting point.'}
         </Label>
         {recent.length ? (
           <View style={[row, { gap: 5 }]}>
@@ -261,7 +279,11 @@ export function ReportHistory() {
                 title="Review a replay"
                 onPress={() =>
                   editPlan({
-                    ...(example.local?.plan ?? planFor(example.title, [])),
+                    ...(example.local?.plan ??
+                      planFor(
+                        example.title,
+                        roster.filter((m) => m.id === example.memberId).map(memberRef),
+                      )),
                     minutes: example.minutes,
                     id: undefined,
                     revision: 0,
@@ -385,7 +407,9 @@ export function Conversation() {
     );
   const people = references.filter((r) => r.kind === 'suspect' || r.kind === 'recruit');
   const person = roster.find((m) => m.id === people[0]?.id);
-  const previous = missions.find((m) => !m.active && m.result && person && linked(m, person.id));
+  const previous = missions.find(
+    (m) => !m.active && m.result && person && m.memberId === person.id,
+  );
   const correction = Object.entries(reviews).find(
     ([key, v]) => v.correction && JSON.parse(key)[0] === person?.id,
   )?.[1].correction;

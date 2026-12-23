@@ -43,7 +43,7 @@ export function suggestion(text: string, previous?: Mission, tip?: string) {
   if (/unclear|confus/i.test(text)) return 'Read the instructions and underline the first action.';
   if (previous?.result === 'worked') return previous.title;
   if (previous?.result === 'partly')
-    return 'Try only the first step for a minute — ' + previous.title.split(/[.!?]/)[0] + '.';
+    return 'Try only the first step — ' + previous.title.split(/[.!?]/)[0] + '.';
   if (previous?.result === 'didnt')
     return 'Change the setting. Clear a workspace and put one useful item in reach.';
   if (/phone|scroll|distract/i.test(text)) return 'Put your phone out of reach for two minutes.';

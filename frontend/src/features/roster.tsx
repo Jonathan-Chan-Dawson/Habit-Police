@@ -34,11 +34,11 @@ function DemoLevel({ member: m }: { member: Extract<Recruit, { source: 'demo' }>
   const { level, xp } = useDemoProgress(m.id, m);
   return (
     <View style={{ gap: 5, width: '100%', maxWidth: 250 }}>
-      <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
+      <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 3 }]}>
         <View style={[row, { gap: 4 }]}>
           <InsigniaPatch rank={demoRank(level)} />
           <Label size={13} color={colors.gold} weight="bold">
-            {demoRank(level)} · Lv {level}
+            Level {level}
           </Label>
         </View>
         <Label size={12} color={colors.muted}>
@@ -350,7 +350,8 @@ export function CharacterProfile() {
           <Label color={theme.accent} size={12} weight="heavy">
             {m.source === 'server'
               ? m.rank.toUpperCase()
-              : demoRank(currentLevel(m.id, m.level)).toUpperCase() +
+              : 'TRAINING · ' +
+                demoRank(currentLevel(m.id, m.level)).toUpperCase() +
                 ' · LV ' +
                 currentLevel(m.id, m.level)}{' '}
             · AC-{m.id.slice(-6).toUpperCase()}

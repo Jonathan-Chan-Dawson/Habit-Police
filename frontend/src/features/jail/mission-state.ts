@@ -48,6 +48,11 @@ export function useJailMissionRevision() {
   return useSyncExternalStore(subscribe, () => revision, () => revision);
 }
 export function useJailMissionProgress(caseId: string) {
-  useSyncExternalStore(subscribe, () => revision, () => revision);
-  return { count: counts.get(caseId) ?? 0, logs: logs.get(caseId) ?? [], completedToday: isJailMissionCompleted(caseId) };
+  // Subscribe to the displayed values themselves so a mounted case file
+  // updates after a debrief in Dispatch, without reopening the route.
+  const readCount = () => counts.get(caseId) ?? 0;
+  const readToday = () => isJailMissionCompleted(caseId);
+  const count = useSyncExternalStore(subscribe, readCount, readCount);
+  const completedToday = useSyncExternalStore(subscribe, readToday, readToday);
+  return { count, completedToday };
 }

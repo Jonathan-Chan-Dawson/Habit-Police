@@ -334,6 +334,7 @@ function Bean({ size, hotline, toggle }: { size: number; hotline: boolean; toggl
 export default function Headquarters() {
   const {
     data,
+    running,
     visitorAvailable,
     visitorActive,
     setPanel,
@@ -361,11 +362,13 @@ export default function Headquarters() {
     if (focused) scroll.current?.scrollToEnd({ animated: false });
   }, [focused, viewport, composer]);
   const leads = !pending && !reply?.flagged && !!data?.leads.length && !hotline;
+  const shortcut =
+    !leads && !hotline && !pending && !reply?.flagged && !draft && !focused && running;
   // The navigator already reserves its bar and safe area. Use the measured
   // scroll viewport once instead of guessing the height of a device's tabs.
   const available = viewport || height;
   const compact = focused && available < 500;
-  const space = available - (visitorAvailable ? 44 : 18) - (leads ? 44 : 0);
+  const space = available - (visitorAvailable ? 44 : 18) - (leads || shortcut ? 44 : 0);
   const size = hotline
     ? Math.max(146, Math.min(width * 0.72, 267, space - 350))
     : Math.max(
@@ -393,6 +396,21 @@ export default function Headquarters() {
       {!compact && <Previews />}
       <View style={[center, { flexGrow: 1, paddingVertical: 3 }]}>
         <Bean size={size} hotline={hotline} toggle={() => setHotline((v) => !v)} />
+        {shortcut && (
+          <Button style={[row, { paddingHorizontal: 12 }]} onPress={() => setPanel('Missions')}>
+            <Icon name="history" color={colors.gold} size={18} />
+            <Label
+              numberOfLines={1}
+              style={{ flexShrink: 1 }}
+              size={14}
+              color={colors.gold}
+              weight="heavy"
+            >
+              Resume · {shortcut.title}
+            </Label>
+            <Icon name="right" size={15} color={colors.gold} />
+          </Button>
+        )}
         {leads && (
           <Button
             onPress={() => setPanel('Missions')}

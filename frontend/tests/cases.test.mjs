@@ -238,3 +238,8 @@ test('helpful excludes duplicates, cancellations and unrated attempts from denom
  assert.equal(done.length,5)
  assert.deepEqual(counts,{worked:2,rated:4,missed:1,partly:1,unrated:1})
 })
+
+test('the demo offers recurrence review only for current first-person sightings',()=>{
+ for(const text of ["I daydreamed yesterday.","My friend daydreamed.","I didn't daydream.","I remember when I daydreamed.","I studied."])assert.ok(!observations(text).includes('Daydreaming'))
+ assert.ok(observations('I daydreamed today.').includes('Daydreaming'))
+})

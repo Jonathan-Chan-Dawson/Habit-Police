@@ -7,8 +7,8 @@ import type { Update } from '@/services/precinct';
 
 const copy = {
   contained: ['CASE CONTAINED', 'is under control. Keep it up to close the case.', '#e7b45a'],
-  closed: ['CASE CLOSED', 'is locked up. Great work, Detective.', '#63d7ab'],
-  jailbreak: ['JAILBREAK', 'slipped out. It happens. The case is open again.', '#ff8f78'],
+  closed: ['CASE CLOSED', 'is back on the shelf. Your case notes are safe.', '#63d7ab'],
+  jailbreak: ['JAILBREAK', 'is back. We know more this time.', '#ff8f78'],
 } as const;
 
 /** A change to a character, caused by a report or a mission. */

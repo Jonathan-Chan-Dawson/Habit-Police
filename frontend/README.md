@@ -257,3 +257,32 @@ Expand Missions to see all assignments or history. Police Report counts distinct
 In demo, file “I daydreamed during class today.” Confirm a new occurrence only if it happened. A contained or closed demo profile also offers manual confirmation. Review the recovery suggestion, try it, rate it helpful and explicitly confirm containment. Case History preserves the earlier milestones and the linked attempt. Pins and demo transitions clear on reload. Demo badges use levels 3, 5 and 7 for cosmetic rank bands. Connected badges use the exact returned rank.
 
 Connected transitions still rely on server analysis. Tayyab should gate recurrence on an owned, confirmed current incident, reject historical mentions, and avoid treating unrelated notes as clean days. Persist a recovery link to the incident and allow one confirmation per cycle. No frontend-only event changes a server case.
+
+## V3 review candidate
+
+Start from `habit-police-v3` on Node 24. Run `npm ci`, set `EXPO_PUBLIC_REPORT_MODE=demo` and `EXPO_PUBLIC_VISITOR_AI=1`, then `npm run web`. The key-free walkthrough uses synthetic characters and reports. Try Real AI requires the existing same-origin visitor API. Never show credentials in a recording.
+
+### Release gates
+
+- **Public web · hold for review.** Jonathan and Hnhle should check physical phone keyboard, Back, text scaling, safe areas, screen reader focus and signed-out access on the approved URL. After review, repeat type, lint, tests and the all-platform export described above on the chosen commit.
+- **Connected demo · blocked.** Tayyab should verify HTTPS, allowed origin, DEV_MODE off, two actual accounts, a revoked reference, one consented provider reply, restart and read-back. Verify a lost acknowledgement by reconciliation before retrying. Keep visitor replies separate.
+- **Progression · high priority.** In `backend/app/repositories/reports.py`, `count_clean_days` unions all unflagged user report dates with helpful case mission dates. Reproduce by promoting a suspect and filing unrelated reports on three later days. Today they can cause containment. The existing tests explicitly encode this behavior. Agree on a case-specific affirmative check-in or worked attempt, de-duplicate local days, and update the tests with the backend owner. Test third-person, historical, negated, hypothetical and sensitive notes against a previously closed case. Confirm recurrence only from a new first-person incident, then verify recontainment and preserved events.
+- **Recording and submission · hold.** Jonathan and Trinh should confirm track, credits, asset rights, event dates, team list, judge access to the exact source and an independently verified AI segment. Keep a backup recording with synthetic data and a public video under three minutes. Check signed-out playback and the final receipt. No submission or deployment is part of this review.
+
+### Two-minute walkthrough
+
+1. First 15 seconds — Show how losing focus can derail a study session. Identify the preloaded fictional history.
+2. Through 35 seconds — In demo, send “I kept scrolling” and explicitly open the case. This is a scripted discovery. Use a third distinct day only if a prepared connected fixture actually contains two earlier days.
+3. Through 55 seconds — Open Snooze Bandit, inspect Slow mornings and correct an interpretation. The original entries remain intact.
+4. Through 80 seconds — Review the alarm plan, add Captain Focus, preview Make smaller and approve the draft. Show the session label.
+5. Through 100 seconds — Start, pause and resume from Training, then finish in Dispatch. Disclose any cut and record only a genuine trial.
+6. Through 125 seconds — Open Why this and Case History. Show the outcome and an approved standing order. Do not imply session memory survives reload. For a recovery variation, follow Return and recovery above.
+
+### Devpost working copy
+
+**Habit Police · A detective game for everyday habits**
+Suggested track — AI + Education. Students often know they got distracted but struggle to identify what helped. Habit Police turns a short check-in into a case they can investigate. They can question a pattern, try a small intervention and see their own feedback beside the source. The intended benefit is a concrete next step without shaming slips. Impact has not been measured.
+
+Expo and React Native power the illustrated interface. The existing FastAPI and PostgreSQL service uses structured AI analysis for reports. Try Real AI offers a separate current-note response. Local guidance, demo discoveries and session missions use deterministic rules. The V3 branch adds contextual drafts, grouped evidence, multi-person missions, guided local questions, linked history and recovery. Document earlier work separately and confirm which changes were made within the event window. Credit the repository contributors and disclose Codex assistance.
+
+Check the [event page](https://forgehacks-december-2026.devpost.com/) and [rules](https://forgehacks-december-2026.devpost.com/rules) before submission. Team target December 26, 2026. Published deadline December 27 at noon Eastern.

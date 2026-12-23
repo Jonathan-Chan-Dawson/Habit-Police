@@ -66,7 +66,9 @@ export function Screen({
   const { fromHistory } = useLocalSearchParams();
   const { missionCount, setPanel, error, data, reload, motion } = useSession();
   const { width, fontScale } = useWindowDimensions();
+  // Static web previews have no viewport yet. Keep the loading header identical on first paint.
   const showLabel =
+    !!data &&
     Math.min(width, column.maxWidth) >=
       (title.length > 12 ? 450 : missionCount ? 410 : 384) * Math.max(1, fontScale) &&
     missionCount < 100;

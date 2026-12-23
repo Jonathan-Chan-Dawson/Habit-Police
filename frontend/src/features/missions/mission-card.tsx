@@ -76,6 +76,7 @@ export function MissionLibrary({
     .filter((m) => m.active)
     .sort(
       (a, b) =>
+        Number(!!b.startedAt && !b.local?.pausedAt) - Number(!!a.startedAt && !a.local?.pausedAt) ||
         Number(!!b.startedAt) - Number(!!a.startedAt) ||
         Number(available(b)) - Number(available(a)),
     );
@@ -84,7 +85,7 @@ export function MissionLibrary({
   return (
     <View style={{ gap: 12 }}>
       {escaped &&
-        !past &&
+        (!past || compact) &&
         !open.some((m) => m.local?.plan.recovery && m.memberId === escaped.id) && (
           <Recovery suspect={escaped} />
         )}
@@ -96,35 +97,40 @@ export function MissionLibrary({
           <Action primary={past} title="History" onPress={() => toggle(true)} />
         </View>
       )}
-      {!escaped && (!past || compact) && !open.length && (
-        <View style={{ gap: 8, padding: 14, borderRadius: 16, backgroundColor: palette.hq.panel }}>
-          <Label color={colors.gold} weight="heavy" size={13}>
-            RECOMMENDED
-          </Label>
-          <Label weight="bold" size={18}>
-            {suggestion?.objective ??
-              (member
-                ? 'Pick one small step for ' + member.habit
-                : 'Write down one thing you can start today.')}
-          </Label>
-          <Action
-            title="Review plan"
-            onPress={() =>
-              editPlan(
-                suggestion ?? {
-                  ...planFor(
-                    member
-                      ? 'Try one small step toward ' + member.habit
-                      : 'Write down one thing you can start today.',
-                    people,
-                  ),
-                  minutes: 2,
-                },
-              )
-            }
-          />
-        </View>
-      )}
+      {!escaped &&
+        !(member?.kind === 'jail' && member.stage === 'Closed') &&
+        (!past || compact) &&
+        !open.length && (
+          <View
+            style={{ gap: 8, padding: 14, borderRadius: 16, backgroundColor: palette.hq.panel }}
+          >
+            <Label color={colors.gold} weight="heavy" size={13}>
+              RECOMMENDED
+            </Label>
+            <Label weight="bold" size={18}>
+              {suggestion?.objective ??
+                (member
+                  ? 'Pick one small step for ' + member.habit
+                  : 'Write down one thing you can start today.')}
+            </Label>
+            <Action
+              title="Review plan"
+              onPress={() =>
+                editPlan(
+                  suggestion ?? {
+                    ...planFor(
+                      member
+                        ? 'Try one small step toward ' + member.habit
+                        : 'Write down one thing you can start today.',
+                      people,
+                    ),
+                    minutes: 2,
+                  },
+                )
+              }
+            />
+          </View>
+        )}
       {!compact && past && !shown.length && (
         <Label color={colors.muted}>No attempts filed yet.</Label>
       )}
@@ -455,7 +461,7 @@ const feedback: Record<MissionResult, string> = {
 };
 /** What the last mission result changed. */
 export function MissionOutcome({ memberId }: { memberId?: string }) {
-  const { outcome, clearOutcome, motion, active } = useSession();
+  const { outcome, clearOutcome, motion, active, preferences } = useSession();
   if (!outcome || (memberId && outcome.memberId !== memberId)) return null;
   return (
     <View accessibilityLiveRegion="polite" style={{ gap: 10 }}>
@@ -467,14 +473,16 @@ export function MissionOutcome({ memberId }: { memberId?: string }) {
           <Label weight="heavy" numberOfLines={2}>
             {outcome.title}
           </Label>
-          <Label size={15}>{feedback[outcome.result]}</Label>
+          <Label size={15}>
+            {preferences.humor === 'Off' ? 'Result recorded.' : feedback[outcome.result]}
+          </Label>
           {active.some((m) => m.memberId === outcome.memberId) ? (
             <Label color={colors.blue} size={14}>
               Next mission ready below
             </Label>
           ) : (
             <Label size={14} color={colors.blue}>
-              No further assignment on file.
+              Attempt filed.
             </Label>
           )}
         </View>
@@ -529,7 +537,15 @@ function OrderOffer({ id, title }: { id: string; title: string }) {
   );
 }
 
-export function Recovery({ suspect, reportId }: { suspect: Suspect; reportId?: string }) {
+export function Recovery({
+  suspect,
+  reportId,
+  notification = false,
+}: {
+  suspect: Suspect;
+  reportId?: string;
+  notification?: boolean;
+}) {
   const {
     connected,
     transitions,
@@ -543,6 +559,9 @@ export function Recovery({ suspect, reportId }: { suspect: Suspect; reportId?: s
   const [confirm, ask] = useState(false);
   const event = transitions.find((e) => e.memberId === suspect.id);
   const previous = missions.find((m) => !m.active && m.result && m.memberId === suspect.id);
+  const helpful = missions.find(
+    (m) => !m.active && m.result === 'worked' && m.memberId === suspect.id,
+  );
   const ref = memberRef(suspect);
   if (suspect.stage !== 'Jailbreak') {
     if (connected || !['Closed', 'Contained'].includes(suspect.stage)) return null;
@@ -584,14 +603,34 @@ export function Recovery({ suspect, reportId }: { suspect: Suspect; reportId?: s
         borderColor: '#ffac91',
       }}
     >
-      <Label weight="heavy" color="#ffb89f">
-        JAILBREAK · {suspect.name}
-      </Label>
-      <Label>Bean here. You haven’t lost your progress. Let’s use what we know.</Label>
+      {!notification && (
+        <UpdateCard update={{ member: suspect, event: 'jailbreak' }} motion={false} />
+      )}
+      <Label>Your earlier progress stays on file. What changed this time?</Label>
+      {connected && (
+        <Label size={14}>Recovery plans are local. Your case status comes from the server.</Label>
+      )}
       {previous && (
         <Label size={14}>
           Last strategy · {previous.title} · {resultLabel(previous.result)}
         </Label>
+      )}
+      {helpful && helpful.id !== previous?.id && !response && (
+        <Button
+          style={{ gap: 5 }}
+          onPress={() =>
+            editPlan({
+              ...planFor(helpful.title, [ref]),
+              minutes: helpful.minutes,
+              recovery: event?.id,
+            })
+          }
+        >
+          <Label color={colors.gold} weight="bold">
+            Worked before · Review a replay
+          </Label>
+          <Label>{helpful.title}</Label>
+        </Button>
       )}
       {response && !connected ? (
         <Action

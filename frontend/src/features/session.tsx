@@ -383,11 +383,29 @@ function useSessionState(service: PrecinctService, owner: string) {
     : [...(data?.members ?? []), ...custom].map((m) => {
         if (m.kind !== 'jail') return m;
         const last = transitions.find((e) => e.memberId === m.id);
-        return { ...m, stage: getJailCaseStage(m.id, last?.stage ?? m.stage) as Suspect['stage'] };
+        const stage = last?.stage ?? m.stage;
+        return {
+          ...m,
+          stage: dailyLog.some((e) => e.memberId === m.id)
+            ? (getJailCaseStage(m.id, stage) as Suspect['stage'])
+            : stage,
+        };
       });
   roster.sort((a, b) => Number(pins.includes(b.id)) - Number(pins.includes(a.id)));
   function changeCase(suspect: Suspect, reportId?: string, missionId?: string) {
     if (connected) return;
+    if (!missionId && !['Closed', 'Contained'].includes(suspect.stage)) return;
+    if (
+      missionId &&
+      !plans.some(
+        (m) =>
+          m.id === missionId &&
+          m.memberId === suspect.id &&
+          m.result === 'worked' &&
+          m.local?.plan.recovery === transitions.find((e) => e.memberId === suspect.id)?.id,
+      )
+    )
+      return;
     const stage = missionId ? 'Contained' : 'Jailbreak';
     const entry: CaseEvent = {
       id: 'return-' + ++serial.current,

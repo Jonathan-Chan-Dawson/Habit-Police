@@ -6,7 +6,7 @@ const native = Platform.OS !== 'web';
 export const dialogue = {
   return: [
     'Welcome back. Your chair has been promoted.',
-    'The stapler confessed. Long story.',
+    'The stapler has requested a lawyer.',
     'Welcome back. I kept your desk warm.',
     'I saved your place. The printer ate the bookmark.',
   ],
@@ -15,9 +15,9 @@ export const dialogue = {
     "You bring the story. I'll draw the little arrows.",
     "The desk is clear. Please don't open the drawer.",
   ],
-  tap: ['Yes, Detective?', 'Fingerprint received, Detective.', 'Reporting for forehead duty.'],
+  tap: ['Yes, Detective?', 'Fingerprint received, Detective.', 'Still here. Hat slightly lower.'],
   repeat: [
-    'We have enough fingerprints.',
+    'Another print for the same tiny file.',
     "I'm going to need a tiny windshield wiper.",
     'The forehead has declined further comment.',
     'Fingerprint match. Still you.',

@@ -62,7 +62,7 @@ export function MoodPicker({
       <View
         accessibilityRole="radiogroup"
         accessibilityLabel="Mood"
-        style={[row, { gap: 5, flexWrap: 'wrap' }]}
+        style={[row, { gap: 3, flexWrap: 'wrap' }]}
       >
         {moods.map(([title, tint], index) => {
           const score = index as Mood;
