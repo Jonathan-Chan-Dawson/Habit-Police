@@ -43,9 +43,9 @@ def summary_for_user(conn: Connection, user_id: UUID, now: datetime) -> dict:
             as suspects_closed,
           count(*) filter (where kind = 'suspect' and status = 'jailbreak')::int
             as suspects_jailbreak,
-          coalesce(max(clean_days) filter (where kind = 'suspect'), 0)::int as best_clean_days,
+          coalesce(max(clean_days) filter (where kind = 'suspect'), 0)::int as longest_current_clean_days,
           count(*) filter (where kind = 'recruit')::int as recruits_total,
-          coalesce(max(streak) filter (where kind = 'recruit'), 0)::int as best_streak
+          coalesce(max(streak) filter (where kind = 'recruit'), 0)::int as longest_current_streak
         from characters
         where user_id = %(user)s
         """,

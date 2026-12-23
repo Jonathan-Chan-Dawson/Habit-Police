@@ -173,9 +173,9 @@ class StatsSummary(BaseModel):
     suspects_closed: int
     suspects_jailbreak: int
     containment_rate: float | None
-    best_clean_days: int
+    longest_current_clean_days: int
     recruits_total: int
-    best_streak: int
+    longest_current_streak: int
     missions_open: int
     missions_done: int
     missions_worked: int
