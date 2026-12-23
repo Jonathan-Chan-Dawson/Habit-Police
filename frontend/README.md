@@ -242,3 +242,8 @@ normalized clue field, so only sightings are grouped. Corrections are
 session-only. A future correction write needs owner validation, scope, source
 IDs, status and revision. Server clean-day qualification needs review before
 claiming unrelated dates prove improvement. Rank thresholds match rules.py.
+
+### V3 · Missions
+Create in Dispatch or review a profile suggestion. Opening a tab does not start an attempt. Local plans, timers, steps, notes, group roles and due dates clear on reload. Only the unchanged daily Jail assignment counts for demo case progress. Practice XP remains separate. Connected missions use existing single-member start/result calls. Remix and Replay create independent session drafts. A connected result requires an explicit rating.
+
+For persistence, agree with Tayyab on a versioned plan snapshot, ordered authorized participants, one attempt ID per replay, due instant and zone, pause intervals, checklist and terminal state independent of rating. Require revision checks and a replay-safe result write before enabling sync or automatic retries.

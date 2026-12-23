@@ -9,7 +9,8 @@ import { colors, palette } from '@/constants/precinct';
 import { useSession } from '@/features/session';
 import { explain } from '@/services/connected';
 import type { Dossier, EvidenceRow, Member, Suspect } from '@/services/precinct';
-import { MissionCard, MissionOutcome, resultLabel } from './mission-card';
+import { MissionLibrary } from '../missions/mission-card';
+import { linked } from '@/services/attempt';
 
 function useDossier(id: string) {
   const { cases, data } = useSession();
@@ -306,31 +307,6 @@ export function Finding({
     </View>
   );
 }
-function Missions({ member, dossier }: { member: Member; dossier: Dossier }) {
-  const { active, data, outcome } = useSession();
-  const open = active.filter((m) => m.memberId === member.id);
-  const past = (data?.missions ?? dossier.missions).filter(
-    (m) => m.memberId === member.id && !m.active && m.id !== outcome?.id,
-  );
-  return (
-    <View style={{ gap: 12 }}>
-      <MissionOutcome memberId={member.id} />
-      {open.map((m) => (
-        <MissionCard key={m.id} mission={m} showMember={false} />
-      ))}
-      {!open.length && <Label color={colors.muted}>No open mission for this character.</Label>}
-      {!!past.length && <Label weight="heavy">Past missions</Label>}
-      {past.map((m) => (
-        <View key={m.id} style={row}>
-          <Label style={{ flex: 1 }}>{m.title}</Label>
-          <Label size={13} weight="bold" color={m.result === 'worked' ? '#63d7ab' : colors.muted}>
-            {resultLabel(m.result)}
-          </Label>
-        </View>
-      ))}
-    </View>
-  );
-}
 
 const steps = [
   ['Detected', 'You chose to open a file for this habit.'],
@@ -413,7 +389,7 @@ export function LiveCaseFile({
   const { dossier, failure, reload } = useDossier(suspect.id);
   const theme = palette.jail;
   const { active } = useSession();
-  const mission = active.find((m) => m.memberId === suspect.id);
+  const mission = active.find((m) => linked(m, suspect.id));
   return (
     <Screen title="Case file" area="jail" back>
       <Identity member={suspect} compact />
@@ -463,7 +439,7 @@ export function LiveCaseFile({
           <Evidence rows={dossier.evidence} member={suspect} />
         </View>
       ) : (
-        <Missions member={suspect} dossier={dossier} />
+        <MissionLibrary member={suspect} />
       )}
     </Screen>
   );
@@ -476,7 +452,7 @@ export function RecruitFile({ member, training }: { member: Member; training: bo
     <View style={{ gap: 16 }}>
       {!!failure && <Status failure={failure} reload={reload} />}
       {training ? (
-        <Missions member={member} dossier={dossier} />
+        <MissionLibrary member={member} />
       ) : (
         <Evidence rows={dossier.evidence} member={member} />
       )}

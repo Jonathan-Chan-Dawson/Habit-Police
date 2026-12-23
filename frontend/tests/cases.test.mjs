@@ -184,3 +184,31 @@ test('clues count distinct report IDs, days and counterexamples separately', asy
     {...row,id:'5',reportId:undefined}]);
   assert.deepEqual(groups.map(g=>[g.reports,g.days,g.entries.length]), [[2,1,3],[1,1,1]]);
 });
+
+import { planFor, savePlan, available, linked, changeAttempt, scheduleTime } from '../src/services/attempt.ts';
+
+test('group attempt pauses without drift and records a result only once',()=>{
+ const people=['a','b','c','d'].map((id,i)=>({id,kind:i<2?'suspect':'recruit'}))
+ const draft={...planFor('Read',people),minutes:2}
+ const saved=savePlan(draft,'1',false,stamp)
+ assert.ok(people.every(p=>linked(saved,p.id)))
+ assert.equal(saved.startedAt,undefined)
+ const change=(m,action,seconds,result)=>changeAttempt(m,{action,result},new Date(Date.parse(stamp)+seconds*1000).toISOString())
+ const start=change(saved,'start',0)
+ const paused=change(start,'pause',15)
+ const resume=change(paused,'resume',75)
+ assert.equal(secondsLeft(resume.startedAt,2,Date.parse(stamp)+76000),104)
+ const done=change(resume,'finish',90,'partly')
+ assert.equal(change(done,'finish',91,'worked'),done)
+ assert.equal(done.result,'partly')
+ assert.equal(change(start,'finish',1).result,undefined)
+ assert.equal(change(saved,'cancel',1).local.cancelled,true)
+ assert.equal(available(done),false)
+})
+test('future plans stay off badge and cannot start early',()=>{
+ assert.ok(Number.isNaN(scheduleTime('2026-02-30 00:10')))
+ const scheduled=savePlan({...planFor('Read'),when:'2030-01-01 13:00'},'a',false,stamp)
+ assert.equal(available(scheduled,Date.parse(stamp)),false)
+ assert.equal(changeAttempt(scheduled,{action:'start'},stamp),scheduled)
+ assert.equal(available(scheduled,scheduleTime(scheduled.local.plan.when)),true)
+})

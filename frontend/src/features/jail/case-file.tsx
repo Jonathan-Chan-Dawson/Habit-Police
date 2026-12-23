@@ -1,21 +1,20 @@
 import { Evidence, Finding, CaseTrail } from '../cases/dossier';
-import { AskAbout } from '@/features/composer';
-import { useEffect, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { AskAbout, memberRef } from '@/features/composer';
+import { useState } from 'react';
+import { View } from 'react-native';
 import { Button, Label, Screen, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import type { Suspect } from '@/services/precinct';
-import { CelebrationModal, type Celebration } from '@/features/academy/celebration-modal';
-import { useSession } from '@/features/session';
+import { MissionLibrary } from '../missions/mission-card';
+import { planFor } from '@/services/attempt';
+
 import { Portrait } from '@/components/art/portrait';
 import {
   chooseJailPortrait,
-  completeJailMission,
   ensureJailPortrait,
   getJailPortrait,
   jailPortraitChoices,
   seedJailMissionCount,
-  startJailMission,
   useJailMissionProgress,
 } from './mission-state';
 
@@ -251,14 +250,9 @@ export function CaseFile({
   evidence?: boolean;
 }) {
   const [tab, setTab] = useState<Tab>(missions ? 'Missions' : evidence ? 'Evidence' : 'Overview');
-  const [checked, setChecked] = useState<boolean[]>([]);
-  const [difficulty, setDifficulty] = useState<number | null>(null);
-  const [feeling, setFeeling] = useState<string | null>(null);
-  const [missionNote, setMissionNote] = useState('');
+
   const [showPortraitChoices, setShowPortraitChoices] = useState(false);
 
-  const [celebration, setCelebration] = useState<Celebration | null>(null);
-  const { motion } = useSession();
   const theme = palette.jail;
   const details = demoCases[suspect.id] ?? fallback;
   ensureJailPortrait(suspect.id, suspect.portrait);
@@ -266,10 +260,7 @@ export function CaseFile({
   const missionProgress = useJailMissionProgress(suspect.id);
   const casePortrait = getJailPortrait(suspect.id, suspect.portrait);
   const [visiblePortrait, setVisiblePortrait] = useState(casePortrait);
-  const [localCount, setLocalCount] = useState(missionProgress.count);
-  const [localTodayCompleted, setLocalTodayCompleted] = useState(missionProgress.completedToday);
-  const completedCount = Math.max(missionProgress.count, localCount);
-  const todayCompleted = missionProgress.completedToday || localTodayCompleted;
+  const { count: completedCount, completedToday: todayCompleted } = missionProgress;
   const caseStage =
     completedCount >= 7 ? 'Closed' : completedCount >= 5 ? 'Contained' : suspect.stage;
   const labels: Record<string, string[]> = {
@@ -305,47 +296,6 @@ export function CaseFile({
       }))
     : [];
 
-  const stepDone =
-    details.mission.steps.length > 0 && details.mission.steps.every((_, i) => checked[i]);
-  useEffect(() => {
-    if (tab === 'Missions' && !todayCompleted && caseStage !== 'Closed')
-      startJailMission(suspect.id, details.mission.title);
-  }, [tab, caseStage, details.mission.title, suspect.id, todayCompleted]);
-  async function saveMission() {
-    if (!stepDone || todayCompleted) return;
-    const completedLog: PastMission = {
-      title: details.mission.title,
-      date: 'Today',
-      note: missionNote.trim() || 'Completed all mission steps.',
-      difficulty: difficulty ?? 0,
-      better: feeling ?? 'Not answered',
-    };
-    completeJailMission(suspect.id, completedLog);
-
-    const nextCount = completedCount + 1;
-    setLocalCount(nextCount);
-    setLocalTodayCompleted(true);
-    setCelebration(
-      nextCount === 7
-        ? {
-            title: '🔒 Case closed!',
-            message: `${suspect.name} has been closed after seven completed demo missions.`,
-          }
-        : nextCount === 5
-          ? {
-              title: '🎉 Case contained!',
-              message: `${suspect.name} is contained after five completed demo missions.`,
-            }
-          : {
-              title: 'Mission complete!',
-              message: `That’s ${nextCount} completed ${nextCount === 1 ? 'mission' : 'missions'} for this case. Nice work, Detective.`,
-            },
-    );
-    setMissionNote('');
-    setDifficulty(null);
-    setFeeling(null);
-    setChecked([]);
-  }
   return (
     <Screen
       stickyHeaderIndices={[1]}
@@ -490,165 +440,31 @@ export function CaseFile({
       {tab === 'Evidence' && <Evidence member={suspect} rows={rows} />}
       {tab === 'Missions' ? (
         <View style={{ gap: 14 }}>
-          <View style={[row, { justifyContent: 'space-between', paddingHorizontal: 4 }]}>
-            <Label size={14} weight="bold">
-              Demo missions completed
-            </Label>
-            <Label size={15} weight="heavy" color={theme.accent}>
-              {completedCount}/7
-            </Label>
-          </View>
-          {caseStage === 'Closed' ? (
-            <Label>Case closed</Label>
-          ) : todayCompleted ? (
-            <View
-              style={[
-                row,
-                {
-                  minHeight: 42,
-                  paddingHorizontal: 12,
-                  borderRadius: 12,
-                  backgroundColor: theme.panel,
-                },
-              ]}
-            >
-              <Label size={15} weight="heavy" color={theme.accent}>
-                ✓
-              </Label>
-              <Label style={{ flex: 1 }} weight="bold">
-                {details.mission.title}
-              </Label>
-              <Label size={11} weight="bold" color={theme.accent}>
-                DONE TODAY
-              </Label>
-            </View>
-          ) : (
-            <View style={{ gap: 10, padding: 16, backgroundColor: theme.panel, borderRadius: 16 }}>
-              <Label size={10} weight="bold" color={theme.accent}>
-                MISSION FOR TODAY
-              </Label>
-              <Label size={20} weight="heavy">
-                {details.mission.title}
-              </Label>
-              <Label>{details.mission.description}</Label>
-              <Label size={13} weight="bold">
-                Mission steps
-              </Label>
-              {details.mission.steps.map((step, i) => (
-                <Button
-                  key={step}
-                  accessibilityRole="checkbox"
-                  aria-checked={!!checked[i]}
-                  onPress={() =>
-                    setChecked((items) => {
-                      const next = [...items];
-                      next[i] = !next[i];
-                      return next;
-                    })
+          <MissionLibrary
+            member={suspect}
+            suggestion={
+              !todayCompleted && caseStage !== 'Closed'
+                ? {
+                    ...planFor(
+                      details.mission.steps[0],
+                      [memberRef(suspect)],
+                      details.mission.steps,
+                    ),
+                    name: details.mission.title,
+                    daily: true,
                   }
-                  style={[row, { padding: 11, borderRadius: 11, backgroundColor: theme.bg }]}
-                >
-                  <Label size={19} color={theme.accent}>
-                    {checked[i] ? '☑' : '□'}
-                  </Label>
-                  <Label style={{ flex: 1 }}>{step}</Label>
-                </Button>
-              ))}
-              <Label size={13} weight="bold">
-                How hard was it?
-              </Label>
-              <View style={[row, { justifyContent: 'space-between' }]}>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <Button
-                    key={n}
-                    accessibilityLabel={`Difficulty ${n} of 5`}
-                    accessibilityState={{ selected: difficulty === n }}
-                    onPress={() => setDifficulty(n)}
-                    style={[
-                      center,
-                      {
-                        width: 42,
-                        height: 42,
-                        borderRadius: 21,
-                        backgroundColor: difficulty === n ? theme.accent : theme.bg,
-                      },
-                    ]}
-                  >
-                    <Label weight="bold" color={difficulty === n ? colors.ink : colors.paper}>
-                      {n}
-                    </Label>
-                  </Button>
-                ))}
-              </View>
-              <Label size={13} weight="bold">
-                Do you feel better?
-              </Label>
-              <View style={[row, { justifyContent: 'space-between' }]}>
-                {['Yes', 'A little', 'Not yet'].map((answer) => (
-                  <Button
-                    key={answer}
-                    accessibilityState={{ selected: feeling === answer }}
-                    onPress={() => setFeeling(answer)}
-                    style={[
-                      center,
-                      {
-                        flex: 1,
-                        minHeight: 42,
-                        borderRadius: 12,
-                        backgroundColor: feeling === answer ? theme.accent : theme.bg,
-                      },
-                    ]}
-                  >
-                    <Label
-                      size={12}
-                      weight="bold"
-                      color={feeling === answer ? colors.ink : colors.paper}
-                    >
-                      {answer}
-                    </Label>
-                  </Button>
-                ))}
-              </View>
-              <TextInput
-                value={missionNote}
-                onChangeText={setMissionNote}
-                placeholder="Add a note about how it went…"
-                placeholderTextColor={colors.muted}
-                multiline
-                style={{
-                  minHeight: 68,
-                  color: colors.paper,
-                  padding: 12,
-                  borderRadius: 11,
-                  backgroundColor: theme.bg,
-                  textAlignVertical: 'top',
-                }}
-              />
-              <Button
-                onPress={saveMission}
-                disabled={!stepDone}
-                style={[
-                  center,
-                  {
-                    minHeight: 48,
-                    borderRadius: 12,
-                    backgroundColor: theme.accent,
-                    opacity: !stepDone ? 0.5 : 1,
-                  },
-                ]}
-              >
-                <Label weight="heavy" color={colors.ink}>
-                  Complete today’s mission
-                </Label>
-              </Button>
-            </View>
-          )}
+                : undefined
+            }
+          />
+          <Label color={theme.accent}>
+            {completedCount} demo missions completed{todayCompleted ? ' · Today filed' : ''}
+          </Label>
           <View style={{ gap: 10, padding: 16, backgroundColor: theme.panel, borderRadius: 16 }}>
             <Label size={18} weight="heavy">
-              Past missions
+              Sample history
             </Label>
-            {[...missionProgress.logs, ...details.past].length ? (
-              [...missionProgress.logs, ...details.past].map((past, i) => (
+            {details.past.length ? (
+              details.past.map((past, i) => (
                 <View
                   key={`${past.date}-${past.title}-${i}`}
                   style={{ padding: 12, borderRadius: 12, backgroundColor: theme.bg, gap: 4 }}
@@ -671,12 +487,6 @@ export function CaseFile({
           </View>
         </View>
       ) : null}
-
-      <CelebrationModal
-        celebration={celebration}
-        motion={motion}
-        onClose={() => setCelebration(null)}
-      />
     </Screen>
   );
 }

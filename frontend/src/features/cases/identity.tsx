@@ -1,3 +1,4 @@
+import { linked } from '@/services/attempt';
 import { getJailPortrait, getAcademyPortrait, useJailMissionRevision } from '../jail/mission-state';
 import { Image, View } from 'react-native';
 import { Portrait } from '@/components/art/portrait';
@@ -15,10 +16,10 @@ const sheets = {
 };
 // Testing is presentation only. A mission must never override a server status.
 export function usePhase(member: Member) {
-  const { data } = useSession();
+  const { active } = useSession();
   if (member.kind === 'academy') return undefined;
   return member.stage === 'Investigating' &&
-    data?.missions.some((m) => m.memberId === member.id && !!m.startedAt)
+    active.some((m) => linked(m, member.id) && !!m.startedAt)
     ? 'Testing'
     : member.stage;
 }
@@ -121,7 +122,6 @@ export function Identity({ member, compact = false }: { member: Member; compact?
         <Label color="#614936" size={14}>
           {member.habit}
         </Label>
-
       </View>
     </View>
   );

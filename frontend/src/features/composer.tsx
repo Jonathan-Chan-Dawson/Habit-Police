@@ -69,7 +69,7 @@ const groups = {
     empty: 'Your first report will appear here.',
   },
 } as const;
-function memberRef(member: Member): DraftReference {
+export function memberRef(member: Member): DraftReference {
   return {
     kind: member.kind === 'jail' ? 'suspect' : 'recruit',
     id: member.id,
@@ -118,28 +118,30 @@ export function AskAbout({
 
 // The picker edits the session draft directly. Dismissing it keeps every checkmark.
 export function ContextPicker() {
-  const {
-    roster,
-    data,
-    active,
-    connected,
-    demoTasks,
-    references,
-    setReferences,
-    setPanel,
-    origin,
-  } = useSession();
+  const session = useSession();
+  const { roster, data, active, picking, editor, setEditor, setPicking, setPanel, origin } =
+    session;
+  const references = picking && editor ? editor.people : session.references;
+  const setReferences: typeof session.setReferences = (value) => {
+    if (!picking) return session.setReferences(value);
+    setEditor(
+      (old) =>
+        old && {
+          ...old,
+          daily: false,
+          people: typeof value === 'function' ? value(old.people) : value,
+        },
+    );
+  };
   const [selected, showSelected] = useState(false);
   const [search, setSearch] = useState('');
   const items: DraftReference[] = [
     ...roster.map(memberRef),
-    ...[...active, ...(connected ? [] : demoTasks)].map((m) => ({
+    ...active.map((m) => ({
       kind: 'mission' as const,
       id: m.id,
       title: m.title,
-      preview:
-        roster.find((person) => person.id === ('caseId' in m ? m.caseId : m.memberId))?.name ??
-        'Open mission',
+      preview: roster.find((person) => person.id === m.memberId)?.name ?? 'Open mission',
     })),
     ...(data?.reports ?? []).map((r) => ({
       kind: 'report' as const,
@@ -153,7 +155,7 @@ export function ContextPicker() {
   const filtered = items.filter((item) =>
     (item.title + ' ' + item.preview).toLowerCase().includes(query),
   );
-  const close = () => setPanel(undefined);
+  const close = () => (picking ? setPicking(false) : setPanel(undefined));
   function entry(item: DraftReference) {
     const key = referenceKey(item);
     const checked = keys.has(key);
@@ -287,7 +289,9 @@ export function ContextPicker() {
                 }}
                 value={search}
                 onChangeText={setSearch}
-                placeholder="Find a person, mission or report"
+                placeholder={
+                  picking ? 'Find a suspect or recruit' : 'Find a person, mission or report'
+                }
                 placeholderTextColor={colors.muted}
                 accessibilityLabel="Search records"
               />
@@ -296,6 +300,7 @@ export function ContextPicker() {
               <Label color={colors.muted}>No matches. Try a shorter clue.</Label>
             )}
             {(Object.keys(groups) as DraftReference['kind'][]).map((kind) => {
+              if (picking && (kind === 'mission' || kind === 'report')) return null;
               const list = filtered.filter((r) => r.kind === kind);
               if (query && !list.length) return null;
               return (
@@ -320,7 +325,7 @@ export function ContextPicker() {
             })}
           </>
         )}
-        {origin && (
+        {!picking && origin && (
           <ListLink
             icon={<Icon name="back" color={colors.blue} />}
             title={'Return to ' + origin.name}
@@ -333,7 +338,9 @@ export function ContextPicker() {
       </ScrollView>
       <View style={[row, { paddingTop: 10, borderTopWidth: 1, borderColor: colors.line }]}>
         <Label style={{ flex: 1 }} size={13} color={colors.muted}>
-          For your draft only. These records stay out of the report.
+          {picking
+            ? 'Session only · No automatic credit'
+            : 'For your draft only. These records stay out of the report.'}
         </Label>
         <Button
           onPress={close}

@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo } from 'react-native';
-import { useActiveJailMissions, useJailEvents } from './jail/mission-state';
+import { available, savePlan, changeAttempt, type Change } from '@/services/attempt';
+import { completeJailMission, useJailEvents } from './jail/mission-state';
 import { useCustomRecruits } from './academy/custom-recruits';
 import { configuredService } from '@/services/config';
 import type { Account } from '@/services/auth';
@@ -14,6 +15,8 @@ import {
 } from '@/services/preferences';
 import type {
   Member,
+  Mission,
+  Plan,
   Intent,
   DraftReference,
   MissionResult,
@@ -29,6 +32,7 @@ import type {
 export const sections = ['Missions', 'Police Report', 'Case History'] as const;
 export type Panel =
   | (typeof sections)[number]
+  | 'Mission editor'
   | 'Menu'
   | 'Discovery'
   | 'Reaction'
@@ -54,7 +58,9 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [systemStill, setSystemStill] = useState(true);
   const [draft, setDraft] = useState('');
   const [intent, setIntent] = useState<Intent>();
-  const [reviews,setReviews]=useState<Record<string,{status:string; correction?:string}>>({});
+  const [reviews, setReviews] = useState<Record<string, { status: string; correction?: string }>>(
+    {},
+  );
   const [references, setReferences] = useState<DraftReference[]>([]);
   const [origin, setOrigin] = useState<{ id: string; tab: string; name: string }>();
   function clearDraft() {
@@ -72,7 +78,69 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [uncertain, setUncertain] = useState<Unconfirmed>();
   const [attempt, retry] = useState(0);
   const locked = useRef(false);
-  const demoTasks = useActiveJailMissions();
+  const serial = useRef(0);
+  const [plans, updatePlans] = useState<Mission[]>([]);
+  const [editor, setEditor] = useState<Plan>();
+  const [discard, setDiscard] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [now, tick] = useState(Date.now);
+  const nextDue = Math.min(
+    ...plans
+      .filter((m) => m.active && m.local?.plan.when)
+      .map((m) => Date.parse(m.local!.plan.when.replace(' ', 'T')))
+      .filter((time) => time > now),
+  );
+  useEffect(() => {
+    if (!Number.isFinite(nextDue)) return;
+    const timer = setTimeout(
+      () => tick(Date.now()),
+      Math.min(2147483647, nextDue - Date.now() + 20),
+    );
+    return () => clearTimeout(timer);
+  }, [nextDue, now]);
+  const missions = [...plans, ...(data?.missions ?? [])];
+  const active = missions.filter((m) => available(m));
+  const running = active.find((m) => m.minutes && m.startedAt && !m.local?.pausedAt);
+  function editPlan(draft: Plan) {
+    setEditor(draft);
+    setDiscard(false);
+    setPicking(false);
+    setPanel('Mission editor');
+  }
+  function storePlan(plan: Plan, start: boolean) {
+    if (!plan.objective.trim() || locked.current || uncertain || (start && plan.minutes && running))
+      return;
+    const id = plan.id ?? 'local-' + ++serial.current;
+    const saved = savePlan(plan, id, start, new Date().toISOString());
+    updatePlans((old) => [saved, ...old.filter((m) => m.id !== id)]);
+    setEditor(undefined);
+    setPanel('Missions');
+    setOutcome(undefined);
+  }
+  function changeLocal(m: Mission, change: Change) {
+    if (!m.local || !m.active || locked.current || uncertain) return;
+    if ((change.action === 'start' || change.action === 'resume') && m.minutes && running) return;
+    const updated = changeAttempt(m, change, new Date().toISOString());
+    updatePlans((old) => old.map((item) => (item.id === m.id && item.active ? updated : item)));
+    if (change.action === 'finish' && !updated.active) {
+      if (!connected && m.local.plan.daily)
+        completeJailMission(m.memberId, {
+          title: m.title,
+          date: 'Today',
+          note: change.note || 'Attempt recorded.',
+          difficulty: change.difficulty ?? 0,
+          better: change.result ?? 'Unrated',
+        });
+      if (change.result)
+        setOutcome({
+          id: m.id,
+          title: m.title,
+          memberId: m.memberId,
+          result: change.result,
+          updates: [],
+        });
+    }
+  }
   const dailyLog = useJailEvents();
   const custom = useCustomRecruits();
   const connected = service.mode !== 'demo';
@@ -155,6 +223,7 @@ function useSessionState(service: PrecinctService, owner: string) {
       await action();
     } catch (err) {
       setCaseFailure({ id, text: explain(err, 'case') });
+      if (connected) retry((n) => n + 1);
     } finally {
       locked.current = false;
       setBusy(undefined);
@@ -201,6 +270,8 @@ function useSessionState(service: PrecinctService, owner: string) {
   const startMission = (id: string) =>
     act(id, async () => {
       if (!cases) return;
+      if (running && data?.missions.find((m) => m.id === id)?.minutes)
+        throw new Error('Timer in progress');
       const started = await cases.start(id);
       setOutcome(undefined);
       setData(
@@ -297,9 +368,19 @@ function useSessionState(service: PrecinctService, owner: string) {
   }
   return {
     data,
-    demoTasks,
-    missionCount:
-      (data?.missions.filter((m) => m.active).length ?? 0) + (connected ? 0 : demoTasks.length),
+    missions,
+    active,
+    running,
+    editor,
+    setEditor,
+    editPlan,
+    storePlan,
+    changeLocal,
+    picking,
+    setPicking,
+    discard,
+    setDiscard,
+    missionCount: new Set(active.map((m) => m.id)).size,
     caseLog: connected
       ? (data?.history ?? [])
       : [...dailyLog, ...(data?.history ?? [])].sort((a, b) =>
@@ -338,7 +419,9 @@ function useSessionState(service: PrecinctService, owner: string) {
     prefer,
     intent,
     setIntent,
-    reviews,setReviews,references,
+    reviews,
+    setReviews,
+    references,
     setReferences,
     origin,
     setOrigin,
@@ -360,7 +443,6 @@ function useSessionState(service: PrecinctService, owner: string) {
     visitorActive,
     changeVisitorKey,
     modeLabel: visitorActive ? 'xKiro AI · Session only' : labels[service.mode],
-    active: data?.missions.filter((m) => m.active) ?? [],
   };
 }
 const Session = createContext<ReturnType<typeof useSessionState> | null>(null);

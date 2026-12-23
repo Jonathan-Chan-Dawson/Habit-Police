@@ -18,14 +18,12 @@ import { Button, Label, ListLink, Segments, row, center } from '@/components/ui'
 import { colors, column } from '@/constants/precinct';
 import { sections, useSession } from './session';
 import { VisitorAccess } from './visitor-access';
-import { useActiveJailMissions } from './jail/mission-state';
+import { MissionEditor } from './missions/mission-editor';
 import { LeadCard, Reveal } from './cases/lead-card';
-import { MissionCard, MissionOutcome, resultLabel } from './cases/mission-card';
+import { MissionLibrary, MissionOutcome } from './missions/mission-card';
 
 function Dispatch() {
-  const jailMissions = useActiveJailMissions();
-  const { panel, setPanel, data, active, connected, caseLog, outcome } = useSession();
-  const done = data?.missions.filter((m) => !m.active && m.id !== outcome?.id) ?? [];
+  const { panel, setPanel, data, connected, caseLog } = useSession();
   if (!data) return <Label>Reconnect to load reports.</Label>;
   if (!panel) return null;
   return (
@@ -35,85 +33,7 @@ function Dispatch() {
         data.leads.map((lead) => (
           <LeadCard key={lead.id} lead={lead} onOpen={() => setPanel(undefined)} />
         ))}
-      {panel === 'Missions' &&
-        (active.length || (!connected && jailMissions.length) ? (
-          <View style={{ gap: 12 }}>
-            {[...active]
-              .sort(
-                (a, b) =>
-                  Number(b.memberId === outcome?.memberId) -
-                    Number(a.memberId === outcome?.memberId) ||
-                  Number(!!b.startedAt) - Number(!!a.startedAt),
-              )
-              .map((m) => (
-                <MissionCard key={m.id} mission={m} />
-              ))}
-            {!connected &&
-              jailMissions.map((m) => {
-                const suspect = data.members.find((member) => member.id === m.caseId);
-                return (
-                  <ListLink
-                    key={m.id}
-                    title={`${m.title} · ${suspect?.name ?? 'Jail case'}`}
-                    icon={<Icon name="jail" color={colors.gold} />}
-                    onPress={() => {
-                      setPanel(undefined);
-                      router.push({
-                        pathname: '/character',
-                        params: { id: m.caseId, tab: 'missions' },
-                      });
-                    }}
-                  />
-                );
-              })}
-          </View>
-        ) : data.leads.length || done.length || outcome ? null : (
-          <View style={[center, { gap: 8, paddingVertical: 30 }]}>
-            <Icon name="missions" size={54} color={colors.blue} />
-            <Label size={20} weight="heavy">
-              No active missions
-            </Label>
-            <Label color={colors.muted} style={{ textAlign: 'center' }}>
-              {connected
-                ? 'Review discoveries from your HQ reports to unlock missions.'
-                : 'Try “I kept scrolling” at HQ or visit Missions in a Jail case.'}
-            </Label>
-          </View>
-        ))}
-      {panel === 'Missions' && !!done.length && (
-        <View style={{ gap: 6 }}>
-          <Label weight="heavy" size={18}>
-            Completed missions
-          </Label>
-          {done.map((m) => (
-            <Button
-              key={m.id}
-              style={{
-                paddingVertical: 10,
-                gap: 4,
-                borderBottomWidth: 1,
-                borderColor: colors.line,
-              }}
-              onPress={() => {
-                setPanel(undefined);
-                router.push({
-                  pathname: '/character',
-                  params: { id: m.memberId, tab: 'missions' },
-                });
-              }}
-            >
-              <Label
-                weight="heavy"
-                color={m.result === 'worked' ? '#76e2bc' : colors.gold}
-                size={13}
-              >
-                {data.members.find((c) => c.id === m.memberId)?.name} · {resultLabel(m.result)}
-              </Label>
-              <Label>{m.title}</Label>
-            </Button>
-          ))}
-        </View>
-      )}
+      {panel === 'Missions' && <MissionLibrary />}
       {panel === 'Police Report' && <ReportHistory />}
       {panel === 'Case History' && (
         <>
@@ -162,9 +82,12 @@ function Dispatch() {
   );
 }
 export function Panels() {
-  const { panel, setPanel, motion, visitorAvailable, reveal } = useSession();
+  const { panel, setPanel, picking, setPicking, setDiscard, motion, visitorAvailable, reveal } =
+    useSession();
   const { bottom, top } = useSafeAreaInsets();
-  const close = () => setPanel(undefined);
+  const editing = panel === 'Mission editor';
+  const close = () =>
+    editing ? (picking ? setPicking(false) : setDiscard(true)) : setPanel(undefined);
   const { width, height } = useWindowDimensions();
   const wide = width >= 680;
   if (!panel) return null;
@@ -181,7 +104,7 @@ export function Panels() {
         : panel === 'Context'
           ? 'Attach context'
           : panel;
-  const full = dispatch || panel === 'Context';
+  const full = editing || dispatch || panel === 'Context';
   return (
     <Modal transparent animationType={motion ? 'fade' : 'none'} onRequestClose={close}>
       <KeyboardAvoidingView
@@ -259,11 +182,13 @@ export function Panels() {
               <Segments items={sections} current={panel} onChange={setPanel} />
             </View>
           )}
-          {panel === 'Context' ? (
+          {panel === 'Context' || (editing && picking) ? (
             <ContextPicker />
           ) : (
             <ScrollView key={panel} keyboardShouldPersistTaps="handled">
-              {panel === 'Jail' || panel === 'Academy' ? (
+              {editing ? (
+                <MissionEditor />
+              ) : panel === 'Jail' || panel === 'Academy' ? (
                 <DepartmentPreview kind={panel === 'Jail' ? 'jail' : 'academy'} />
               ) : composer ? (
                 <ComposerPanel />

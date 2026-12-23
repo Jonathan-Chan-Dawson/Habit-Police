@@ -5,7 +5,7 @@ import { Officer } from '@/components/art/officer';
 import { MoodFace } from '@/components/mood';
 import { colors, palette } from '@/constants/precinct';
 import { LeadCard } from './cases/lead-card';
-import { resultLabel } from './cases/mission-card';
+import { resultLabel } from './missions/mission-card';
 import { UpdateCard } from './cases/update-card';
 import { useSession } from './session';
 

@@ -36,7 +36,31 @@ export type Recruit = Character & { kind: 'academy' } & (
   );
 export type Member = Suspect | Recruit;
 export type MissionResult = 'worked' | 'partly' | 'didnt';
+export type Plan = {
+  id?: string;
+  revision: number;
+  objective: string;
+  name: string;
+  purpose: 'Personal' | 'Countermeasure' | 'Training';
+  effort: 'Easy' | 'Standard' | 'Stretch';
+  minutes: number;
+  steps: string[];
+  people: DraftReference[];
+  resource: string;
+  when: string;
+  zone: string;
+  daily?: boolean;
+};
+export type LocalAttempt = {
+  plan: Plan;
+  pausedAt?: string;
+  endedAt?: string;
+  cancelled?: boolean;
+  note?: string;
+  difficulty?: number;
+};
 export type Mission = {
+  local?: LocalAttempt;
   id: string;
   memberId: string;
   title: string;

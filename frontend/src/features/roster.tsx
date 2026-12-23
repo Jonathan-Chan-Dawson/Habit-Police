@@ -1,3 +1,4 @@
+import { MissionLibrary } from './missions/mission-card';
 import { AskAbout } from '@/features/composer';
 import { Identity } from './cases/identity';
 import { Portrait } from '@/components/art/portrait';
@@ -379,7 +380,10 @@ export function CharacterProfile() {
       ) : connected ? (
         <RecruitFile key={m.id} member={m} training={section === 'Training'} />
       ) : section === 'Training' ? (
-        <RecruitDetails member={m} />
+        <>
+          <MissionLibrary member={m} />
+          <RecruitDetails member={m} />
+        </>
       ) : (
         <>
           <Label weight="heavy" size={18}>
