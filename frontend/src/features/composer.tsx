@@ -78,7 +78,15 @@ function memberRef(member: Member): DraftReference {
   };
 }
 
-export function AskAbout({ member, tab = 'Overview' }: { member: Member; tab?: string }) {
+export function AskAbout({
+  member,
+  tab = 'Overview',
+  compact = false,
+}: {
+  member: Member;
+  tab?: string;
+  compact?: boolean;
+}) {
   const { setReferences, setOrigin, pending, uncertain } = useSession();
   function open() {
     setReferences((old) => addReference(old, memberRef(member)));
@@ -88,6 +96,7 @@ export function AskAbout({ member, tab = 'Overview' }: { member: Member; tab?: s
   return (
     <Button
       disabled={pending || !!uncertain}
+      accessibilityLabel={'Ask Bean about this ' + (member.kind === 'jail' ? 'case' : 'recruit')}
       onPress={open}
       style={[
         row,
@@ -96,10 +105,12 @@ export function AskAbout({ member, tab = 'Overview' }: { member: Member; tab?: s
       ]}
     >
       <Icon name="ask" color={colors.blue} />
-      <Label style={{ flexShrink: 1 }} weight="bold" color={colors.blue}>
+      <Label style={{ flexShrink: 1 }} weight="bold" size={compact ? 14 : 16} color={colors.blue}>
         {pending || uncertain
           ? 'Finish your report at HQ'
-          : 'Ask Bean about this ' + (member.kind === 'jail' ? 'case' : 'recruit')}
+          : compact
+            ? 'Ask Bean'
+            : 'Ask Bean about this ' + (member.kind === 'jail' ? 'case' : 'recruit')}
       </Label>
     </Button>
   );

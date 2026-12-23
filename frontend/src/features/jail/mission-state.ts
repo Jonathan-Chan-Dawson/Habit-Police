@@ -25,15 +25,14 @@ export function getJailCaseStage(caseId: string, current: string) {
   return count >= 7 ? 'Closed' : count >= 5 ? 'Contained' : current;
 }
 export function ensureJailPortrait(caseId: string, fallback: Portrait) {
-  if (!portraits.has(caseId)) portraits.set(caseId, jailPortraitChoices[Math.floor(Math.random() * jailPortraitChoices.length)] ?? fallback);
+  if (!portraits.has(caseId)) portraits.set(caseId,getJailPortrait(caseId,fallback));
 }
-export function getJailPortrait(caseId: string, fallback: Portrait) { return portraits.get(caseId) ?? fallback; }
+export function getJailPortrait(caseId: string, fallback: Portrait) { return portraits.get(caseId) ?? jailPortraitChoices[['later','snooze','cloud'].indexOf(caseId)] ?? fallback; }
 export function chooseJailPortrait(caseId: string, portrait: Portrait) { portraits.set(caseId, portrait); notify(); }
 export function ensureAcademyPortrait(memberId: string, fallback: Portrait) {
-  if (!academyPortraits.has(memberId)&&memberId.startsWith('custom-'))academyPortraits.set(memberId,fallback);
-  if (!academyPortraits.has(memberId)) academyPortraits.set(memberId, academyPortraitChoices[Math.floor(Math.random() * academyPortraitChoices.length)] ?? fallback);
+  if(!academyPortraits.has(memberId)) academyPortraits.set(memberId,getAcademyPortrait(memberId,fallback));
 }
-export function getAcademyPortrait(memberId: string, fallback: Portrait) { return academyPortraits.get(memberId) ?? fallback; }
+export function getAcademyPortrait(memberId: string, fallback: Portrait) { return academyPortraits.get(memberId) ?? academyPortraitChoices[['books','strong','riff','focus'].indexOf(memberId)] ?? fallback; }
 export function chooseAcademyPortrait(memberId: string, portrait: Portrait) { academyPortraits.set(memberId, portrait); notify(); }
 export function startJailMission(caseId: string, title: string) {
   const id = `${caseId}:${new Date().toDateString()}`;

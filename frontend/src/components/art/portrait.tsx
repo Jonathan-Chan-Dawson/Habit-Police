@@ -1,4 +1,4 @@
-import { Image } from 'react-native';
+import { Image,View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 import type { Portrait as Face } from '@/services/precinct';
 import { Star } from './symbols';
@@ -198,7 +198,10 @@ export function Portrait({ face, size = 76 }: { face: Face; size?: number }) {
     'academy-rabbit': require('@/assets/images/portraits/academy-rabbit.jpg'),
   };
   if (mugshots[face]) {
-    return <Image source={mugshots[face]} resizeMode="cover" style={{ width: size, height: size, borderRadius: size * 0.12 }} />;
+    // Crop the stock number off the artwork. Each record has its own ID.
+    return <View style={{width:size,height:size,borderRadius:size*.14,overflow:'hidden',alignItems:'center'}}>
+      <Image source={mugshots[face]} resizeMode="cover" style={{ width:size*1.24,height:size*1.24,marginTop:-size*.03 }} />
+    </View>;
   }
   return (
     <Svg width={size} height={size} viewBox="0 0 100 100">

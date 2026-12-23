@@ -18,7 +18,7 @@ export function usePhase(member: Member) {
   const { data } = useSession();
   if (member.kind === 'academy') return undefined;
   return member.stage === 'Investigating' &&
-    data?.missions.some((m) => m.memberId === member.id && (m.startedAt || !m.active))
+    data?.missions.some((m) => m.memberId === member.id && !!m.startedAt)
     ? 'Testing'
     : member.stage;
 }
@@ -121,11 +121,7 @@ export function Identity({ member, compact = false }: { member: Member; compact?
         <Label color="#614936" size={14}>
           {member.habit}
         </Label>
-        {member.kind === 'jail' && member.cleanDays !== undefined && phase !== 'Closed' && (
-          <Label size={12} color="#614936">
-            {member.cleanDays} qualifying {member.cleanDays === 1 ? 'day' : 'days'}
-          </Label>
-        )}
+
       </View>
     </View>
   );

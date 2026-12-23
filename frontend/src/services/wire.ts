@@ -128,7 +128,16 @@ export const resultSchema = z.object({
 export const detailSchema = z.object({
   character: characterSchema,
   triggers: z.array(z.string()),
-  evidence: z.array(z.object({ id, quote: z.string(), report_date: day })),
+  evidence: z.array(
+    z.object({
+      id,
+      report_id: id.optional(),
+      quote: z.string(),
+      report_date: day,
+      created_at: timestamp.optional(),
+      timezone: z.string().optional(),
+    }),
+  ),
   missions: z.array(missionSchema),
 });
 export const eventSchema = z.object({
@@ -232,7 +241,16 @@ export function mapDetail(raw: unknown): Dossier & { member: Member } {
   return {
     member: mapMember(d.character),
     triggers: d.triggers,
-    evidence: d.evidence.map((e) => ({ id: e.id, quote: e.quote, day: e.report_date })).reverse(),
+    evidence: d.evidence
+      .map((e) => ({
+        id: e.id,
+        reportId: e.report_id,
+        quote: e.quote,
+        day: e.report_date,
+        at: e.created_at,
+        zone: e.timezone,
+      }))
+      .reverse(),
     missions: d.missions.map(mapMission).reverse(),
   };
 }
@@ -259,6 +277,7 @@ export function mapReport(r: ApiReport): Report {
     id: r.id,
     text: r.text,
     createdAt: r.created_at,
+    day: r.report_date,
     mood: r.mood,
     reply: r.ai_reply,
     flagged: r.safety_flag,

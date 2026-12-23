@@ -58,7 +58,11 @@ function Progress({ member: m, stage }: { member: Member; stage?: string }) {
   if (m.kind === 'jail') {
     const currentStage = stage ?? m.stage;
     const color =
-      currentStage === 'Contained' ? '#E7B45A' : currentStage === 'Closed' ? '#63D7AB' : '#E86E55';
+      currentStage === 'Contained'
+        ? '#E7B45A'
+        : currentStage === 'Closed'
+          ? '#63D7AB'
+          : colors.gold;
     return (
       <View
         style={{
@@ -175,7 +179,9 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
           ? ['Investigating', 'Jailbreak'].includes(stageOf(m))
           : stageOf(m) === filter
         : m.source === 'server'
-          ? filter === (m.streak ? 'On a streak' : 'No streak')
+          ? filter === 'Ready to train'
+            ? data?.missions.some((t) => t.memberId === m.id && t.active)
+            : m.streak > 0
           : filter === (currentLevel(m.id, m.level) >= 4 ? 'Level 4+' : 'Level 1–3')),
   );
   return (
@@ -212,7 +218,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
                 ? ['All', 'At large', 'Contained', 'Closed']
                 : ['All', 'Investigating', 'Contained', 'Closed']
               : connected
-                ? ['All', 'On a streak', 'No streak']
+                ? ['All', 'Ready to train', 'On a streak']
                 : ['All', 'Level 1–3', 'Level 4+']
           }
           area={kind}
@@ -251,6 +257,13 @@ export function CharacterProfile() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const { connected, roster } = useSession();
   useJailMissionRevision();
+  const [section, choose] = useState<'Overview' | 'Service Record' | 'Training'>(
+    tab === 'missions' || tab === 'training'
+      ? 'Training'
+      : tab === 'service record'
+        ? 'Service Record'
+        : 'Overview',
+  );
   const [showPortraitChoices, setShowPortraitChoices] = useState(false);
   const m = roster.find((m) => m.id === id);
   if (!m)
@@ -261,84 +274,123 @@ export function CharacterProfile() {
     );
   if (m.kind === 'jail')
     return connected || m.leadId ? (
-      <LiveCaseFile key={m.id} suspect={m} missions={tab === 'missions'} evidence={tab === 'evidence'} />
+      <LiveCaseFile
+        key={m.id}
+        suspect={m}
+        missions={tab === 'missions'}
+        evidence={tab === 'evidence'}
+      />
     ) : (
-      <CaseFile key={m.id} suspect={m} missions={tab === 'missions'} evidence={tab === 'evidence'} />
+      <CaseFile
+        key={m.id}
+        suspect={m}
+        missions={tab === 'missions'}
+        evidence={tab === 'evidence'}
+      />
     );
   const theme = palette[m.kind];
   if (!connected) ensureAcademyPortrait(m.id, m.portrait);
   const academyPortrait = connected ? m.portrait : getAcademyPortrait(m.id, m.portrait);
   return (
-    <Screen title="Recruit profile" area="academy" back>
-      <View style={[center, { gap: 7, paddingVertical: 12 }]}>
-        <Label size={12} color={theme.accent} weight="bold">
-          {connected ? 'ROSTER' : 'DEMO'} · ACADEMY
-        </Label>
+    <Screen title="Recruit profile" area="academy" back stickyHeaderIndices={[1]}>
+      <View style={[row, { padding: 12, backgroundColor: theme.panel, borderRadius: 20 }]}>
         <Button
-          accessibilityRole="button"
           accessibilityLabel="Choose recruit portrait"
           disabled={connected}
-          onPress={() => setShowPortraitChoices((open) => !open)}
-          style={[center, { width: 174, height: 174, borderRadius: 24, overflow: 'hidden' }]}
+          onPress={() => setShowPortraitChoices((v) => !v)}
         >
-          <Portrait face={academyPortrait} size={174} />
+          <Portrait face={academyPortrait} size={90} />
         </Button>
-        {showPortraitChoices ? (
-          <View style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: theme.panel }}>
-            <Label size={12} weight="bold" color={theme.accent}>
-              Choose a recruit character
-            </Label>
-            <View style={[row, { justifyContent: 'space-between' }]}>
-              {academyPortraitChoices.map((portrait) => (
-                <Button
-                  key={portrait}
-                  accessibilityLabel={`Choose ${portrait.replace('academy-', '')} recruit portrait`}
-                  accessibilityState={{ selected: academyPortrait === portrait }}
-                  onPress={() => {
-                    chooseAcademyPortrait(m.id, portrait);
-                    setShowPortraitChoices(false);
-                  }}
-                  style={[
-                    center,
-                    {
-                      width: 62,
-                      height: 68,
-                      borderRadius: 11,
-                      overflow: 'hidden',
-                      borderWidth: academyPortrait === portrait ? 2 : 1,
-                      borderColor: academyPortrait === portrait ? theme.accent : colors.line,
-                      backgroundColor: theme.bg,
-                    },
-                  ]}
-                >
-                  <Portrait face={portrait} size={58} />
-                </Button>
-              ))}
-            </View>
-          </View>
-        ) : null}
-        <Label weight="heavy" size={28} style={{ textAlign: 'center' }}>
-          {m.name}
-        </Label>
-        <Label color={colors.muted}>{m.habit}</Label>
-        {connected && (
-          <View style={{ marginVertical: 8, width: 240, maxWidth: '100%' }}>
-            <Progress member={m} />
-          </View>
-        )}
-        <Label style={{ textAlign: 'center' }}>{connected ? m.quote : '“' + m.quote + '”'}</Label>
-      </View>
-      <AskAbout member={m} />
-      {!connected && (
-        <View style={{ padding: 20, borderRadius: 18, backgroundColor: theme.panel, gap: 6 }}>
-          <Label size={18} weight="heavy" color={theme.accent}>
-            {m.source === 'demo' ? m.ability : ''}
+        <View style={{ flex: 1, gap: 4 }}>
+          <Label color={theme.accent} size={12} weight="heavy">
+            {m.source === 'server'
+              ? m.rank.toUpperCase()
+              : 'DEMO · LEVEL ' + currentLevel(m.id, m.level)}{' '}
+            · AC-{m.id.slice(-6).toUpperCase()}
           </Label>
-          <Label>{m.tip}</Label>
+          <Label weight="heavy" size={21}>
+            {m.name}
+          </Label>
+          <Label color={colors.muted}>{m.habit}</Label>
+          <AskAbout member={m} tab={section} compact />
         </View>
+      </View>
+      <View style={{ backgroundColor: theme.bg }}>
+        <Segments
+          area="academy"
+          items={['Overview', 'Service Record', 'Training'] as const}
+          current={section}
+          onChange={choose}
+        />
+      </View>
+      {showPortraitChoices ? (
+        <View style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: theme.panel }}>
+          <Label size={12} weight="bold" color={theme.accent}>
+            Choose a recruit character
+          </Label>
+          <View style={[row, { justifyContent: 'space-between' }]}>
+            {academyPortraitChoices.map((portrait) => (
+              <Button
+                key={portrait}
+                accessibilityLabel={`Choose ${portrait.replace('academy-', '')} recruit portrait`}
+                accessibilityState={{ selected: academyPortrait === portrait }}
+                onPress={() => {
+                  chooseAcademyPortrait(m.id, portrait);
+                  setShowPortraitChoices(false);
+                }}
+                style={[
+                  center,
+                  {
+                    width: 56,
+                    height: 68,
+                    borderRadius: 11,
+                    overflow: 'hidden',
+                    borderWidth: academyPortrait === portrait ? 2 : 1,
+                    borderColor: academyPortrait === portrait ? theme.accent : colors.line,
+                    backgroundColor: theme.bg,
+                  },
+                ]}
+              >
+                <Portrait face={portrait} size={50} />
+              </Button>
+            ))}
+          </View>
+        </View>
+      ) : null}
+      {section === 'Overview' ? (
+        <>
+          <Label size={21} weight="heavy" color={theme.accent}>
+            {m.source === 'demo' ? m.ability : 'Field skill'}
+          </Label>
+          <Label size={17} style={{ lineHeight: 25 }}>
+            {m.tip || m.habit}
+          </Label>
+          <Button
+            style={[center, { backgroundColor: theme.accent, borderRadius: 15, minHeight: 50 }]}
+            onPress={() => choose('Training')}
+          >
+            <Label weight="heavy" color={colors.ink}>
+              Deploy · View training
+            </Label>
+          </Button>
+          <Label color={colors.muted}>“{m.quote}”</Label>
+          {connected && <RecruitDetails member={m} />}
+        </>
+      ) : connected ? (
+        <RecruitFile key={m.id} member={m} training={section === 'Training'} />
+      ) : section === 'Training' ? (
+        <RecruitDetails member={m} />
+      ) : (
+        <>
+          <Label weight="heavy" size={18}>
+            Practice record
+          </Label>
+          <Progress member={m} />
+          <Label color={colors.muted}>
+            Demo · Log practice in Training once a day. XP lasts for this session.
+          </Label>
+        </>
       )}
-      <RecruitDetails member={m} />
-      {connected && <RecruitFile key={m.id} member={m} />}
     </Screen>
   );
 }

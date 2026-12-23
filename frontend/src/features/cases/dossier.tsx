@@ -1,12 +1,14 @@
+import { Icon } from '@/components/art/symbols';
+import { groupClues } from './evidence';
 import { AskAbout } from '@/features/composer';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, TextInput, View } from 'react-native';
 import { Identity, usePhase } from './identity';
 import { Button, Label, Screen, Segments, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { useSession } from '@/features/session';
 import { explain } from '@/services/connected';
-import type { Dossier, Member, Suspect } from '@/services/precinct';
+import type { Dossier, EvidenceRow, Member, Suspect } from '@/services/precinct';
 import { MissionCard, MissionOutcome, resultLabel } from './mission-card';
 
 function useDossier(id: string) {
@@ -57,21 +59,253 @@ function Status({ failure, reload }: { failure: string; reload: () => void }) {
   );
 }
 
-function Evidence({ dossier }: { dossier: Dossier }) {
-  if (!dossier.evidence.length) return <Label color={colors.muted}>No excerpts filed yet.</Label>;
-  return dossier.evidence.map((e) => (
-    <View
-      key={e.id}
-      style={{ borderLeftWidth: 3, borderColor: colors.gold, paddingLeft: 12, gap: 2 }}
-    >
-      <Label size={13} color={colors.muted}>
-        {day(e.day)} · You said
+function Source({ item }: { item: EvidenceRow }) {
+  const { data } = useSession();
+  const [open, expand] = useState(false);
+  const report = data?.reports.find((r) => r.id === item.reportId);
+  return (
+    <View style={{ gap: 5, paddingLeft: 12, borderLeftWidth: 2, borderColor: '#627798' }}>
+      <Label color={colors.muted} size={13}>
+        {/^\d{4}-/.test(item.day) ? day(item.day) : item.day}
+        {item.zone ? ' · ' + item.zone : ''}
       </Label>
-      <Label>“{e.quote}”</Label>
+      <Label>“{item.quote}”</Label>
+      {report ? (
+        <>
+          <Button style={{ alignSelf: 'flex-start' }} onPress={() => expand(!open)}>
+            <Label color={colors.blue} weight="bold">
+              {open ? 'Hide report' : 'Open report'}
+            </Label>
+          </Button>
+          {open && <Label selectable>{report.text}</Label>}
+        </>
+      ) : (
+        <Label size={12} color={colors.muted}>
+          {item.id.startsWith('sample-') ? 'Sample entry' : 'Original report unavailable'}
+        </Label>
+      )}
     </View>
-  ));
+  );
 }
 
+export function Evidence({ rows, member }: { rows: EvidenceRow[]; member: Member }) {
+  const { reviews, setReviews } = useSession();
+  const [timeline, setTimeline] = useState('Clues');
+  const [expanded, toggle] = useState('');
+  const [editing, edit] = useState('');
+  const [note, write] = useState('');
+  const [query, search] = useState('');
+  const groups = groupClues(rows);
+  const input = {
+    padding: 12,
+    borderRadius: 12,
+    color: colors.paper,
+    backgroundColor: colors.ink,
+    fontSize: 16,
+    minHeight: 46,
+  };
+  if (!rows.length)
+    return (
+      <Label color={colors.muted}>
+        No entries yet. Your first report can give us a starting point.
+      </Label>
+    );
+  return (
+    <View style={{ gap: 14 }}>
+      <Segments
+        items={['Clues', 'Timeline']}
+        current={timeline}
+        onChange={setTimeline}
+        area={member.kind}
+      />
+      {timeline === 'Timeline' ? (
+        <>
+          {rows.length >= 10 && (
+            <TextInput
+              accessibilityLabel="Search evidence"
+              placeholderTextColor={colors.muted}
+              placeholder="Search original words"
+              value={query}
+              onChangeText={search}
+              style={input}
+            />
+          )}
+          {rows
+            .filter((e) => e.quote.toLowerCase().includes(query.toLowerCase()))
+            .map((e) => (
+              <Source key={e.id} item={e} />
+            ))}
+        </>
+      ) : (
+        <>
+          {groups.map((group) => {
+            const key = JSON.stringify([
+              member.id,
+              group.key,
+              group.entries.map((e) => e.reportId),
+            ]);
+            const review = reviews[key];
+            const open = expanded === key || rows.length === 1;
+            function save(status: string) {
+              setReviews((old) => ({
+                ...old,
+                [key]: { status, correction: status === 'Corrected' ? note.trim() : undefined },
+              }));
+              edit('');
+              write('');
+            }
+            return (
+              <View
+                key={key}
+                style={{
+                  gap: 9,
+                  padding: 14,
+                  backgroundColor: palette[member.kind].panel,
+                  borderRadius: 18,
+                }}
+              >
+                <Button
+                  accessibilityState={{ expanded: open }}
+                  style={row}
+                  onPress={() => toggle(open ? '' : key)}
+                >
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Label weight="heavy" size={17}>
+                      {group.title}
+                    </Label>
+                    <Label color={palette[member.kind].accent} weight="bold" size={14}>
+                      {group.reports} report{group.reports === 1 ? '' : 's'} · {group.days} day
+                      {group.days === 1 ? '' : 's'}
+                    </Label>
+                  </View>
+                  {rows.length > 1 && <Icon name={open ? 'up' : 'down'} color={colors.muted} />}
+                </Button>
+                {review && (
+                  <Label color={colors.blue} size={14}>
+                    {review.status} · This session
+                    {review.correction ? ' · ' + review.correction : ''}
+                  </Label>
+                )}
+                {open && (
+                  <>
+                    {group.entries.map((e) => (
+                      <Source key={e.id} item={e} />
+                    ))}
+                    <Label size={14} weight="bold">
+                      Does this grouping fit? · Session only
+                    </Label>
+                    {editing === key ? (
+                      <>
+                        <TextInput
+                          style={input}
+                          accessibilityLabel="Your correction"
+                          value={note}
+                          onChangeText={write}
+                          maxLength={300}
+                          multiline
+                        />
+                        <View style={row}>
+                          <Button disabled={!note.trim()} onPress={() => save('Corrected')}>
+                            <Label color={colors.blue}>Save correction</Label>
+                          </Button>
+                          <Button onPress={() => edit('')}>
+                            <Label>Cancel</Label>
+                          </Button>
+                        </View>
+                      </>
+                    ) : (
+                      <View style={[row, { flexWrap: 'wrap', gap: 5 }]}>
+                        {['Confirm', 'Correct', 'Unsure', 'Dismiss'].map((action, i) => (
+                          <Button
+                            key={action}
+                            style={[
+                              center,
+                              {
+                                paddingHorizontal: 8,
+                                backgroundColor: colors.ink,
+                                borderRadius: 12,
+                                flexGrow: 1,
+                              },
+                            ]}
+                            onPress={() => {
+                              if (i === 1) {
+                                edit(key);
+                                write(review?.correction ?? '');
+                              } else save(['Confirmed', '', 'Unsure', 'Dismissed'][i]);
+                            }}
+                          >
+                            <Label size={14} color={colors.blue} weight="bold">
+                              {action}
+                            </Label>
+                          </Button>
+                        ))}
+                      </View>
+                    )}
+                  </>
+                )}
+              </View>
+            );
+          })}
+          {rows.some((e) => !e.reportId) && (
+            <Label color={colors.muted}>Entries missing a source appear only in Timeline.</Label>
+          )}
+        </>
+      )}
+    </View>
+  );
+}
+
+export function Finding({
+  member,
+  rows,
+  view,
+}: {
+  member: Member;
+  rows: EvidenceRow[];
+  view: () => void;
+}) {
+  const { reviews } = useSession();
+  const top = groupClues(rows).find(
+    (g) =>
+      !['Dismissed', 'Unsure'].includes(
+        reviews[JSON.stringify([member.id, g.key, g.entries.map((e) => e.reportId)])]?.status,
+      ),
+  );
+  const correction =
+    top &&
+    reviews[JSON.stringify([member.id, top.key, top.entries.map((e) => e.reportId)])]?.correction;
+  const snooze =
+    member.id === 'snooze' &&
+    top?.title === 'Slow mornings' &&
+    rows.some((e) => e.clue === 'Alarm across the room');
+  return (
+    <View style={{ gap: 9 }}>
+      <Label weight="heavy" color={colors.gold} size={19}>
+        What stands out
+      </Label>
+      <Label size={17} style={{ lineHeight: 24 }}>
+        {correction
+          ? 'Your correction · ' + correction
+          : snooze
+            ? 'Two mornings were hard starts. On Sunday, moving the alarm seemed to help.'
+            : top
+              ? top.reports > 1
+                ? top.title + ' shows up on ' + top.days + ' different days.'
+                : '“' + top.entries[0].quote + '”'
+              : 'What usually happens just before this?'}
+      </Label>
+      {top && (
+        <Button style={[row, { justifyContent: 'flex-start' }]} onPress={view}>
+          <Icon name="history" size={18} color={colors.blue} />
+          <Label weight="bold" color={colors.blue}>
+            See source entries
+          </Label>
+        </Button>
+      )}
+      {snooze && <Label weight="bold">Was the alarm within reach?</Label>}
+    </View>
+  );
+}
 function Missions({ member, dossier }: { member: Member; dossier: Dossier }) {
   const { active, data, outcome } = useSession();
   const open = active.filter((m) => m.memberId === member.id);
@@ -105,7 +339,7 @@ const steps = [
   ['Contained', 'The case has met the containment criteria.'],
   ['Closed', 'Earlier evidence and strategies remain on file.'],
 ] as const;
-function CaseTrail({ suspect }: { suspect: Suspect }) {
+export function CaseTrail({ suspect }: { suspect: Suspect }) {
   const phase = usePhase(suspect);
   const current = phase === 'Jailbreak' ? 1 : steps.findIndex(([name]) => name === phase);
   const [focus, inspect] = useState<number>();
@@ -164,16 +398,31 @@ function CaseTrail({ suspect }: { suspect: Suspect }) {
 }
 const tabs = ['Overview', 'Evidence', 'Missions'] as const;
 /** A real suspect's file, built only from what the server knows. */
-export function LiveCaseFile({ suspect, missions, evidence }: { suspect: Suspect; missions?: boolean; evidence?:boolean }) {
-  const [tab, setTab] = useState<(typeof tabs)[number]>(missions?'Missions':evidence?'Evidence':'Overview');
+export function LiveCaseFile({
+  suspect,
+  missions,
+  evidence,
+}: {
+  suspect: Suspect;
+  missions?: boolean;
+  evidence?: boolean;
+}) {
+  const [tab, setTab] = useState<(typeof tabs)[number]>(
+    missions ? 'Missions' : evidence ? 'Evidence' : 'Overview',
+  );
   const { dossier, failure, reload } = useDossier(suspect.id);
   const theme = palette.jail;
   const { active } = useSession();
   const mission = active.find((m) => m.memberId === suspect.id);
   return (
     <Screen title="Case file" area="jail" back>
-      <Identity member={suspect} />
-      <AskAbout member={suspect} tab={tab} />
+      <Identity member={suspect} compact />
+      <View style={[row, { justifyContent: 'space-between' }]}>
+        <Label color={colors.muted} size={14}>
+          Case file
+        </Label>
+        <AskAbout member={suspect} tab={tab} compact />
+      </View>
       {!!dossier && !!failure && <Status failure={failure} reload={reload} />}
       <Segments items={tabs} current={tab} onChange={setTab} area="jail" />
       {!dossier ? (
@@ -186,7 +435,7 @@ export function LiveCaseFile({ suspect, missions, evidence }: { suspect: Suspect
             </Label>
           )}
           <CaseTrail suspect={suspect} />
-          <Label style={{ lineHeight: 24 }}>{suspect.quote}</Label>
+          <Finding member={suspect} rows={dossier.evidence} view={() => setTab('Evidence')} />
           {!!dossier.triggers.length && (
             <Label weight="heavy" color={theme.accent}>
               Possible triggers
@@ -208,16 +457,10 @@ export function LiveCaseFile({ suspect, missions, evidence }: { suspect: Suspect
                 : 'Review strategies'}
             </Label>
           </Button>
-          {suspect.cleanDays !== undefined && (
-            <Label size={13} color={colors.muted}>
-              After the last sighting, days with a check-in or a successful mission qualify. A
-              missing mention doesn’t verify improvement.
-            </Label>
-          )}
         </View>
       ) : tab === 'Evidence' ? (
         <View style={{ gap: 14 }}>
-          <Evidence dossier={dossier} />
+          <Evidence rows={dossier.evidence} member={suspect} />
         </View>
       ) : (
         <Missions member={suspect} dossier={dossier} />
@@ -226,15 +469,17 @@ export function LiveCaseFile({ suspect, missions, evidence }: { suspect: Suspect
   );
 }
 
-export function RecruitFile({ member }: { member: Member }) {
+export function RecruitFile({ member, training }: { member: Member; training: boolean }) {
   const { dossier, failure, reload } = useDossier(member.id);
   if (!dossier) return <Status failure={failure} reload={reload} />;
   return (
     <View style={{ gap: 16 }}>
       {!!failure && <Status failure={failure} reload={reload} />}
-      <Missions member={member} dossier={dossier} />
-      <Label weight="heavy">Service record</Label>
-      <Evidence dossier={dossier} />
+      {training ? (
+        <Missions member={member} dossier={dossier} />
+      ) : (
+        <Evidence rows={dossier.evidence} member={member} />
+      )}
     </View>
   );
 }

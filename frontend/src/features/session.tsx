@@ -54,6 +54,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [systemStill, setSystemStill] = useState(true);
   const [draft, setDraft] = useState('');
   const [intent, setIntent] = useState<Intent>();
+  const [reviews,setReviews]=useState<Record<string,{status:string; correction?:string}>>({});
   const [references, setReferences] = useState<DraftReference[]>([]);
   const [origin, setOrigin] = useState<{ id: string; tab: string; name: string }>();
   function clearDraft() {
@@ -337,7 +338,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     prefer,
     intent,
     setIntent,
-    references,
+    reviews,setReviews,references,
     setReferences,
     origin,
     setOrigin,

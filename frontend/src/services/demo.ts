@@ -207,7 +207,7 @@ export function createDemo(): PrecinctService {
             : 'Got it, Detective. Your note is in the session log.';
       const report = { id, text, mood, reply, flagged: false, createdAt: new Date().toISOString() };
       const match = /scroll(?:ing)?|social media/i.test(text);
-      if (match) evidence.unshift({ id, quote: text, day: report.createdAt.slice(0, 10) });
+      if (match) evidence.unshift({ id, reportId:id,quote: text,day:new Date().toLocaleDateString('sv-SE'),at:report.createdAt });
       const habit = { key: 'scroll', kind: 'bad' as const, label: scrollfather.habit };
       const leads: Lead[] =
         match && !opened

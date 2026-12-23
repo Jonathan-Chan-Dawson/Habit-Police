@@ -230,3 +230,15 @@ names and quotes stay out of report writes. Sending without context is
 explicit. A failed send keeps the draft. Changing accounts remounts it.
 Native tabs manage system insets. On web the tab bar reserves its own space.
 The measured HQ viewport excludes that space.
+
+### Pass 2 · Records
+
+The shared Clues and Timeline views in `features/cases/dossier.tsx` use
+`features/cases/evidence.ts` to count distinct source reports and dates
+within one character and clue. Wire evidence keeps the source ID, report
+date, timestamp and timezone when available. Missing reports stay explicitly
+unavailable. Demo group labels are fixture annotations. Live evidence has no
+normalized clue field, so only sightings are grouped. Corrections are
+session-only. A future correction write needs owner validation, scope, source
+IDs, status and revision. Server clean-day qualification needs review before
+claiming unrelated dates prove improvement. Rank thresholds match rules.py.

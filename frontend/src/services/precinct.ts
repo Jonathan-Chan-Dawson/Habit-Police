@@ -58,9 +58,18 @@ export type Lead = {
 };
 export type Update = { event: 'contained' | 'closed' | 'jailbreak' | 'rank_up'; member: Member };
 // Everything about one server character that the roster does not carry.
+export type EvidenceRow = {
+  id: string;
+  reportId?: string;
+  quote: string;
+  day: string;
+  at?: string;
+  zone?: string;
+  clue?: string;
+};
 export type Dossier = {
   triggers: string[];
-  evidence: { id: string; quote: string; day: string }[];
+  evidence: EvidenceRow[];
   missions: Mission[];
 };
 export type CaseEvent = {
@@ -88,6 +97,7 @@ export function addReference(items: DraftReference[], item: DraftReference) {
 export type ReportInput = { text: string; mood: Mood; timezone: string };
 export type Report = {
   visitor?: boolean;
+  day?: string;
   id: string;
   text: string;
   mood: Mood;

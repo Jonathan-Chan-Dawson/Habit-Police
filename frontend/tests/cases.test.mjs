@@ -175,3 +175,12 @@ test('the timer follows the start time and never leaves its range', () => {
   assert.equal(clock(240), '4:00');
   assert.equal(clock(9), '0:09');
 });
+
+test('clues count distinct report IDs, days and counterexamples separately', async () => {
+  const { groupClues } = await import('../src/features/cases/evidence.ts');
+  const row = { id:'1', reportId:'a', day:'2026-12-20', quote:'A late start', clue:'Late start' };
+  const groups = groupClues([row, {...row,id:'2'}, {...row,id:'3',reportId:'b',clue:'late start'},
+    {...row,id:'4',reportId:'c',day:'2026-12-21',clue:'Started early',quote:'I began early.'},
+    {...row,id:'5',reportId:undefined}]);
+  assert.deepEqual(groups.map(g=>[g.reports,g.days,g.entries.length]), [[2,1,3],[1,1,1]]);
+});
