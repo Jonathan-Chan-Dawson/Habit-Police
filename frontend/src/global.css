@@ -7,3 +7,13 @@
   --font-rounded: 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Meiryo, 'MS PGothic', sans-serif;
   --font-serif: Georgia, 'Times New Roman', serif;
 }
+
+textarea, [role="dialog"] * {
+  scrollbar-width: thin;
+  scrollbar-color: #6484ae #20324c;
+}
+textarea { color-scheme: dark; }
+[role="button"]:focus-visible, [role="checkbox"]:focus-visible, [role="tab"]:focus-visible, [role="radio"]:focus-visible {
+  outline: 2px solid #ffcc65;
+  outline-offset: -2px;
+}

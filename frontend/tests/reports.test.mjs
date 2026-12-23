@@ -321,3 +321,13 @@ test('demo keeps synthetic notes isolated and resets on reload', async () => {
   assert.equal(receipt.reports[0].mood, 5);
   assert.equal((await demo.load()).reports.length, 0);
 });
+
+test('draft context keeps order and scopes duplicate IDs by source', async () => {
+  const { addReference, referenceKey } = await import('../src/services/precinct.ts');
+  const rows = ['suspect', 'recruit', 'report', 'mission'].map(kind => ({
+    kind, id: 'shared-id', title: kind, preview: 'local only',
+  }));
+  const items = [...rows, rows[0], rows[1]].reduce(addReference, []);
+  assert.deepEqual(items, rows);
+  assert.equal(new Set(items.map(referenceKey)).size, 4);
+});

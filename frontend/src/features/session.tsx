@@ -34,8 +34,9 @@ export type Panel =
   | 'Reaction'
   | 'Demo & AI'
   | 'Ask Bean'
-  | 'Add reference'
-  | 'Reference'
+  | 'Jail'
+  | 'Academy'
+  | 'Context'
   | 'Review send';
 const labels = {
   demo: 'Demo · Session only',
@@ -53,7 +54,16 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [systemStill, setSystemStill] = useState(true);
   const [draft, setDraft] = useState('');
   const [intent, setIntent] = useState<Intent>();
-  const [reference, setReference] = useState<DraftReference>();
+  const [references, setReferences] = useState<DraftReference[]>([]);
+  const [origin, setOrigin] = useState<{ id: string; tab: string; name: string }>();
+  function clearDraft() {
+    setDraft('');
+    setReferences([]);
+    setIntent(undefined);
+    setMood(undefined);
+    setOrigin(undefined);
+    setFailure('');
+  }
   const [mood, setMood] = useState<Mood>();
   const [reply, setReply] = useState<OfficerResponse>();
   const [failure, setFailure] = useState('');
@@ -238,10 +248,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     setOutcome(undefined);
     setReply(response);
     setUncertain(undefined);
-    setDraft('');
-    setIntent(undefined);
-    setReference(undefined);
-    setMood(undefined);
+    clearDraft();
     setPanel('Reaction');
   }
   async function submit() {
@@ -330,8 +337,14 @@ function useSessionState(service: PrecinctService, owner: string) {
     prefer,
     intent,
     setIntent,
-    reference,
-    setReference,
+    references,
+    setReferences,
+    origin,
+    setOrigin,
+    resetPreferences: () => prefer(defaults),
+    clearDraft: () => {
+      if (!locked.current && !uncertain) clearDraft();
+    },
     draft,
     setDraft,
     mood,
@@ -362,7 +375,9 @@ type SessionProps = {
 };
 export function SessionProvider(props: SessionProps) {
   // Changing accounts discards drafts, in-flight results and history together.
-  return <AccountSession key={props.account?.userId ?? 'guest'} {...props} />;
+  return (
+    <AccountSession key={props.account ? 'account:' + props.account.userId : 'guest'} {...props} />
+  );
 }
 function AccountSession({ children, service, account }: SessionProps) {
   const [source] = useState(() => service ?? configuredService(account));

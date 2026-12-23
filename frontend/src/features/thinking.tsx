@@ -7,6 +7,7 @@ export const dialogue = {
   return: [
     'Welcome back. Your chair has been promoted.',
     'The stapler confessed. Long story.',
+    'Welcome back. I kept your desk warm.',
     'I saved your place. The printer ate the bookmark.',
   ],
   greeting: [
@@ -14,12 +15,12 @@ export const dialogue = {
     "You bring the story. I'll draw the little arrows.",
     "The desk is clear. Please don't open the drawer.",
   ],
-  tap: ['Yes, Detective?', 'Badge inspection?', 'Reporting for forehead duty.'],
+  tap: ['Yes, Detective?', 'Fingerprint received, Detective.', 'Reporting for forehead duty.'],
   repeat: [
     'We have enough fingerprints.',
     "I'm going to need a tiny windshield wiper.",
     'The forehead has declined further comment.',
-    'Another print. Same tiny suspect.',
+    'Fingerprint match. Still you.',
   ],
   Mission: ['How much time can we commandeer?', 'One small assignment. Minimal paperwork.'],
   Advice: ["Let's find the part that feels hardest.", 'Want a practical idea or a minute to talk?'],

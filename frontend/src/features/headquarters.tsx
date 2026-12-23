@@ -10,137 +10,118 @@ import { colors, palette } from '@/constants/precinct';
 import type { Member } from '@/services/precinct';
 import { useSession } from './session';
 import { currentLevel, useDemoRevision } from './academy/demo-progress';
-import {
-  getAcademyPortrait,
-  getJailPortrait,
-  getJailCaseStage,
-  useJailMissionRevision,
-} from './jail/mission-state';
+import { getJailCaseStage, useJailMissionRevision } from './jail/mission-state';
 import { dialogue, Pondering, ThinkingNotes } from './thinking';
 
-type Department = Member['kind'];
-function Previews({ open, setOpen }: { open?: Department; setOpen: (value?: Department) => void }) {
+function Previews() {
+  const { roster, setPanel } = useSession();
+  const { width, fontScale } = useWindowDimensions();
+  const stacked = width < 350 || fontScale > 1.18;
+  return (
+    <View style={[row, { gap: 10, alignItems: 'stretch' }]}>
+      {(['jail', 'academy'] as const).map((kind) => {
+        const jail = kind === 'jail';
+        const title = jail ? 'Jail' : 'Academy';
+        const count = roster.filter((m) => m.kind === kind).length;
+        const color = palette[kind].accent;
+        return (
+          <Button
+            key={kind}
+            accessibilityLabel={title + ' preview, ' + count}
+            onPress={() => {
+              Keyboard.dismiss();
+              setPanel(title);
+            }}
+            style={[
+              row,
+              {
+                flex: 1,
+                flexWrap: 'wrap',
+                gap: 7,
+                paddingHorizontal: 10,
+                paddingVertical: 10,
+                borderRadius: 18,
+                borderWidth: 1,
+                borderColor: color + '42',
+                backgroundColor: jail ? '#302d34' : '#193537',
+              },
+              stacked && { flexDirection: 'column' },
+            ]}
+          >
+            <Insignia kind={kind} size={width < 380 ? 30 : 34} />
+            <View style={stacked ? { alignItems: 'center' } : { flexGrow: 1, maxWidth: '100%' }}>
+              <Label size={16} weight="heavy" color={color}>
+                {title}
+              </Label>
+              <Label size={13} color={colors.paper}>
+                {count} {jail ? 'suspect' : 'recruit'}
+                {count === 1 ? '' : 's'}
+              </Label>
+            </View>
+            {!stacked && <Icon name="right" size={14} color={color} />}
+          </Button>
+        );
+      })}
+    </View>
+  );
+}
+
+export function DepartmentPreview({ kind }: { kind: Member['kind'] }) {
   useDemoRevision();
   useJailMissionRevision();
-  const { roster: members, connected } = useSession();
-  const { width, fontScale } = useWindowDimensions();
-  const stacked = width < 345 || fontScale > 1.2;
-
+  const { roster, connected, setPanel } = useSession();
+  const members = roster.filter((m) => m.kind === kind);
+  const jail = kind === 'jail';
+  const accent = palette[kind].accent;
   return (
-    <View style={{ gap: 8 }}>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        {(['jail', 'academy'] as const).map((kind) => {
-          const jail = kind === 'jail';
-          const count = members.filter((m) => m.kind === kind).length;
-          const expanded = open === kind;
-          return (
-            <Button
-              key={kind}
-              accessibilityState={{ expanded }}
-              onPress={() => setOpen(expanded ? undefined : kind)}
-              style={[
-                row,
-                stacked ? { flexDirection: 'column' } : { flexWrap: 'wrap' },
-                {
-                  flex: 1,
-                  borderRadius: 18,
-                  backgroundColor: palette.hq.panel,
-                  paddingVertical: 14,
-                  paddingLeft: width < 380 ? 9 : 12,
-                  paddingRight: stacked ? 9 : 28,
-                  gap: 6,
-                  borderColor: expanded ? palette[kind].accent : colors.line,
-                  borderWidth: 1,
-                },
-              ]}
-            >
-              <Insignia kind={kind} size={width < 380 ? 30 : 35} />
-              <View style={stacked ? { alignItems: 'center' } : { flexGrow: 1, maxWidth: '100%' }}>
-                <Label size={16} weight="heavy">
-                  {jail ? 'Jail' : 'Academy'}
-                </Label>
-                <Label size={13} color={colors.muted}>
-                  {count} {jail ? 'suspect' : 'recruit'}
-                  {count === 1 ? '' : 's'}
-                </Label>
-              </View>
-              <View style={{ position: 'absolute', right: 9, alignSelf: 'center' }}>
-                <Icon name={expanded ? 'up' : 'down'} size={14} color={colors.muted} />
-              </View>
-            </Button>
-          );
-        })}
-      </View>
-      {open && (
-        <View
-          style={{
-            backgroundColor: palette.hq.panel,
-            borderRadius: 16,
-            paddingHorizontal: 14,
-            paddingTop: 6,
-          }}
-        >
-          {!members.some((m) => m.kind === open) && (
-            <Label size={14} color={colors.muted} style={{ paddingVertical: 10 }}>
-              {open === 'jail'
-                ? 'No open files. Report a recurring habit to start a trail.'
-                : 'No recruits yet. Tell Bean about something you practiced.'}
-            </Label>
-          )}
-          {members
-            .filter((m) => m.kind === open)
-            .slice(0, 2)
-            .map((m) => (
-              <Button
-                key={m.id}
-                style={[row, { paddingVertical: 4 }]}
-                onPress={() => {
-                  setOpen(undefined);
-                  router.push({ pathname: '/character', params: { id: m.id } });
-                }}
-              >
-                <CasePortrait
-                  member={
-                    connected || m.leadId
-                      ? m
-                      : {
-                          ...m,
-                          portrait:
-                            m.kind === 'jail'
-                              ? getJailPortrait(m.id, m.portrait)
-                              : getAcademyPortrait(m.id, m.portrait),
-                        }
-                  }
-                  size={40}
-                />
-                <Label size={14} weight="bold" style={{ flex: 1 }}>
-                  {m.name}
-                </Label>
-                <Label color={colors.muted} size={13}>
-                  {m.kind === 'jail'
-                    ? connected
-                      ? m.stage
-                      : getJailCaseStage(m.id, m.stage)
-                    : m.source === 'server'
-                      ? m.rank
-                      : `Level ${currentLevel(m.id, m.level)}`}
-                </Label>
-              </Button>
-            ))}
-          <Button
-            style={[row, { borderTopWidth: 1, borderColor: colors.line }]}
-            onPress={() => {
-              setOpen(undefined);
-              router.navigate(open === 'jail' ? '/jail' : '/academy');
-            }}
-          >
-            <Label weight="bold" size={14} color={palette[open].accent}>
-              See all {open === 'jail' ? 'suspects' : 'recruits'}
-            </Label>
-            <Icon name="right" size={14} color={palette[open].accent} />
-          </Button>
-        </View>
+    <View style={{ gap: 6 }}>
+      {!members.length && (
+        <Label color={colors.muted}>
+          {jail
+            ? 'No suspects on file. Tell Bean about a recurring habit.'
+            : 'No recruits yet. Tell Bean what you practiced.'}
+        </Label>
       )}
+      {members.slice(0, 3).map((m) => (
+        <Button
+          key={m.id}
+          onPress={() => {
+            setPanel(undefined);
+            router.push({ pathname: '/character', params: { id: m.id } });
+          }}
+          style={[row, { paddingVertical: 9, borderBottomWidth: 1, borderColor: colors.line }]}
+        >
+          <View style={{ overflow: 'hidden', borderRadius: 13 }}>
+            <CasePortrait member={m} size={54} />
+          </View>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Label weight="heavy">{m.name}</Label>
+            <Label color={colors.muted} size={13}>
+              {m.habit} ·{' '}
+              {m.kind === 'jail'
+                ? connected
+                  ? m.stage
+                  : getJailCaseStage(m.id, m.stage)
+                : m.source === 'server'
+                  ? m.rank
+                  : 'Level ' + currentLevel(m.id, m.level)}
+            </Label>
+          </View>
+          <Icon name="right" color={accent} size={18} />
+        </Button>
+      ))}
+      <Button
+        style={[row, center, { backgroundColor: accent + '18', borderRadius: 15, marginTop: 8 }]}
+        onPress={() => {
+          setPanel(undefined);
+          router.navigate(jail ? '/jail' : '/academy');
+        }}
+      >
+        <Label weight="heavy" color={accent}>
+          {jail ? 'Open Jail' : 'Open Academy'} · {members.length}
+        </Label>
+        <Icon name="right" color={accent} size={16} />
+      </Button>
     </View>
   );
 }
@@ -152,7 +133,7 @@ function Bean({ size, hotline, toggle }: { size: number; hotline: boolean; toggl
     reply,
     draft,
     mood,
-    reference,
+    references,
     intent,
     setPanel,
     preferences: { humor },
@@ -183,7 +164,7 @@ function Bean({ size, hotline, toggle }: { size: number; hotline: boolean; toggl
   const quiet =
     !!draft.trim() ||
     !!reply?.flagged ||
-    !!reference ||
+    references.length > 0 ||
     !!failure ||
     !!uncertain ||
     (mood !== undefined && mood < 2);
@@ -206,15 +187,15 @@ function Bean({ size, hotline, toggle }: { size: number; hotline: boolean; toggl
   const ring = {
     position: 'absolute',
     bottom: Math.round(size * 0.06),
-    height: 48,
-    width: 48,
-    borderRadius: 24,
+    height: 50,
+    width: 50,
+    borderRadius: 25,
     borderWidth: 1.5,
   } as const;
   const radio = palette.academy.accent;
   return (
     <>
-      <View style={[center, { width: size + 82, maxWidth: '100%' }]}>
+      <View style={[center, { width: size + 90, maxWidth: '100%' }]}>
         {hotline &&
           [1.1, 0.99].map((scale) => (
             <View
@@ -257,10 +238,10 @@ function Bean({ size, hotline, toggle }: { size: number; hotline: boolean; toggl
               style={[
                 center,
                 ring,
-                { left: 0, backgroundColor: '#383444', borderColor: '#94764b' },
+                { left: 0, backgroundColor: '#324e7c', borderColor: '#739feb' },
               ]}
             >
-              <Icon name="ask" color={colors.gold} size={25} />
+              <Icon name="ask" color="#d8eaff" size={26} />
             </Button>
             <Button
               disabled={pending || !!uncertain}
@@ -274,7 +255,7 @@ function Bean({ size, hotline, toggle }: { size: number; hotline: boolean; toggl
               style={[
                 center,
                 ring,
-                { right: 0, backgroundColor: '#203d43', borderColor: '#40716c' },
+                { right: 0, backgroundColor: '#1f4449', borderColor: '#51958b' },
               ]}
             >
               <Icon name="phone" color={radio} size={23} />
@@ -286,9 +267,9 @@ function Bean({ size, hotline, toggle }: { size: number; hotline: boolean; toggl
         <View style={{ width: 8, height: 8, backgroundColor: radio, borderRadius: 4 }} />
         <Label
           size={13}
-          color={hotline ? radio : colors.muted}
+          color={hotline ? radio : colors.blue}
           weight="bold"
-          style={{ letterSpacing: 1.4 }}
+          style={{ letterSpacing: 1.9 }}
         >
           {hotline ? 'OFFICER HOTLINE' : 'OFFICER BEAN'}
         </Label>
@@ -317,14 +298,14 @@ function Bean({ size, hotline, toggle }: { size: number; hotline: boolean; toggl
                     width: 4,
                     borderRadius: 3,
                     backgroundColor: radio,
-                    opacity: 0.4 + height / 55,
+                    opacity: 0.28 + height / 70,
                   }}
                 />
               ),
             )}
           </View>
           <Label weight="bold" color={radio}>
-            Voice preview · No call connected
+            Preview • no call connected
           </Label>
           <Button
             onPress={toggle}
@@ -355,7 +336,7 @@ export default function Headquarters() {
     modeLabel,
     uncertain,
     draft,
-    reference,
+    references,
     intent,
     preferences,
     reply,
@@ -363,7 +344,7 @@ export default function Headquarters() {
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [focused, focus] = useState(false);
   const [hotline, setHotline] = useState(false);
-  const [open, setOpen] = useState<Department>();
+
   const [viewport, setViewport] = useState(0);
   const [composer, setComposer] = useState(0);
   const { height, width, fontScale } = useWindowDimensions();
@@ -375,20 +356,25 @@ export default function Headquarters() {
     if (focused) scroll.current?.scrollToEnd({ animated: false });
   }, [focused, viewport, composer]);
   const leads = !pending && !reply?.flagged && !!data?.leads.length && !hotline;
-  const space =
-    (viewport || height - 144) - (visitorAvailable ? 44 : 18) - (leads ? 44 : 0) - (open ? 145 : 0);
+  // The navigator already reserves its bar and safe area. Use the measured
+  // scroll viewport once instead of guessing the height of a device's tabs.
+  const available = viewport || height;
+  const compact = focused && available < 500;
+  const space = available - (visitorAvailable ? 44 : 18) - (leads ? 44 : 0);
   const size = hotline
-    ? Math.max(130, Math.min(width * 0.72, 267, space - 375))
+    ? Math.max(146, Math.min(width * 0.72, 267, space - 350))
     : Math.max(
-        focused ? 88 : 112,
+        compact ? 94 : 156,
         Math.min(
-          267,
-          width * 0.74,
+          274,
+          width * 0.73,
           space -
             (composer || 200) -
-            120 -
-            65 * fontScale -
-            (pending || intent || reference || preferences.humor === 'High' ? 22 : 0),
+            (compact ? 36 : 107) -
+            66 * fontScale -
+            (pending || (!draft && !references.length && (intent || preferences.humor === 'High'))
+              ? 20
+              : 0),
         ),
       );
   return (
@@ -397,9 +383,9 @@ export default function Headquarters() {
       onLayout={(e) => setViewport(e.nativeEvent.layout.height)}
       onContentSizeChange={reveal}
       title="Habit Police"
-      contentContainerStyle={{ gap: open ? 5 : 9, paddingBottom: 8 }}
+      contentContainerStyle={{ gap: 8, paddingBottom: 10 }}
     >
-      <Previews open={open} setOpen={setOpen} />
+      {!compact && <Previews />}
       <View style={[center, { flexGrow: 1, paddingVertical: 3 }]}>
         <Bean size={size} hotline={hotline} toggle={() => setHotline((v) => !v)} />
         {leads && (
@@ -425,7 +411,7 @@ export default function Headquarters() {
         <Button
           accessibilityLabel="Demo & AI"
           onPress={() => setPanel('Demo & AI')}
-          style={[row, center, { gap: 6 }]}
+          style={[row, center, { gap: 6, alignSelf: 'center', paddingHorizontal: 16 }]}
         >
           <Icon name="info" size={16} color={colors.blue} />
           <Label size={13} weight="bold" color={colors.blue}>

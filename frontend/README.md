@@ -217,3 +217,16 @@ These screenshots use synthetic data. Connected checks used localhost FastAPI,
 temporary PostgreSQL and the test suite’s FakeModel with one qualifying day
 configured for the walkthrough. The production model and shared login were
 outside that test.
+
+## V3 integration notes
+
+### Pass 1 · Context and navigation
+
+HQ and profile entry points share one in-memory draft. The context picker
+uses ordered pairs such as `[{"kind":"suspect","id":"later"},{"kind":"recruit","id":"focus"}]`.
+These are fixture IDs. For Passes 3 and 4 use the account's IDs, deduplicate
+by both fields and authorize each ID server-side. Local previews, origin tab,
+names and quotes stay out of report writes. Sending without context is
+explicit. A failed send keeps the draft. Changing accounts remounts it.
+Native tabs manage system insets. On web the tab bar reserves its own space.
+The measured HQ viewport excludes that space.

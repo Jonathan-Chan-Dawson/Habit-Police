@@ -261,9 +261,9 @@ export function CharacterProfile() {
     );
   if (m.kind === 'jail')
     return connected || m.leadId ? (
-      <LiveCaseFile key={m.id} suspect={m} missions={tab === 'missions'} />
+      <LiveCaseFile key={m.id} suspect={m} missions={tab === 'missions'} evidence={tab === 'evidence'} />
     ) : (
-      <CaseFile key={m.id} suspect={m} missions={tab === 'missions'} />
+      <CaseFile key={m.id} suspect={m} missions={tab === 'missions'} evidence={tab === 'evidence'} />
     );
   const theme = palette[m.kind];
   if (!connected) ensureAcademyPortrait(m.id, m.portrait);

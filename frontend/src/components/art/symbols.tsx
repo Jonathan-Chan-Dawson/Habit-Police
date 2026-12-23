@@ -10,7 +10,10 @@ export function Star({ x, y, size, color }: { x: number; y: number; size: number
 }
 const paths = {
   plus: 'M5 12h14M12 5v14',
-  ask: 'M9 19l-5 3 1-6a9 8 0 1 1 4 3ZM9.5 9a2.6 2.6 0 1 1 4 2.2Q12 12 12 13M12 16v.1',
+  ask: 'M14 4H9a7 7 0 0 0-5 12l-1 5 5-2h5a8 8 0 0 0 8-8M17 2l1.4 3.6L22 7l-3.6 1.4L17 12l-1.4-3.6L12 7l3.6-1.4Z M7 12h4',
+  clip: 'M20 11L11 20A5.7 5.7 0 0 1 3 12l9-9a4 4 0 0 1 6 6l-9 9a2 2 0 0 1-3-3l8-8',
+  check: 'M5 12l5 5L20 6',
+  history: 'M3 10a9 9 0 1 1 1 7M3 4v6h6M12 7v5l4 2',
   phone: 'M4 3h4l2 5-3 2q2 5 7 7l2-3 5 2v4q0 2-3 1C10 20 4 14 3 6Q2 3 4 3Z',
   search: 'M17 10a7 7 0 1 1-14 0a7 7 0 1 1 14 0Zm-2 5 6 6',
   idea: 'M9 17c0-4-4-4-4-9a7 7 0 0 1 14 0c0 5-4 5-4 9ZM10 21h4',
@@ -26,8 +29,8 @@ const paths = {
   profile: 'M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 1 1 16 0',
   settings:
     'M3 6h4m4 0h10M3 18h10m4 0h4M7 6a2 2 0 1 0 4 0a2 2 0 1 0-4 0M13 18a2 2 0 1 0 4 0a2 2 0 1 0-4 0',
-  jail: 'M5 10h14q2 0 2 2v8q0 2-2 2H5q-2 0-2-2v-8q0-2 2-2M7 10V7a5 5 0 0 1 10 0v3M12 15v2',
-  academy: 'M3 2h6l4 7M21 2h-6l-4 7M3 2l5 9m13-9-5 9M5.5 15.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0-13 0',
+  jail: 'M21 10V8a2 2 0 0 0-2-2h-7L9 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h6M2 9h9M14 15v-2a3 3 0 0 1 6 0v2M13 15h8v6h-8z',
+  academy: 'M12 2L3 6v5q0 7 9 11 9-4 9-11V6Z M8 11l4-3 4 3M8 15l4-3 4 3',
   hq: 'M12 2L3 6v5Q3 18 12 22Q21 18 21 11V6Z',
 };
 export function Icon({
@@ -44,14 +47,12 @@ export function Icon({
       <Path
         d={paths[name]}
         stroke={color}
-        strokeWidth="2"
+        strokeWidth="1.9"
         fill="none"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
-      {(name === 'hq' || name === 'academy') && (
-        <Star x={12} y={name === 'hq' ? 11 : 15.5} size={name === 'hq' ? 5 : 4} color={color} />
-      )}
+      {name === 'hq' && <Star x={12} y={11} size={5} color={color} />}
     </Svg>
   );
 }

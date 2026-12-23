@@ -25,10 +25,10 @@ export default function AppTabs() {
         },
         tabBarLabelStyle: { fontFamily: typeface.bold, fontSize: 13 },
         tabBarStyle: {
-          height: 82 + bottom,
-          paddingTop: 9,
+          height: 76 + bottom,
+          paddingTop: 6,
           paddingHorizontal: Math.max(12, (width - column.maxWidth) / 2 + 12),
-          paddingBottom: 9 + bottom,
+          paddingBottom: 6 + bottom,
           backgroundColor: theme.bg,
           borderTopColor: colors.line,
           boxShadow: 'none',

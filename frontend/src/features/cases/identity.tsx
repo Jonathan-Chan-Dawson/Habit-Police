@@ -1,3 +1,4 @@
+import { getJailPortrait, getAcademyPortrait, useJailMissionRevision } from '../jail/mission-state';
 import { Image, View } from 'react-native';
 import { Portrait } from '@/components/art/portrait';
 import { Label, row } from '@/components/ui';
@@ -23,9 +24,17 @@ export function usePhase(member: Member) {
 }
 export function CasePortrait({ member, size }: { member: Member; size: number }) {
   const phase = usePhase(member);
+  useJailMissionRevision();
+  const { connected } = useSession();
+  const portrait =
+    connected || member.leadId
+      ? member.portrait
+      : member.kind === 'jail'
+        ? getJailPortrait(member.id, member.portrait)
+        : getAcademyPortrait(member.id, member.portrait);
   // Each sprite sheet uses the same quadrants. User-selected portraits take precedence.
-  const cell = ['later', 'snooze', 'cloud', 'scroll'].indexOf(member.portrait);
-  if (!phase || cell < 0) return <Portrait face={member.portrait} size={size} />;
+  const cell = ['later', 'snooze', 'cloud', 'scroll'].indexOf(portrait);
+  if (!phase || cell < 0) return <Portrait face={portrait} size={size} />;
   return (
     <View style={{ width: size, height: size, overflow: 'hidden' }}>
       <Image

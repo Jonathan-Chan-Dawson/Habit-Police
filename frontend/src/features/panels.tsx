@@ -1,7 +1,16 @@
-import { ComposerPanel } from './composer';
+import { DepartmentPreview } from './headquarters';
+import { ContextPicker, ComposerPanel } from './composer';
 import { CasePortrait } from './cases/identity';
 import { router } from 'expo-router';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import {
+  useWindowDimensions,
+  KeyboardAvoidingView,
+  Platform,
+  Modal,
+  Pressable,
+  ScrollView,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/art/symbols';
 import { Reply, ReportHistory } from './reports';
@@ -156,25 +165,38 @@ export function Panels() {
   const { panel, setPanel, motion, visitorAvailable, reveal } = useSession();
   const { bottom, top } = useSafeAreaInsets();
   const close = () => setPanel(undefined);
+  const { width, height } = useWindowDimensions();
+  const wide = width >= 680;
   if (!panel) return null;
-  const composer =
-    panel === 'Ask Bean' ||
-    panel === 'Reference' ||
-    panel === 'Add reference' ||
-    panel === 'Review send';
+  const composer = panel === 'Ask Bean' || panel === 'Review send';
   const menu = panel === 'Menu',
     reaction = panel === 'Reaction' || panel === 'Discovery';
+  const dispatch = panel === 'Missions' || panel === 'Case History' || panel === 'Police Report';
+  const title = dispatch
+    ? 'Dispatch'
+    : reaction
+      ? 'Officer Bean'
+      : panel === 'Review send'
+        ? 'Review report'
+        : panel === 'Context'
+          ? 'Attach context'
+          : panel;
+  const full = dispatch || panel === 'Context';
   return (
     <Modal transparent animationType={motion ? 'fade' : 'none'} onRequestClose={close}>
-      <View
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{
           flex: 1,
-          justifyContent: 'flex-end',
-          paddingTop: top + 20,
-          backgroundColor: '#070d19ae',
+          justifyContent: wide ? 'center' : 'flex-end',
+          paddingTop: top + 12,
+          paddingBottom: wide ? 12 : 0,
+          backgroundColor: '#060d1bc9',
         }}
       >
         <Pressable
+          accessible={false}
+          focusable={false}
           accessibilityLabel="Dismiss"
           onPress={close}
           style={{ position: 'absolute', inset: 0 }}
@@ -184,79 +206,111 @@ export function Panels() {
             column,
             {
               backgroundColor: '#1d2c44',
+              borderWidth: 1,
+              borderColor: '#344962',
+              maxWidth: wide ? (full ? 590 : 440) : '100%',
+              borderRadius: wide ? 26 : 0,
+              height: full ? Math.min(height - top - 24, wide ? 710 : height * 0.9) : undefined,
               borderTopLeftRadius: 26,
               borderTopRightRadius: 26,
               maxHeight: '100%',
-              padding: 20,
-              paddingBottom: bottom + 22,
+              paddingHorizontal: 18,
+              paddingTop: 14,
+              paddingBottom: bottom + 16,
             },
           ]}
         >
           <View style={[row, { justifyContent: 'space-between', marginBottom: 12 }]}>
-            <Label weight="heavy" size={21}>
-              {menu
-                ? 'Menu'
-                : reaction
-                  ? 'Officer Bean'
-                  : composer || panel === 'Demo & AI'
-                    ? panel
-                    : 'Dispatch'}
-            </Label>
-            <Button style={[center, { width: 44 }]} onPress={close} accessibilityLabel="Close">
+            <View style={[row, { flex: 1 }]}>
+              <Icon
+                name={
+                  dispatch
+                    ? 'missions'
+                    : panel === 'Context'
+                      ? 'clip'
+                      : panel === 'Jail'
+                        ? 'jail'
+                        : panel === 'Academy'
+                          ? 'academy'
+                          : menu
+                            ? 'hq'
+                            : panel === 'Demo & AI'
+                              ? 'info'
+                              : 'ask'
+                }
+                color={
+                  panel === 'Jail' ? colors.gold : panel === 'Academy' ? '#76e2bc' : colors.blue
+                }
+              />
+              <Label weight="heavy" size={21} style={{ flex: 1 }}>
+                {title}
+              </Label>
+            </View>
+            <Button
+              style={[center, { width: 44, backgroundColor: '#293d59', borderRadius: 22 }]}
+              onPress={close}
+              accessibilityLabel="Close"
+            >
               <Icon name="close" />
             </Button>
           </View>
-          {!composer && !menu && !reaction && panel !== 'Demo & AI' && (
+          {dispatch && (
             <View style={{ marginBottom: 12 }}>
               <Segments items={sections} current={panel} onChange={setPanel} />
             </View>
           )}
-          <ScrollView key={panel} keyboardShouldPersistTaps="handled">
-            {composer ? (
-              <ComposerPanel />
-            ) : menu ? (
-              <>
-                {visitorAvailable && (
+          {panel === 'Context' ? (
+            <ContextPicker />
+          ) : (
+            <ScrollView key={panel} keyboardShouldPersistTaps="handled">
+              {panel === 'Jail' || panel === 'Academy' ? (
+                <DepartmentPreview kind={panel === 'Jail' ? 'jail' : 'academy'} />
+              ) : composer ? (
+                <ComposerPanel />
+              ) : menu ? (
+                <>
+                  {visitorAvailable && (
+                    <ListLink
+                      icon={<Icon name="info" color={colors.blue} />}
+                      title="Demo & AI"
+                      onPress={() => setPanel('Demo & AI')}
+                    />
+                  )}
                   <ListLink
-                    icon={<Icon name="info" color={colors.blue} />}
-                    title="Demo & AI"
-                    onPress={() => setPanel('Demo & AI')}
+                    icon={<Icon name="profile" color={colors.gold} />}
+                    title="Profile"
+                    onPress={() => {
+                      close();
+                      router.push('/profile');
+                    }}
                   />
-                )}
-                <ListLink
-                  icon={<Icon name="profile" color={colors.gold} />}
-                  title="Profile"
-                  onPress={() => {
-                    close();
-                    router.push('/profile');
-                  }}
-                />
-                <ListLink
-                  icon={<Icon name="missions" color={colors.blue} />}
-                  title="Dispatch"
-                  onPress={() => setPanel('Missions')}
-                />
-                <ListLink
-                  icon={<Icon name="settings" />}
-                  title="Settings"
-                  onPress={() => {
-                    close();
-                    router.push('/settings');
-                  }}
-                />
-              </>
-            ) : panel === 'Demo & AI' ? (
-              <VisitorAccess />
-            ) : panel === 'Discovery' && reveal ? (
-              <Reveal member={reveal} onOpen={close} />
-            ) : reaction ? (
-              <Reply />
-            ) : (
-              <Dispatch />
-            )}
-          </ScrollView>
+                  <ListLink
+                    icon={<Icon name="missions" color={colors.blue} />}
+                    title="Dispatch"
+                    onPress={() => setPanel('Missions')}
+                  />
+                  <ListLink
+                    icon={<Icon name="settings" />}
+                    title="Settings"
+                    onPress={() => {
+                      close();
+                      router.push('/settings');
+                    }}
+                  />
+                </>
+              ) : panel === 'Demo & AI' ? (
+                <VisitorAccess />
+              ) : panel === 'Discovery' && reveal ? (
+                <Reveal member={reveal} onOpen={close} />
+              ) : reaction ? (
+                <Reply />
+              ) : (
+                <Dispatch />
+              )}
+            </ScrollView>
+          )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

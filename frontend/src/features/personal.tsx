@@ -108,6 +108,14 @@ export function Settings() {
     setStill,
     suggestions,
     setSuggestions,
+    resetPreferences,
+    clearDraft,
+    pending,
+    uncertain,
+    draft,
+    mood,
+    references,
+    intent,
     preferences,
     prefer,
     modeLabel,
@@ -115,8 +123,16 @@ export function Settings() {
     visitorAvailable,
     setPanel,
   } = useSession();
+  const [reset, confirm] = useState<'preferences' | 'draft'>();
   const [advanced, setAdvanced] = useState(false);
-  const card = { padding: 16, gap: 12, borderRadius: 20, backgroundColor: palette.hq.panel };
+  const card = {
+    padding: 16,
+    gap: 12,
+    borderRadius: 20,
+    backgroundColor: '#202f48',
+    borderWidth: 1,
+    borderColor: colors.line,
+  };
   return (
     <Screen title="Settings" back>
       <View style={[row, { paddingHorizontal: 8 }]}>
@@ -126,7 +142,7 @@ export function Settings() {
             Officer & AI
           </Label>
           <Label color={colors.muted} size={14}>
-            These settings change Bean’s local prompts and layout. AI replies stay the same.
+            Personalize Bean on this device. Generated replies stay the same.
           </Label>
         </View>
       </View>
@@ -145,10 +161,10 @@ export function Settings() {
         />
         <Label size={14} color={colors.muted}>
           {preferences.guidance === 'Quick'
-            ? 'A compact composer without extra hints.'
+            ? 'Skip report starters. Ask Bean can still offer a prompt.'
             : preferences.guidance === 'Balanced'
-              ? 'Starters step aside once you begin typing.'
-              : 'Keep starters and a writing tip in view as you type.'}
+              ? 'Suggestions step aside when you type.'
+              : 'Keep a writing tip in view as you type.'}
         </Label>
         <View style={[row, { minHeight: 44 }]}>
           <Label style={{ flex: 1 }}>Show report suggestions</Label>
@@ -174,7 +190,10 @@ export function Settings() {
       <Button
         accessibilityState={{ expanded: advanced }}
         style={[row, { justifyContent: 'space-between', paddingHorizontal: 10 }]}
-        onPress={() => setAdvanced(!advanced)}
+        onPress={() => {
+          confirm(undefined);
+          setAdvanced(!advanced);
+        }}
       >
         <Label weight="heavy">Advanced</Label>
         <Icon name={advanced ? 'up' : 'down'} />
@@ -202,6 +221,50 @@ export function Settings() {
               icon={<Icon name="info" color={colors.blue} />}
               onPress={() => setPanel('Demo & AI')}
             />
+          )}
+          {reset ? (
+            <View style={{ gap: 8 }}>
+              <Label>
+                {reset === 'draft'
+                  ? 'Discard this draft, mood and attachments?'
+                  : 'Restore defaults and clear your local detective name? Reports stay intact.'}
+              </Label>
+              <View style={row}>
+                <Button onPress={() => confirm(undefined)} style={[center, { flex: 1 }]}>
+                  <Label>Cancel</Label>
+                </Button>
+                <Button
+                  disabled={reset === 'draft' && (pending || !!uncertain)}
+                  style={[center, { flex: 1, backgroundColor: colors.gold, borderRadius: 14 }]}
+                  onPress={() => {
+                    if (reset === 'draft') clearDraft();
+                    else resetPreferences();
+                    confirm(undefined);
+                  }}
+                >
+                  <Label color={colors.ink} weight="heavy">
+                    Confirm
+                  </Label>
+                </Button>
+              </View>
+            </View>
+          ) : (
+            <>
+              <ListLink
+                title="Reset local preferences"
+                icon={<Icon name="settings" />}
+                onPress={() => confirm('preferences')}
+              />
+              {!pending &&
+                !uncertain &&
+                !!(draft || mood !== undefined || references.length || intent) && (
+                  <ListLink
+                    title="Discard HQ draft"
+                    icon={<Icon name="close" />}
+                    onPress={() => confirm('draft')}
+                  />
+                )}
+            </>
           )}
         </View>
       )}

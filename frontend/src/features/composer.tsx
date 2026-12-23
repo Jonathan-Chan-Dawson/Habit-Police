@@ -3,6 +3,7 @@ import { useState, useRef, useLayoutEffect } from 'react';
 import {
   ActivityIndicator,
   Keyboard,
+  ScrollView,
   Platform,
   TextInput,
   View,
@@ -12,10 +13,17 @@ import { Icon } from '@/components/art/symbols';
 import { MoodPicker } from '@/components/mood';
 import { Button, Label, ListLink, center, row } from '@/components/ui';
 import { colors, palette, typeface } from '@/constants/precinct';
-import type { DraftReference, Member, Intent } from '@/services/precinct';
+import { CasePortrait } from './cases/identity';
+import {
+  addReference,
+  referenceKey,
+  type DraftReference,
+  type Member,
+  type Intent,
+} from '@/services/precinct';
 import { useSession } from './session';
 
-// Modes for Mission: Will Have to modify slightly
+// Prompts are local writing aids until the API accepts read-only questions.
 
 const modes = {
   Mission: {
@@ -40,173 +48,306 @@ const modes = {
     accent: '#c5adff',
   },
 } as const;
-const kinds = ['Case', 'Recruit', 'Mission', 'Recent report'] as const;
-const icons = {
-  Case: 'jail',
-  Recruit: 'academy',
-  Mission: 'missions',
-  'Recent report': 'send',
+const groups = {
+  suspect: { title: 'Suspects', icon: 'jail', accent: colors.gold, empty: 'No suspects on file.' },
+  recruit: {
+    title: 'Recruits',
+    icon: 'academy',
+    accent: palette.academy.accent,
+    empty: 'No recruits on file.',
+  },
+  mission: {
+    title: 'Open missions',
+    icon: 'missions',
+    accent: colors.blue,
+    empty: 'Nothing pending. Check Dispatch for leads.',
+  },
+  report: {
+    title: 'Recent reports',
+    icon: 'history',
+    accent: '#c8b5ff',
+    empty: 'Your first report will appear here.',
+  },
 } as const;
-function memberRef(m: Member): DraftReference {
+function memberRef(member: Member): DraftReference {
   return {
-    kind: m.kind === 'jail' ? 'Case' : 'Recruit',
-    id: m.id,
-    title: m.name,
-    preview: m.habit,
+    kind: member.kind === 'jail' ? 'suspect' : 'recruit',
+    id: member.id,
+    title: member.name,
+    preview: member.habit,
   };
 }
 
-export function AskAbout({ member }: { member: Member }) {
-  const { reference, setReference, pending, uncertain } = useSession();
-  const [confirm, setConfirm] = useState(false);
-  const next = memberRef(member);
+export function AskAbout({ member, tab = 'Overview' }: { member: Member; tab?: string }) {
+  const { setReferences, setOrigin, pending, uncertain } = useSession();
   function open() {
-    if (
-      !confirm &&
-      reference &&
-      (reference.id !== next.id || reference.kind !== next.kind)
-    ) {
-      setConfirm(true);
-      return;
-    }
-    setConfirm(false);
-    setReference(next);
+    setReferences((old) => addReference(old, memberRef(member)));
+    setOrigin({ id: member.id, name: member.name, tab: tab.toLowerCase() });
     router.dismissTo('/');
   }
   return (
-    <View style={{ gap: 4 }}>
-      {confirm && (
-        <Label>
-          Replace “{reference?.title}” with “{member.name}” in your HQ draft?
-        </Label>
-      )}
-      <Button
-        disabled={pending || !!uncertain}
-        onPress={open}
-        style={[
-          row,
-          center,
-          {
-            paddingHorizontal: 12,
-            backgroundColor: colors.ink,
-            borderRadius: 16,
-          },
-        ]}
-      >
-        <Icon name="ask" color={colors.blue} />
-        <Label style={{ flexShrink: 1 }} weight="bold" color={colors.blue}>
-          {pending || uncertain ?
-            'Finish your report at HQ'
-          : confirm ?
-            'Replace reference'
-          : 'Ask Bean about this ' + next.kind.toLowerCase()}
-        </Label>
-      </Button>
-      {confirm && (
-        <Button onPress={() => setConfirm(false)} style={center}>
-          <Label>Cancel</Label>
-        </Button>
-      )}
-    </View>
+    <Button
+      disabled={pending || !!uncertain}
+      onPress={open}
+      style={[
+        row,
+        center,
+        { paddingHorizontal: 12, backgroundColor: colors.ink, borderRadius: 16 },
+      ]}
+    >
+      <Icon name="ask" color={colors.blue} />
+      <Label style={{ flexShrink: 1 }} weight="bold" color={colors.blue}>
+        {pending || uncertain
+          ? 'Finish your report at HQ'
+          : 'Ask Bean about this ' + (member.kind === 'jail' ? 'case' : 'recruit')}
+      </Label>
+    </Button>
   );
 }
 
-function Picker() {
-  const { roster, data, setPanel, setReference, active, connected, demoTasks } =
-    useSession();
-  const [kind, setKind] = useState<DraftReference['kind']>();
-  if (!kind)
+// The picker edits the session draft directly. Dismissing it keeps every checkmark.
+export function ContextPicker() {
+  const {
+    roster,
+    data,
+    active,
+    connected,
+    demoTasks,
+    references,
+    setReferences,
+    setPanel,
+    origin,
+  } = useSession();
+  const [selected, showSelected] = useState(false);
+  const [search, setSearch] = useState('');
+  const items: DraftReference[] = [
+    ...roster.map(memberRef),
+    ...[...active, ...(connected ? [] : demoTasks)].map((m) => ({
+      kind: 'mission' as const,
+      id: m.id,
+      title: m.title,
+      preview:
+        roster.find((person) => person.id === ('caseId' in m ? m.caseId : m.memberId))?.name ??
+        'Open mission',
+    })),
+    ...(data?.reports ?? []).map((r) => ({
+      kind: 'report' as const,
+      id: r.id,
+      title: new Date(r.createdAt).toLocaleString(),
+      preview: r.text,
+    })),
+  ];
+  const keys = new Set(references.map(referenceKey));
+  const query = search.trim().toLowerCase();
+  const filtered = items.filter((item) =>
+    (item.title + ' ' + item.preview).toLowerCase().includes(query),
+  );
+  const close = () => setPanel(undefined);
+  function entry(item: DraftReference) {
+    const key = referenceKey(item);
+    const checked = keys.has(key);
+    const { icon, accent } = groups[item.kind];
+    const member =
+      (item.kind === 'suspect' || item.kind === 'recruit') && roster.find((m) => m.id === item.id);
+    const current = items.some((r) => referenceKey(r) === key);
     return (
-      <>
-        <Label size={14} color={colors.muted}>
-          Keep one item beside your draft. It stays on this device.
-        </Label>
-        {kinds.map((k) => (
-          <ListLink
-            key={k}
-            title={k}
-            icon={<Icon name={icons[k]} color={colors.blue} />}
-            onPress={() => setKind(k)}
-          />
-        ))}
-      </>
+      <Button
+        key={key}
+        accessibilityRole="checkbox"
+        aria-checked={checked}
+        accessibilityLabel={item.title}
+        style={[
+          row,
+          {
+            paddingHorizontal: 9,
+            paddingVertical: 8,
+            borderRadius: 15,
+            backgroundColor: checked ? '#2a4264' : 'transparent',
+          },
+        ]}
+        onPress={() =>
+          setReferences((old) =>
+            checked ? old.filter((r) => referenceKey(r) !== key) : addReference(old, item),
+          )
+        }
+      >
+        <View
+          style={[
+            center,
+            {
+              width: 42,
+              height: 42,
+              overflow: 'hidden',
+              borderRadius: 12,
+              backgroundColor: colors.ink,
+            },
+          ]}
+        >
+          {member ? (
+            <CasePortrait member={member} size={42} />
+          ) : (
+            <Icon name={icon} color={accent} />
+          )}
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Label weight="heavy" size={15}>
+            {item.title}
+          </Label>
+          <Label numberOfLines={selected ? undefined : 2} size={13} color={colors.muted}>
+            {current ? item.preview : 'No longer available'}
+          </Label>
+        </View>
+        <View
+          style={[
+            center,
+            {
+              width: 23,
+              height: 23,
+              borderRadius: 8,
+              borderWidth: 1.5,
+              borderColor: checked ? colors.blue : '#8196b4',
+              backgroundColor: checked ? colors.blue : 'transparent',
+            },
+          ]}
+        >
+          {checked && <Icon name="check" color={colors.ink} size={17} />}
+        </View>
+      </Button>
     );
-  const items: DraftReference[] =
-    kind === 'Recent report' ?
-      (data?.reports ?? []).map((r) => ({
-        kind,
-        id: r.id,
-        title: new Date(r.createdAt).toLocaleString(),
-        preview: r.text,
-      }))
-    : kind === 'Mission' ?
-      [...active, ...(connected ? [] : demoTasks)].map((m) => ({
-        kind,
-        id: m.id,
-        title: m.title,
-        preview:
-          roster.find(
-            (person) => person.id === ('caseId' in m ? m.caseId : m.memberId),
-          )?.name ?? 'Open mission',
-      }))
-    : roster.map(memberRef).filter((r) => r.kind === kind);
+  }
   return (
     <>
-      <Button style={row} onPress={() => setKind(undefined)}>
-        <Icon name="back" color={colors.blue} />
-        <Label weight="bold" color={colors.blue}>
-          {kind}
-        </Label>
-      </Button>
-      {!items.length && (
-        <Label color={colors.muted}>
-          {kind === 'Mission' ?
-            'No open missions. Check Dispatch for new leads.'
-          : 'No entries on file yet.'}
-        </Label>
-      )}
-      {items.map((item) => (
+      <View style={[row, { marginBottom: 8 }]}>
         <Button
-          key={item.id}
-          style={{
-            paddingVertical: 12,
-            gap: 4,
-            borderBottomWidth: 1,
-            borderColor: colors.line,
-          }}
-          onPress={() => {
-            setReference(item);
-            setPanel(undefined);
-          }}
+          onPress={() => showSelected(!selected)}
+          accessibilityState={{ selected }}
+          style={[row, { gap: 5, paddingHorizontal: 6 }]}
         >
-          <Label weight="heavy">{item.title}</Label>
-          <Label numberOfLines={2} color={colors.muted} size={14}>
-            {item.preview}
+          <Icon name={selected ? 'back' : 'clip'} color={colors.blue} size={19} />
+          <Label color={colors.blue} weight="heavy" size={15}>
+            {selected ? 'All records' : 'Review'} · {references.length}
           </Label>
         </Button>
-      ))}
+        <View style={{ flex: 1 }} />
+        {!!references.length && (
+          <Button
+            onPress={() => {
+              setReferences([]);
+              showSelected(false);
+              setSearch('');
+            }}
+          >
+            <Label weight="bold" size={14}>
+              Clear all
+            </Label>
+          </Button>
+        )}
+      </View>
+      <ScrollView
+        key={selected ? 'selected' : 'all'}
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{ gap: 4, paddingBottom: 12 }}
+      >
+        {selected ? (
+          <>
+            {!references.length && (
+              <Label color={colors.muted}>
+                Nothing attached yet. Choose All records to get started.
+              </Label>
+            )}
+            {references.map(entry)}
+          </>
+        ) : (
+          <>
+            <View
+              style={[
+                row,
+                { backgroundColor: colors.ink, borderRadius: 14, paddingHorizontal: 12 },
+              ]}
+            >
+              <Icon name="search" color={colors.muted} size={18} />
+              <TextInput
+                style={{
+                  flex: 1,
+                  color: colors.paper,
+                  fontFamily: typeface.body,
+                  fontSize: 16,
+                  minHeight: 44,
+                }}
+                value={search}
+                onChangeText={setSearch}
+                placeholder="Find a person, mission or report"
+                placeholderTextColor={colors.muted}
+                accessibilityLabel="Search records"
+              />
+            </View>
+            {query && !filtered.length && (
+              <Label color={colors.muted}>No matches. Try a shorter clue.</Label>
+            )}
+            {(Object.keys(groups) as DraftReference['kind'][]).map((kind) => {
+              const list = filtered.filter((r) => r.kind === kind);
+              if (query && !list.length) return null;
+              return (
+                <View key={kind} style={{ gap: 4 }}>
+                  <Label
+                    color={groups[kind].accent}
+                    weight="heavy"
+                    size={14}
+                    style={{ marginTop: 10 }}
+                  >
+                    {groups[kind].title}
+                  </Label>
+                  {list.length ? (
+                    list.map(entry)
+                  ) : (
+                    <Label color={colors.muted} size={14}>
+                      {groups[kind].empty}
+                    </Label>
+                  )}
+                </View>
+              );
+            })}
+          </>
+        )}
+        {origin && (
+          <ListLink
+            icon={<Icon name="back" color={colors.blue} />}
+            title={'Return to ' + origin.name}
+            onPress={() => {
+              close();
+              router.push({ pathname: '/character', params: { id: origin.id, tab: origin.tab } });
+            }}
+          />
+        )}
+      </ScrollView>
+      <View style={[row, { paddingTop: 10, borderTopWidth: 1, borderColor: colors.line }]}>
+        <Label style={{ flex: 1 }} size={13} color={colors.muted}>
+          For your draft only. These records stay out of the report.
+        </Label>
+        <Button
+          onPress={close}
+          style={[
+            center,
+            { backgroundColor: colors.blue, borderRadius: 15, paddingHorizontal: 22 },
+          ]}
+        >
+          <Label color={colors.ink} weight="heavy">
+            Done
+          </Label>
+        </Button>
+      </View>
     </>
   );
 }
-
 export function ComposerPanel() {
-  const {
-    panel,
-    setPanel,
-    setIntent,
-    reference,
-    setReference,
-    submit,
-    visitorActive,
-    connected,
-  } = useSession();
+  const { panel, setPanel, setIntent, references, submit, visitorActive, connected } = useSession();
   const close = () => setPanel(undefined);
-  if (panel === 'Add reference') return <Picker />;
+
   if (panel === 'Ask Bean')
     return (
       <>
         <Label size={14} color={colors.muted}>
-          Pick a prompt. Nothing sends until you say so.
+          Choose a writing prompt. You control what goes in the report.
         </Label>
         {(Object.keys(modes) as Intent[]).map((intent) => {
           const m = modes[intent];
@@ -224,66 +365,51 @@ export function ComposerPanel() {
         })}
         <ListLink
           title="What's new"
-          icon={<Icon name="info" color={colors.blue} />}
+          icon={<Icon name="history" color={colors.blue} />}
           onPress={() => setPanel('Case History')}
         />
       </>
     );
-  if (panel === 'Reference' && reference)
-    return (
-      <View style={{ gap: 10 }}>
-        <Label color={colors.blue}>
-          {reference.kind} · Only visible to you
-        </Label>
-        <Label weight="heavy">{reference.title}</Label>
-        <Label>{reference.preview}</Label>
-        <ListLink
-          title="Replace"
-          icon={<Icon name="plus" />}
-          onPress={() => setPanel('Add reference')}
-        />
-        <ListLink
-          title="Remove"
-          icon={<Icon name="close" />}
-          onPress={() => {
-            setReference(undefined);
-            close();
-          }}
-        />
-      </View>
-    );
   return (
     <View style={{ gap: 14 }}>
       <Label>
-        {visitorActive ?
-          'Only your typed note, mood and key go to xKiro via Vercel for a reply. No case is saved.'
-        : connected ?
-          'This saves a regular report. Your words can count as evidence or update missions.'
-        : 'This adds a regular demo report and may update sample cases. Replies are prewritten.'
-        }
+        {visitorActive
+          ? 'Only your typed note, mood and key go to xKiro via Vercel for a reply. No case is saved.'
+          : connected
+            ? 'This saves a regular report. Your words can count as evidence or update missions.'
+            : 'This adds a regular demo report and may update sample cases. Replies are prewritten.'}
       </Label>
-      {reference && (
-        <Label color={colors.gold}>
-          References aren’t supported here. “{reference.title}” will stay out of
-          the report.
-        </Label>
+      {!!references.length && (
+        <View style={{ gap: 6 }}>
+          <Label color={colors.gold} weight="bold">
+            This mode can’t use attached context.
+          </Label>
+          {references.map((r) => (
+            <Label key={referenceKey(r)} color={colors.muted} size={14}>
+              {r.title}
+            </Label>
+          ))}
+          <Button style={row} onPress={() => setPanel('Context')}>
+            <Icon name="clip" color={colors.blue} />
+            <Label color={colors.blue} weight="heavy">
+              Review attachments
+            </Label>
+          </Button>
+        </View>
       )}
       <Button
-        style={[
-          center,
-          { backgroundColor: colors.blue, borderRadius: 16, minHeight: 50 },
-        ]}
+        style={[center, { backgroundColor: colors.blue, borderRadius: 16, minHeight: 50 }]}
         onPress={() => {
           close();
           void submit();
         }}
       >
         <Label weight="heavy" color={colors.ink}>
-          {reference ?
-            'Send without reference'
-          : visitorActive ?
-            'Send for reply'
-          : 'Send as report'}
+          {references.length
+            ? 'Send without context'
+            : visitorActive
+              ? 'Send for reply'
+              : 'Send as report'}
         </Label>
       </Button>
       <Button style={center} onPress={close}>
@@ -293,11 +419,7 @@ export function ComposerPanel() {
   );
 }
 
-export function Composer({
-  onFocusChange,
-}: {
-  onFocusChange: (value: boolean) => void;
-}) {
+export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) => void }) {
   const {
     draft,
     setDraft,
@@ -309,8 +431,8 @@ export function Composer({
     busy,
     failure,
     uncertain,
-    reference,
-    setReference,
+    references,
+    setReferences,
     intent,
     setIntent,
     setPanel,
@@ -337,19 +459,14 @@ export function Composer({
   function send() {
     if (disabled) return;
     Keyboard.dismiss();
-    if (!uncertain && (reference || intent)) setPanel('Review send');
+    if (!uncertain && (references.length || intent)) setPanel('Review send');
     else void submit();
   }
-  const starters =
-    mode ?
-      [mode.starter]
-    : ['I kept scrolling', 'I studied', 'I felt stressed'];
+  const starters = mode ? [mode.starter] : ['I kept scrolling', 'I studied', 'I felt stressed'];
   const showStarters =
     !locked &&
     suggestions &&
-    (mode ? !draft : (
-      guidance === 'Guided' || (guidance === 'Balanced' && !draft)
-    ));
+    (mode ? !draft : guidance === 'Guided' || (guidance === 'Balanced' && !draft));
   return (
     <View style={{ gap: 9 }}>
       <MoodPicker value={mood} select={setMood} disabled={locked} />
@@ -369,7 +486,7 @@ export function Composer({
           </Label>
         </Button>
       )}
-      {(mode || reference) && (
+      {mode && (
         <View style={[row, { gap: 6, flexWrap: 'wrap' }]}>
           {mode && (
             <Button
@@ -393,43 +510,54 @@ export function Composer({
               <Icon name="close" size={16} color={accent} />
             </Button>
           )}
-          {reference && (
-            <View
+        </View>
+      )}
+      {!!references.length && (
+        <View style={[row, { gap: 5 }]}>
+          {references.slice(0, 2).map((item) => {
+            const key = referenceKey(item);
+            const { accent, icon } = groups[item.kind];
+            return (
+              <View
+                key={key}
+                style={[row, { flex: 1, gap: 0, borderRadius: 15, backgroundColor: accent + '17' }]}
+              >
+                <Button
+                  disabled={locked}
+                  accessibilityLabel={'Review ' + item.title}
+                  onPress={() => setPanel('Context')}
+                  style={[row, { flex: 1, gap: 5, paddingLeft: 9 }]}
+                >
+                  <Icon name={icon} size={16} color={accent} />
+                  <Label size={13} weight="bold" numberOfLines={1} style={{ flex: 1 }}>
+                    {item.title.replace(/^(Professor|Inspector|Captain|Sergeant|Officer) /, '')}
+                  </Label>
+                </Button>
+                <Button
+                  disabled={locked}
+                  accessibilityLabel={'Remove ' + item.title}
+                  onPress={() => setReferences((old) => old.filter((r) => referenceKey(r) !== key))}
+                  style={[center, { width: 44 }]}
+                >
+                  <Icon name="close" color={colors.muted} size={16} />
+                </Button>
+              </View>
+            );
+          })}
+          {references.length > 2 && (
+            <Button
+              disabled={locked}
+              accessibilityLabel={'Review all ' + references.length + ' attachments'}
+              onPress={() => setPanel('Context')}
               style={[
-                row,
-                {
-                  flex: 1,
-                  minWidth: 150,
-                  gap: 0,
-                  backgroundColor: palette.hq.panel,
-                  borderRadius: 18,
-                },
+                center,
+                { minWidth: 44, borderRadius: 15, backgroundColor: palette.hq.panel },
               ]}
             >
-              <Button
-                disabled={locked}
-                accessibilityLabel={'Preview reference: ' + reference.title}
-                style={[row, { flex: 1, paddingLeft: 12, gap: 6 }]}
-                onPress={() => setPanel('Reference')}
-              >
-                <Icon
-                  name={icons[reference.kind]}
-                  color={colors.blue}
-                  size={17}
-                />
-                <Label style={{ flex: 1 }} numberOfLines={1} size={14}>
-                  {reference.title}
-                </Label>
-              </Button>
-              <Button
-                disabled={locked}
-                accessibilityLabel="Remove reference"
-                style={[center, { width: 44 }]}
-                onPress={() => setReference(undefined)}
-              >
-                <Icon name="close" size={17} />
-              </Button>
-            </View>
+              <Label weight="heavy" color={colors.blue}>
+                +{references.length - 2}
+              </Label>
+            </Button>
           )}
         </View>
       )}
@@ -437,25 +565,25 @@ export function Composer({
         style={[
           row,
           {
-            backgroundColor: '#293b56',
+            backgroundColor: '#223651',
             gap: 5,
             padding: 7,
             borderWidth: 1.5,
-            borderColor: focused || mode ? accent : '#486182',
+            borderColor: focused || mode ? accent : '#4d698d',
             borderRadius: 23,
           },
         ]}
       >
         <Button
           disabled={locked}
-          accessibilityLabel={reference ? 'Manage reference' : 'Add reference'}
+          accessibilityLabel="Attach context"
           onPress={() => {
             Keyboard.dismiss();
-            setPanel(reference ? 'Reference' : 'Add reference');
+            setPanel('Context');
           }}
           style={[center, { width: 44 }]}
         >
-          <Icon name="plus" color={colors.blue} />
+          <Icon name="clip" color={colors.blue} />
         </Button>
         <TextInput
           ref={input}
@@ -476,9 +604,9 @@ export function Composer({
           value={draft}
           onChangeText={setDraft}
           onContentSizeChange={
-            Platform.OS === 'web' ?
-              undefined
-            : (e) => setHeight(Math.ceil(e.nativeEvent.contentSize.height))
+            Platform.OS === 'web'
+              ? undefined
+              : (e) => setHeight(Math.ceil(e.nativeEvent.contentSize.height))
           }
           accessibilityLabel={mode?.hint ?? 'Report anything'}
           placeholder={mode?.hint ?? 'Report anything…'}
@@ -493,60 +621,50 @@ export function Composer({
             flex: 1,
             minWidth: 0,
             minHeight: 23 * fontScale,
-            height:
-              Platform.OS === 'web' ? 23 * fontScale : Math.min(height, limit),
+            height: Platform.OS === 'web' ? 23 * fontScale : Math.min(height, limit),
             outlineWidth: 0,
           }}
         />
         <Button
           disabled={disabled || !!uncertain}
           accessibilityLabel={
-            mode ? 'Review ' + intent + ' report'
-            : reference ?
-              'Review report'
-            : 'Send report'
+            mode
+              ? 'Review ' + intent + ' report'
+              : references.length
+                ? 'Review report'
+                : 'Send report'
           }
           accessibilityHint="Enter text and choose a mood first"
           onPress={send}
           style={[
             center,
             {
-              backgroundColor:
-                mode ? accent
-                : disabled || uncertain ? '#365fa6'
-                : colors.primary,
+              backgroundColor: mode ? accent : disabled || uncertain ? '#365fa6' : colors.primary,
               opacity: mode && disabled ? 0.55 : 1,
-              borderRadius: 16,
+              borderRadius: 23,
               width: 46,
               height: 46,
             },
           ]}
         >
-          {pending && !uncertain ?
-            <ActivityIndicator
-              accessibilityLabel="Sending report"
-              color={colors.paper}
-            />
-          : <Icon
-              name={mode?.icon ?? 'send'}
-              color={
-                mode ? colors.ink
-                : !disabled ?
-                  'white'
-                : '#c4daff'
-              }
+          {pending && !uncertain ? (
+            <ActivityIndicator accessibilityLabel="Sending report" color={colors.paper} />
+          ) : (
+            <Icon
+              name="send"
+              color={mode ? colors.ink : !disabled ? 'white' : '#c4daff'}
               size={25}
             />
-          }
+          )}
         </Button>
       </View>
       {guidance === 'Guided' && !locked && (
         <Label color={colors.muted} size={14}>
-          {mood === undefined ?
-            'Pick a mood, even if it’s 0.'
-          : mode ?
-            'Write the request in your own words.'
-          : 'Try one detail about what happened and when.'}
+          {mood === undefined
+            ? 'Pick a mood, even if it’s 0.'
+            : mode
+              ? 'Write the request in your own words.'
+              : 'Try one detail about what happened and when.'}
         </Label>
       )}
       {showStarters && (
@@ -557,10 +675,7 @@ export function Composer({
               style={{ flexGrow: 1 }}
               onPress={() => {
                 setDraft((old) =>
-                  (old + (old && !/\s$/.test(old) ? ' ' : '') + chip).slice(
-                    0,
-                    5000,
-                  ),
+                  (old + (old && !/\s$/.test(old) ? ' ' : '') + chip).slice(0, 5000),
                 );
                 input.current?.focus();
               }}
@@ -578,11 +693,7 @@ export function Composer({
                   },
                 ]}
               >
-                <Label
-                  size={13}
-                  weight="bold"
-                  color={mode ? accent : '#dbe6fa'}
-                >
+                <Label size={13} weight="bold" color={mode ? accent : '#dbe6fa'}>
                   {mode ? 'Start with “' + chip.trim() + '…”' : chip}
                 </Label>
               </View>

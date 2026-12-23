@@ -164,8 +164,8 @@ function CaseTrail({ suspect }: { suspect: Suspect }) {
 }
 const tabs = ['Overview', 'Evidence', 'Missions'] as const;
 /** A real suspect's file, built only from what the server knows. */
-export function LiveCaseFile({ suspect, missions }: { suspect: Suspect; missions?: boolean }) {
-  const [tab, setTab] = useState<(typeof tabs)[number]>(missions ? 'Missions' : 'Overview');
+export function LiveCaseFile({ suspect, missions, evidence }: { suspect: Suspect; missions?: boolean; evidence?:boolean }) {
+  const [tab, setTab] = useState<(typeof tabs)[number]>(missions?'Missions':evidence?'Evidence':'Overview');
   const { dossier, failure, reload } = useDossier(suspect.id);
   const theme = palette.jail;
   const { active } = useSession();
@@ -173,7 +173,7 @@ export function LiveCaseFile({ suspect, missions }: { suspect: Suspect; missions
   return (
     <Screen title="Case file" area="jail" back>
       <Identity member={suspect} />
-      <AskAbout member={suspect} />
+      <AskAbout member={suspect} tab={tab} />
       {!!dossier && !!failure && <Status failure={failure} reload={reload} />}
       <Segments items={tabs} current={tab} onChange={setTab} area="jail" />
       {!dossier ? (
