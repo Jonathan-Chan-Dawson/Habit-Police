@@ -1,5 +1,9 @@
+import { useState } from 'react';
+import { Action, wrap, fieldStyle } from './missions/mission-editor';
+import { observations, sensitive, support, suggestion } from '@/services/guidance';
+import { linked, planFor } from '@/services/attempt';
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { View, TextInput } from 'react-native';
 import { Button, Label, center, row } from '@/components/ui';
 import { Officer } from '@/components/art/officer';
 import { MoodFace } from '@/components/mood';
@@ -97,7 +101,7 @@ export function Reply() {
           )}
         </>
       )}
-      {!reply.flagged && reply.leads.length > 0 ? null : (
+      {reply.flagged || reply.leads.length > 0 ? null : (
         <Button
           style={[center, { backgroundColor: palette.hq.accent, minHeight: 52, borderRadius: 16 }]}
           onPress={() => setPanel(reply.missionsDone.length ? 'Missions' : 'Police Report')}
@@ -156,6 +160,172 @@ export function ReportHistory() {
           </View>
         </View>
       ))}
+    </View>
+  );
+}
+
+// An explicit, read-only local turn. Never pass attachments to report submission or visitor AI.
+export function Conversation() {
+  const {
+    draft,
+    intent,
+    references,
+    roster,
+    missions,
+    reviews,
+    preferences,
+    setPanel,
+    setIntent,
+    editPlan,
+    data,
+  } = useSession();
+  const [answers, answer] = useState<string[]>([]);
+  const [input, type] = useState('');
+  const [deeper, explore] = useState(false);
+  const stop = () => {
+    setIntent(undefined);
+    setPanel(undefined);
+  };
+  const report = data?.reports.find(
+    (r) => !r.visitor && references.some((x) => x.kind === 'report' && x.id === r.id),
+  );
+  const text = [draft, ...answers].join(' ');
+  if (sensitive(text) || report?.flagged || sensitive(report?.text ?? ''))
+    return (
+      <View style={{ gap: 16 }}>
+        <Label>{support}</Label>
+        <Action title="Close conversation" onPress={stop} />
+      </View>
+    );
+  const people = references.filter((r) => r.kind === 'suspect' || r.kind === 'recruit');
+  const person = roster.find((m) => m.id === people[0]?.id);
+  const previous = missions.find((m) => !m.active && m.result && person && linked(m, person.id));
+  const correction = Object.entries(reviews).find(
+    ([key, v]) => v.correction && JSON.parse(key)[0] === person?.id,
+  )?.[1].correction;
+  const selected = missions.find((m) =>
+    references.some((x) => x.kind === 'mission' && x.id === m.id),
+  );
+  const facts = observations(report?.text ?? draft);
+  const win = facts.includes('Study') && facts.length === 1;
+  const listening = intent === 'Listen';
+  const backup = intent === 'Backup';
+  const guided = preferences.guidance === 'Guided' || deeper;
+  const questions = backup || listening ? 0 : guided ? 2 : intent === 'Investigate' ? 1 : 0;
+  const asking = answers.length < questions;
+  const choices = answers.length
+    ? ['One minute', 'Five minutes', 'No timer']
+    : ['Too big', 'Unclear', 'Distractions', 'Low energy'];
+  const clue = answers[0] || correction || draft;
+  const goal = backup
+    ? 'Put one thing you need within reach.'
+    : (selected?.title ?? suggestion(clue, previous, person?.tip));
+  const minutes =
+    answers[1] === 'No timer'
+      ? 0
+      : answers[1] === 'Five minutes'
+        ? 5
+        : answers[1] === 'One minute' || backup
+          ? 1
+          : 2;
+  const submit = (value: string) => {
+    answer([...answers, value]);
+    type('');
+  };
+  return (
+    <View style={{ gap: 12, paddingBottom: 12 }}>
+      <Label size={13} weight="heavy" color={colors.gold}>
+        LOCAL GUIDE · NO REPORT FILED
+      </Label>
+      <View style={[row, { alignItems: 'flex-start' }]}>
+        <Officer motion={false} happy={win && !listening} size={64} />
+        <View
+          style={{ flex: 1, backgroundColor: '#293c59', borderRadius: 16, padding: 14, gap: 8 }}
+        >
+          <Label weight="bold" size={17}>
+            {listening
+              ? 'I’m listening. We can leave it here.'
+              : asking
+                ? answers.length
+                  ? 'How much time feels doable?'
+                  : 'What got in the way?'
+                : win && !answers.length
+                  ? 'You made time to study. That counts.'
+                  : goal}
+          </Label>
+        </View>
+      </View>
+      {!listening && (
+        <>
+          {!!person && preferences.humor !== 'Off' && (
+            <Label size={14} color={colors.muted}>
+              {person.name} · {person.kind === 'jail' ? 'Alibi' : 'Field tip'}{' '}
+              {person.kind === 'jail' ? person.quote : person.tip}
+            </Label>
+          )}
+          {!!report && (
+            <Label>
+              Report · {new Date(report.createdAt).toLocaleString()} ·{' '}
+              {facts.join(' + ') || 'No clear action'}
+            </Label>
+          )}
+          {intent === 'Investigate' && (
+            <View style={{ gap: 5 }}>
+              <Label color={colors.blue} weight="bold">
+                Possible sequence · check the fit
+              </Label>
+              <Label>
+                {answers[0] || correction || 'Unknown trigger'} →{' '}
+                {facts.join(' + ') || 'Action unknown'} → Outcome unknown
+              </Label>
+            </View>
+          )}
+          {asking ? (
+            <>
+              <View style={wrap}>
+                {choices.map((c) => (
+                  <Action key={c} title={c} onPress={() => submit(c)} />
+                ))}
+              </View>
+              <TextInput
+                value={input}
+                onChangeText={type}
+                maxLength={200}
+                style={fieldStyle}
+                accessibilityLabel="Your answer"
+                placeholder="In your own words"
+                placeholderTextColor={colors.muted}
+              />
+              <View style={wrap}>
+                {!!input.trim() && (
+                  <Action title="Answer" primary onPress={() => submit(input.trim())} />
+                )}
+                <Action title="Skip" onPress={() => submit('')} />
+              </View>
+            </>
+          ) : (
+            <>
+              {previous && !backup && !selected && (
+                <Label size={14} color={colors.muted}>
+                  Earlier attempt · {previous.title} · {resultLabel(previous.result)}
+                </Label>
+              )}
+              {(!win || !!answers.length) && (
+                <Action
+                  title="Review mission"
+                  primary
+                  onPress={() => editPlan({ ...planFor(goal, people), minutes })}
+                />
+              )}
+              {answers.length < 2 && !backup && (
+                <Action title="Explore further" onPress={() => explore(true)} />
+              )}
+              {!!answers.length && <Action title="Change answers" onPress={() => answer([])} />}
+            </>
+          )}
+        </>
+      )}
+      <Action title={asking ? 'Stop' : 'Back to HQ'} onPress={stop} />
     </View>
   );
 }

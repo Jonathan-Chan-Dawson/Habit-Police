@@ -212,3 +212,21 @@ test('future plans stay off badge and cannot start early',()=>{
  assert.equal(changeAttempt(scheduled,{action:'start'},stamp),scheduled)
  assert.equal(available(scheduled,scheduleTime(scheduled.local.plan.when)),true)
 })
+
+import {suggestion,observations,sensitive,support} from '../src/services/guidance.ts';
+test('local suggestions respond to outcomes, corrections and safety',()=>{
+ const prior={title:'Put phone away.'}
+ const replies=[undefined,'worked','partly','didnt'].map(result=>suggestion('study',{...prior,result}))
+ assert.equal(new Set(replies).size,4)
+ assert.notEqual(suggestion('huge'),suggestion('unclear'))
+ assert.equal(suggestion('self-harm',prior),support)
+})
+test('local observations do not count plans, negations, moods or references',async()=>{
+ for(const text of ["I didn't scroll","I kept scrolling yesterday","My friend scrolled","I want to scroll","If I scrolled","I am bored"])assert.deepEqual(observations(text),[])
+ assert.deepEqual(observations('I kept scrolling and studied. I scrolled.'),['Scrolling','Study'])
+ const sample='I kept scrolling. Synthetic mention of abuse.'
+ assert.ok(sensitive(sample))
+ const {response}=await createDemo().submit({text:sample,mood:0},[])
+ assert.equal(response.flagged,true)
+ assert.deepEqual(response.leads,[])
+})

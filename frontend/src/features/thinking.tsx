@@ -23,6 +23,8 @@ export const dialogue = {
     'Fingerprint match. Still you.',
   ],
   Mission: ['How much time can we commandeer?', 'One small assignment. Minimal paperwork.'],
+  Listen: ['I’m listening.', 'Take your time.'],
+  Backup: ['One small step?', 'We can start small.'],
   Advice: ["Let's find the part that feels hardest.", 'Want a practical idea or a minute to talk?'],
   Investigate: ['What happened just before that?', "Let's check my theory against yours."],
   voice: [

@@ -1,3 +1,4 @@
+import {observations,sensitive,support} from './guidance.ts';
 import type { Lead, Mission, Dossier, PrecinctService, Snapshot, Suspect } from './precinct';
 
 // Reserved for discovery. Never include undiscovered characters in the visible roster.
@@ -199,14 +200,14 @@ export function createDemo(): PrecinctService {
 
     async submit({ text, mood }, previous) {
       const id = String(++nextId);
-      const reply =
+      const flagged=sensitive(text);const reply = flagged?support:
         mood <= 1
           ? 'Thanks for checking in. Take things at your own pace today.'
           : mood >= 4
             ? 'Glad to hear from you, Detective. I’ve saved your note.'
             : 'Got it, Detective. Your note is in the session log.';
-      const report = { id, text, mood, reply, flagged: false, createdAt: new Date().toISOString() };
-      const match = /scroll(?:ing)?|social media/i.test(text);
+      const report = { id, text, mood, reply, flagged, createdAt: new Date().toISOString() };
+      const match=observations(text).includes('Scrolling');
       if (match) evidence.unshift({ id, reportId:id,quote: text,day:new Date().toLocaleDateString('sv-SE'),at:report.createdAt });
       const habit = { key: 'scroll', kind: 'bad' as const, label: scrollfather.habit };
       const leads: Lead[] =
@@ -232,7 +233,7 @@ export function createDemo(): PrecinctService {
           id,
           reply: report.reply,
           type: match ? 'evidence_added' : 'reply_only',
-          flagged: false,
+          flagged,
           habits: match ? [{ ...habit, leadId: 'scroll', quote: text, confidence: 1 }] : [],
           leads,
           updates: [],

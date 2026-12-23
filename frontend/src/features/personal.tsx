@@ -153,7 +153,7 @@ export function Settings() {
           current={preferences.humor}
           onChange={(humor) => prefer({ humor })}
         />
-        <Label weight="heavy">Writing guidance</Label>
+        <Label weight="heavy">Bean’s guidance</Label>
         <Segments
           items={['Quick', 'Balanced', 'Guided'] as const}
           current={preferences.guidance}
@@ -161,10 +161,10 @@ export function Settings() {
         />
         <Label size={14} color={colors.muted}>
           {preferences.guidance === 'Quick'
-            ? 'Skip report starters. Ask Bean can still offer a prompt.'
+            ? 'Direct ideas without report starters.'
             : preferences.guidance === 'Balanced'
               ? 'Suggestions step aside when you type.'
-              : 'Keep a writing tip in view as you type.'}
+              : 'Try up to two optional questions with Bean.'}
         </Label>
         <View style={[row, { minHeight: 44 }]}>
           <Label style={{ flex: 1 }}>Show report suggestions</Label>

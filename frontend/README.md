@@ -152,17 +152,18 @@ See [backend schemas](../backend/app/schemas.py) for field definitions.
 
 ## HQ handoff
 
-Ask Bean offers local writing prompts. A reference stays beside the draft
+Ask Bean uses local rules for questions, listening and editable mission proposals. A reference stays beside the draft
 until removal, confirmed submission or session reset. The review sheet
 requires a deliberate send without it. The regular report endpoint may
 record evidence. Visitor AI gets the typed note and mood with the visitor's
 key and returns a reply only. Hotline is a silent visual preview.
 
-For Tayyab before Pass 2, a proposed non-writing exchange could accept
-`{"version":1,"intent":"advice","reference":{"kind":"case","id":"<owned-id>"},"text":"Where can I start?","mood":0,"timezone":"America/Chicago"}`
-and return `{"reply":"Try opening your notes.","flagged":false}`.
-Validate ownership server-side and keep the existing report write and
-recovery contract separate. The frontend sends none of these new fields.
+Proposed read-only exchange for Tayyab (fixture only, no endpoint enabled)
+
+- Request `{"version":1,"exchangeId":"example","intent":"advice","references":[{"kind":"suspect","id":"owned-id"}],"text":"Where can I start?","mood":0,"timezone":"America/Chicago","depth":"Balanced","planRevision":2}`
+- Reply `{"exchangeId":"example","reply":"Try opening your notes.","flagged":false}`
+
+Authorize each ID from the signed-in session, bound history to relevant sources and exclude flagged notes. Validate optional answerTo, choices, planRevision and source IDs before rendering. Reject stale plan revisions. Separate approval is required for writes. Do not send attachments, visitor credentials or private history to this proposed route. The local guide is deterministic and English-only. It considers the first selected character, a matching outcome and one selected mission or nonvisitor report. It cannot establish causes. Server analysis, cross-device memory, saved corrections and model editing need independent verification.
 
 ## Phase 3 integration handoff
 

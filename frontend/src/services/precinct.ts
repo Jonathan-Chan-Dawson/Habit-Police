@@ -104,7 +104,7 @@ export type CaseEvent = {
   summary: string;
 };
 export type Mood = 0 | 1 | 2 | 3 | 4 | 5;
-export type Intent = 'Mission' | 'Advice' | 'Investigate';
+export type Intent = 'Listen' | 'Backup' | 'Mission' | 'Advice' | 'Investigate';
 // Display only. Never mix historical context into a new report.
 export type DraftReference = {
   kind: 'suspect' | 'recruit' | 'mission' | 'report';

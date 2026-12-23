@@ -41,6 +41,7 @@ export type Panel =
   | 'Jail'
   | 'Academy'
   | 'Context'
+  | 'Conversation'
   | 'Review send';
 const labels = {
   demo: 'Demo · Session only',
@@ -58,6 +59,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [systemStill, setSystemStill] = useState(true);
   const [draft, setDraft] = useState('');
   const [intent, setIntent] = useState<Intent>();
+  const [orders, setOrders] = useState<Record<string, string>>({});
   const [reviews, setReviews] = useState<Record<string, { status: string; correction?: string }>>(
     {},
   );
@@ -419,6 +421,8 @@ function useSessionState(service: PrecinctService, owner: string) {
     prefer,
     intent,
     setIntent,
+    orders,
+    setOrders,
     reviews,
     setReviews,
     references,

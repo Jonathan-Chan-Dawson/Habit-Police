@@ -300,19 +300,53 @@ export function MissionCard({
           <Label weight="heavy">{resultLabel(rating)}</Label>
           {plan && (
             <>
-              <Label>Difficulty · optional</Label>
-              <View style={wrap}>
-                {[1, 2, 3, 4, 5].map((n) => (
-                  <Action
-                    key={n}
-                    title={String(n)}
-                    primary={difficulty === n}
-                    onPress={() => score(n === difficulty ? undefined : n)}
-                  />
-                ))}
+              <View
+                style={{ borderTopWidth: 1, borderColor: colors.line, paddingTop: 14, gap: 10 }}
+              >
+                <Label weight="bold">How hard was it?</Label>
+                <View style={row}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <Button
+                      key={n}
+                      accessibilityRole="radio"
+                      accessibilityState={{ checked: difficulty === n }}
+                      accessibilityLabel={'Difficulty ' + n + ' of 5'}
+                      onPress={() => score(n === difficulty ? undefined : n)}
+                      style={[
+                        center,
+                        {
+                          flex: 1,
+                          borderRadius: 14,
+                          borderWidth: 1,
+                          borderColor: difficulty === n ? colors.gold : colors.line,
+                          backgroundColor: difficulty === n ? colors.gold : '#101d33',
+                        },
+                      ]}
+                    >
+                      <Label
+                        weight="heavy"
+                        size={18}
+                        color={difficulty === n ? colors.ink : colors.paper}
+                      >
+                        {n}
+                      </Label>
+                    </Button>
+                  ))}
+                </View>
+                <View style={[row, { justifyContent: 'space-between' }]}>
+                  <Label size={13} color={colors.muted}>
+                    Easy
+                  </Label>
+                  <Label size={13} color={colors.muted}>
+                    {difficulty ? difficulty + ' / 5' : 'Optional'}
+                  </Label>
+                  <Label size={13} color={colors.muted}>
+                    Very hard
+                  </Label>
+                </View>
               </View>
               <TextInput
-                placeholder="Field note"
+                placeholder="What helped or got in the way?"
                 accessibilityLabel="Field note"
                 value={note}
                 onChangeText={write}
@@ -423,9 +457,47 @@ export function MissionOutcome({ memberId }: { memberId?: string }) {
           </Label>
         </Button>
       </View>
+      {outcome.result === 'worked' && (
+        <OrderOffer key={outcome.id} id={outcome.id} title={outcome.title} />
+      )}
       {outcome.updates.map((update) => (
         <UpdateCard key={update.member.id + update.event} update={update} motion={motion} />
       ))}
+    </View>
+  );
+}
+function OrderOffer({ id, title }: { id: string; title: string }) {
+  const { orders, setOrders } = useSession();
+  const [value, write] = useState('Next time, I’ll try this — ' + title);
+  const [editing, edit] = useState(false);
+  const [hidden, hide] = useState(false);
+  if (hidden || orders[id]) return null;
+  return (
+    <View style={{ gap: 8 }}>
+      {editing ? (
+        <>
+          <Label weight="heavy">Standing order · This session</Label>
+          <TextInput
+            style={fieldStyle}
+            value={value}
+            multiline
+            accessibilityLabel="Standing order"
+            onChangeText={write}
+            maxLength={400}
+          />
+          <View style={wrap}>
+            <Action
+              primary
+              disabled={!value.trim()}
+              title="Approve"
+              onPress={() => setOrders((old) => ({ ...old, [id]: value.trim() }))}
+            />
+            <Action title="Dismiss" onPress={() => hide(true)} />
+          </View>
+        </>
+      ) : (
+        <Action title="Make a standing order" onPress={() => edit(true)} />
+      )}
     </View>
   );
 }

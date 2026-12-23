@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/art/symbols';
-import { Reply, ReportHistory } from './reports';
+import { Conversation, Reply, ReportHistory } from './reports';
 import { Button, Label, ListLink, Segments, row, center } from '@/components/ui';
 import { colors, column } from '@/constants/precinct';
 import { sections, useSession } from './session';
@@ -95,15 +95,18 @@ export function Panels() {
   const menu = panel === 'Menu',
     reaction = panel === 'Reaction' || panel === 'Discovery';
   const dispatch = panel === 'Missions' || panel === 'Case History' || panel === 'Police Report';
-  const title = dispatch
-    ? 'Dispatch'
-    : reaction
+  const title =
+    panel === 'Conversation'
       ? 'Officer Bean'
-      : panel === 'Review send'
-        ? 'Review report'
-        : panel === 'Context'
-          ? 'Attach context'
-          : panel;
+      : dispatch
+        ? 'Dispatch'
+        : reaction
+          ? 'Officer Bean'
+          : panel === 'Review send'
+            ? 'Review report'
+            : panel === 'Context'
+              ? 'Attach context'
+              : panel;
   const full = editing || dispatch || panel === 'Context';
   return (
     <Modal transparent animationType={motion ? 'fade' : 'none'} onRequestClose={close}>
@@ -186,7 +189,9 @@ export function Panels() {
             <ContextPicker />
           ) : (
             <ScrollView key={panel} keyboardShouldPersistTaps="handled">
-              {editing ? (
+              {panel === 'Conversation' ? (
+                <Conversation />
+              ) : editing ? (
                 <MissionEditor />
               ) : panel === 'Jail' || panel === 'Academy' ? (
                 <DepartmentPreview kind={panel === 'Jail' ? 'jail' : 'academy'} />

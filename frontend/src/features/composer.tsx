@@ -23,9 +23,23 @@ import {
 } from '@/services/precinct';
 import { useSession } from './session';
 
-// Prompts are local writing aids until the API accepts read-only questions.
+// Local guidance never submits a report.
 
 const modes = {
+  Listen: {
+    title: 'Just listen',
+    hint: 'What’s on your mind?',
+    starter: 'I feel ',
+    icon: 'ask',
+    accent: colors.blue,
+  },
+  Backup: {
+    title: 'Call for backup',
+    hint: 'Where are you stuck?',
+    starter: 'I need help starting ',
+    icon: 'hq',
+    accent: colors.gold,
+  },
   Mission: {
     title: 'Give me a mission',
     hint: 'What’s your goal?',
@@ -365,7 +379,7 @@ export function ComposerPanel() {
     return (
       <>
         <Label size={14} color={colors.muted}>
-          Choose a writing prompt. You control what goes in the report.
+          Local guide · Ask without filing a report. No AI request.
         </Label>
         {(Object.keys(modes) as Intent[]).map((intent) => {
           const m = modes[intent];
@@ -462,7 +476,7 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
   const mode = intent && modes[intent];
   const accent = mode?.accent ?? colors.blue;
   const locked = pending || !!uncertain;
-  const disabled = !!busy || pending || !draft.trim() || mood === undefined;
+  const disabled = !!busy || pending || !draft.trim() || (!intent && mood === undefined);
   const [height, setHeight] = useState(44);
   const limit = 4 * 23 * fontScale;
   // A textarea's scrollHeight includes its current height. Collapse before measuring deletions.
@@ -477,7 +491,8 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
   function send() {
     if (disabled) return;
     Keyboard.dismiss();
-    if (!uncertain && (references.length || intent)) setPanel('Review send');
+    if (intent && !uncertain) setPanel('Conversation');
+    else if (!uncertain && references.length) setPanel('Review send');
     else void submit();
   }
   const starters = mode ? [mode.starter] : ['I kept scrolling', 'I studied', 'I felt stressed'];
@@ -646,13 +661,9 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
         <Button
           disabled={disabled || !!uncertain}
           accessibilityLabel={
-            mode
-              ? 'Review ' + intent + ' report'
-              : references.length
-                ? 'Review report'
-                : 'Send report'
+            mode ? 'Ask locally · ' + intent : references.length ? 'Review report' : 'Send report'
           }
-          accessibilityHint="Enter text and choose a mood first"
+          accessibilityHint={mode?"Enter text for local guidance":"Enter text and choose a mood first"}
           onPress={send}
           style={[
             center,
@@ -678,7 +689,7 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
       </View>
       {guidance === 'Guided' && !locked && (
         <Label color={colors.muted} size={14}>
-          {mood === undefined
+          {!mode && mood === undefined
             ? 'Pick a mood, even if it’s 0.'
             : mode
               ? 'Write the request in your own words.'

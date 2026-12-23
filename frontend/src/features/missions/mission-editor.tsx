@@ -1,3 +1,4 @@
+import { Icon } from '@/components/art/symbols';
 import { useState } from 'react';
 import { TextInput, View } from 'react-native';
 import { Button, Label, row, center } from '@/components/ui';
@@ -48,6 +49,24 @@ export const fieldStyle = {
   minHeight: 46,
 };
 
+function Section({
+  icon,
+  title,
+}: {
+  icon: 'target' | 'academy' | 'history' | 'missions' | 'profile';
+  title: string;
+}) {
+  return (
+    <View
+      style={[row, { borderTopWidth: 1, borderColor: colors.line, paddingTop: 16, marginTop: 6 }]}
+    >
+      <Icon name={icon} color={colors.blue} size={19} />
+      <Label weight="heavy" size={17}>
+        {title}
+      </Label>
+    </View>
+  );
+}
 export function MissionEditor() {
   const {
     editor: p,
@@ -117,7 +136,11 @@ export function MissionEditor() {
       <Label weight="heavy" size={20}>
         What’s the move?
       </Label>
+      <Label size={14} color={colors.muted}>
+        Start with one action. Everything else is optional.
+      </Label>
       {input('One concrete goal', p.objective, (objective) => update({ objective }), true)}
+      <Section icon="profile" title="Who’s involved?" />
       <Action
         title={'Choose people · ' + p.people.length}
         onPress={() => {
@@ -142,6 +165,7 @@ export function MissionEditor() {
       {p.people.length > 1 && (
         <Label size={13}>Tap a name to make it primary. Linking earns no credit.</Label>
       )}
+      <Section icon="academy" title="Effort" />
       <View style={wrap}>
         {(['Easy', 'Standard', 'Stretch'] as const).map((e) => (
           <Action
@@ -159,6 +183,7 @@ export function MissionEditor() {
             ? 'Aim for one full round.'
             : 'Try a second round and explain what worked.'}
       </Label>
+      <Section icon="history" title="Focus timer" />
       <View style={wrap}>
         {[0, 2, 5, 15].map((n) => (
           <Action
@@ -193,6 +218,7 @@ export function MissionEditor() {
       />
       {more && (
         <>
+          <Section icon="target" title="Name & purpose" />
           {input('Operation name', p.name, (name) => update({ name }))}
           <View style={wrap}>
             {(['Personal', 'Countermeasure', 'Training'] as const).map((v) => (
@@ -204,7 +230,7 @@ export function MissionEditor() {
               />
             ))}
           </View>
-          <Label weight="bold">Checklist</Label>
+          <Section icon="missions" title="Checklist" />
           {p.steps.map((step, i) => (
             <View key={i} style={row}>
               <View style={{ flex: 1 }}>
