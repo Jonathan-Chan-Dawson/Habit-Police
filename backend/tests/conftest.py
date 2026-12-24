@@ -19,6 +19,7 @@ from app.ai.client import HabitAI, get_ai
 from app.ai.models import (
     DetectedHabit,
     Guidance,
+    OfficerAnswer,
     PlannedMission,
     RecruitProfile,
     ReportAnalysis,
@@ -40,10 +41,11 @@ def plan(*texts):
 
 
 class FakeModel:
-    """Stands in for ChatOpenAI. Set `analysis` or `error` before sending a report."""
+    """Stands in for ChatOpenAI. Set `analysis`, `answer` or `error` before a request."""
 
     def __init__(self):
         self.analysis = None
+        self.answer = None
         self.error = None
         self.calls = []
 
@@ -54,6 +56,8 @@ class FakeModel:
                 raise self.error
             if schema in (ReportAnalysis, Guidance):
                 return self.analysis
+            if schema is OfficerAnswer:
+                return self.answer
             if schema is SuspectProfile:
                 return SuspectProfile(
                     name="Baron Von Scroll",
@@ -96,7 +100,14 @@ class World:
         self.now += timedelta(days=days)
 
     def analysis(
-        self, *habits, safety=False, response_type="evidence_added", reply="Noted.", missions=()
+        self,
+        *habits,
+        safety=False,
+        response_type="evidence_added",
+        reply="Noted.",
+        missions=(),
+        is_report=True,
+        follow_up=None,
     ):
         self.model.analysis = ReportAnalysis(
             habits=list(habits),
@@ -104,7 +115,16 @@ class World:
             reply=reply,
             safety_flag=safety,
             mission_results=[{"mission_id": id_, "result": result} for id_, result in missions],
+            is_report=is_report,
+            follow_up=follow_up,
         )
+
+    def ask(self, intent="advice", text="How do I stop?", answer=None, status=200, **body):
+        answer = {"reply": "Try the hallway.", "safety_flag": False} | (answer or {})
+        self.model.answer = OfficerAnswer(**answer)
+        response = self.client.post("/ask", json={"intent": intent, "text": text, **body})
+        assert response.status_code == status, response.text
+        return response.json()
 
     def finish(self, mission, result="worked"):
         response = self.client.post(f"/missions/{mission['id']}/result", json={"result": result})

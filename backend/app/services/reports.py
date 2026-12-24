@@ -10,7 +10,7 @@ from psycopg import Connection
 
 from app import rules
 from app.ai.client import HabitAI
-from app.ai.models import DetectedHabit, MissionOutcome, ReportAnalysis
+from app.ai.models import DetectedHabit, MissionOutcome, ReportAnalysis, clean_question
 from app.config import Settings
 from app.db import lock_user, transaction
 from app.repositories import characters, leads, missions, reports
@@ -58,6 +58,41 @@ def submit_report(
         return result, False
 
 
+def count_report(user_id: UUID, report_id: UUID, ai: HabitAI, settings: Settings) -> dict:
+    """The user says a message was a report after all. Read it again and count it for its day."""
+    with transaction() as conn:
+        report = _own_report(conn, user_id, report_id)
+        if report["counts_as_day"]:
+            return report["result"]
+        body = ReportCreate(text=report["text"], mood=report["mood"])
+        payload = _ai_payload(conn, user_id, body, report["report_date"], confirmed=report["id"])
+    analysis = ai.analyze_report(payload)
+    # The user has the last word, whatever the AI answers.
+    analysis.is_report = True
+
+    with transaction() as conn:
+        lock_user(conn, user_id)
+        # A double tap may have counted it during the AI call.
+        report = _own_report(conn, user_id, report_id)
+        if report["counts_as_day"]:
+            return report["result"]
+        day = report["report_date"]
+        if analysis.safety_flag:
+            result = _save_flagged(conn, user_id, body, analysis, day, None, report_id)
+        else:
+            result = _save_analyzed(conn, user_id, body, analysis, day, settings, None, report_id)
+        reports.save_result(conn, report_id, result)
+        return result
+
+
+def _own_report(conn: Connection, user_id: UUID, report_id: UUID) -> dict:
+    report = reports.get(conn, user_id, report_id)
+    # Without a stored result it was counted before results were kept, so there is nothing to do.
+    if report is None or (report["counts_as_day"] and report["result"] is None):
+        raise HTTPException(404, "Report not found")
+    return report
+
+
 def _saved(conn: Connection, user_id: UUID, body: ReportCreate, key: str | None) -> dict | None:
     if key is None:
         return None
@@ -69,10 +104,18 @@ def _saved(conn: Connection, user_id: UUID, body: ReportCreate, key: str | None)
     return report["result"]
 
 
-def _ai_payload(conn: Connection, user_id: UUID, body: ReportCreate, today: date) -> dict:
+def _ai_payload(
+    conn: Connection, user_id: UUID, body: ReportCreate, today: date, confirmed: UUID | None = None
+) -> dict:
+    """`confirmed` is the id of an already saved message that the user wants counted."""
     fields = ("id", "habit_key", "label", "kind")
     return {
-        "today_report": {"date": today, "mood": body.mood, "text": body.text},
+        "today_report": {
+            "date": today,
+            "mood": body.mood,
+            "text": body.text,
+            **({"confirmed": True} if confirmed else {}),
+        },
         "known_leads": [
             {field: lead[field] for field in fields} for lead in leads.list_for_user(conn, user_id)
         ],
@@ -90,7 +133,7 @@ def _ai_payload(conn: Connection, user_id: UUID, body: ReportCreate, today: date
             for m in missions.list_for_user(conn, user_id, "open")
             if m["plan"] is None
         ],
-        "recent_reports": reports.recent_for_ai(conn, user_id),
+        "recent_reports": reports.recent_for_ai(conn, user_id, exclude=confirmed),
     }
 
 
@@ -101,13 +144,14 @@ def _save_flagged(
     analysis: ReportAnalysis,
     today: date,
     idempotency_key: str | None,
+    existing_id: UUID | None = None,
 ) -> dict:
     """Keep the report and nothing else: no evidence and no effect on any character."""
-    report = reports.insert(
+    report = _save_report(
         conn,
         user_id,
-        text=body.text,
-        mood=body.mood,
+        body,
+        existing_id,
         response_type="reply_only",
         ai_reply=analysis.reply.strip() or SAFETY_REPLY,
         report_date=today,
@@ -125,28 +169,38 @@ def _save_analyzed(
     today: date,
     settings: Settings,
     idempotency_key: str | None,
+    existing_id: UUID | None = None,
 ) -> dict:
     cast = characters.list_for_user(conn, user_id)
-    found = _resolve_habits(conn, user_id, body.text, analysis.habits, cast, today, settings)
+    # A question or an old report is not news about today, whatever else the AI returned.
+    counted = analysis.is_report
+    detected = analysis.habits if counted else []
+    found = _resolve_habits(conn, user_id, body.text, detected, cast, today, settings)
 
     response_type = analysis.response_type
-    if response_type != "mission_update":
+    if response_type != "mission_update" or not counted:
         response_type = "evidence_added" if found else "reply_only"
-    report = reports.insert(
+    report = _save_report(
         conn,
         user_id,
-        text=body.text,
-        mood=body.mood,
+        body,
+        existing_id,
         response_type=response_type,
         ai_reply=analysis.reply.strip() or DEFAULT_REPLY,
         report_date=today,
         idempotency_key=idempotency_key,
+        counts_as_day=counted,
     )
 
     newly_ready = []
+    days_by_lead = {}
     for lead, habit, quote in found.values():
         leads.add_evidence(conn, lead["id"], report["id"], quote)
-        refreshed = refresh_lead(conn, lead["id"], settings.ready_threshold_days)
+        refreshed, days = refresh_lead(conn, lead["id"], settings.ready_threshold_days)
+        days_by_lead[lead["id"]] = {
+            "distinct_days": refreshed["distinct_days"],
+            "days_left": max(0, settings.ready_threshold_days - days),
+        }
         if refreshed["status"] == "ready" and lead["status"] != "ready":
             title = "Suspect found!" if habit.kind == "bad" else "Recruit found!"
             newly_ready.append({**refreshed, "announcement": title})
@@ -171,7 +225,7 @@ def _save_analyzed(
         if update:
             updates.append(update)
     done, mission_updates = _finish_missions(
-        conn, user_id, report["id"], analysis.mission_results, today, settings
+        conn, user_id, report["id"], analysis.mission_results if counted else [], today, settings
     )
     habits = [
         {
@@ -181,10 +235,29 @@ def _save_analyzed(
             "kind": lead["kind"],
             "quote": quote,
             "confidence": habit.confidence,
+            **days_by_lead[lead["id"]],
         }
         for lead, habit, quote in found.values()
     ]
-    return _result(report, habits, newly_ready, updates + mission_updates, done)
+    return {
+        **_result(report, habits, newly_ready, updates + mission_updates, done),
+        "counted": counted,
+        "follow_up": clean_question(analysis.follow_up),
+    }
+
+
+def _save_report(
+    conn: Connection, user_id: UUID, body: ReportCreate, existing_id: UUID | None, **fields
+) -> dict:
+    if existing_id is None:
+        return reports.insert(conn, user_id, text=body.text, mood=body.mood, **fields)
+    return reports.count(
+        conn,
+        existing_id,
+        response_type=fields["response_type"],
+        ai_reply=fields["ai_reply"],
+        safety_flag=fields.get("safety_flag", False),
+    )
 
 
 def _resolve_habits(
@@ -225,14 +298,17 @@ def _resolve_habits(
     return found
 
 
-def refresh_lead(conn: Connection, lead_id: UUID, threshold: int) -> dict:
+def refresh_lead(conn: Connection, lead_id: UUID, threshold: int) -> tuple[dict, int]:
+    """Return the lead and how many of its days count towards "ready"."""
     lead = leads.refresh_counts(conn, lead_id)
     days = rules.qualifying_days(
         ((e["report_date"], e["created_at"]) for e in leads.list_evidence(conn, lead_id)),
         lead["dismissed_at"],
     )
     status = rules.next_lead_status(lead["status"], days, threshold)
-    return lead if status == lead["status"] else leads.set_status(conn, lead_id, status)
+    if status != lead["status"]:
+        lead = leads.set_status(conn, lead_id, status)
+    return lead, days
 
 
 def _finish_missions(

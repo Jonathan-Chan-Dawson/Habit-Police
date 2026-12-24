@@ -11,6 +11,8 @@ from starlette.concurrency import run_in_threadpool
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from app.ai.client import AIUnavailable, HabitAI, chat_options
+from app.ai.models import clean_question
+from app.schemas import FollowUpTo, Intent
 
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
 
@@ -18,6 +20,10 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=
 class Note(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
     mood: int | None = Field(default=None, strict=True, ge=0, le=5)
+    # Without an intent this is a report. Nothing is saved either way.
+    intent: Intent | None = None
+    follow_up_to: FollowUpTo | None = None
+
 
 
 def reply(status: int, **body):
@@ -56,19 +62,31 @@ async def analyze(request: Request):
             max_retries=0,
             **chat_options(name, thinking=False),
         )
-        result = await run_in_threadpool(
-            HabitAI(model, "json_mode", retry_within=6).analyze_report,
-            {
-                "today_report": note.model_dump(),
+        ai = HabitAI(model, "json_mode", retry_within=6)
+        background = {"known_characters": [], "open_missions": [], "recent_reports": []}
+        if note.intent:
+            payload = {
+                "request": note.model_dump(include={"intent", "mood", "text"}),
+                "follow_up_to": note.follow_up_to and note.follow_up_to.model_dump(),
+                **background,
+            }
+            result = await run_in_threadpool(ai.answer_request, payload)
+        else:
+            payload = {
+                "today_report": note.model_dump(include={"text", "mood"}),
                 "known_leads": [],
-                "known_characters": [],
-                "open_missions": [],
-                "recent_reports": [],
-            },
-        )
+                **background,
+            }
+            result = await run_in_threadpool(ai.analyze_report, payload)
     except AIUnavailable as exc:
         status = getattr(exc.__cause__, "status_code", None)
         return reply(status if status in (401, 403, 429) else 503)
     except (ValueError, TypeError):
         return reply(503)
-    return reply(200, reply=result.reply, flagged=result.safety_flag)
+    quiet = result.safety_flag or note.follow_up_to
+    return reply(
+        200,
+        reply=result.reply,
+        flagged=result.safety_flag,
+        follow_up=None if quiet else clean_question(result.follow_up),
+    )

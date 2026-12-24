@@ -131,7 +131,25 @@ export function addReference(items: DraftReference[], item: DraftReference) {
 }
 
 export type ReportInput = { text: string; mood: Mood | null; timezone: string };
+
+// A question for Bean. Unlike a report it is never saved or counted.
+export type AskInput = {
+  intent: Extract<Intent, 'Advice' | 'Mission' | 'Investigate'>;
+  text: string;
+  mood?: Mood;
+  timezone: string;
+  reference?: Pick<DraftReference, 'kind' | 'id'>;
+  followUpTo?: { text: string; question: string };
+};
+export type MissionOffer = { memberId: string; memberName: string; title: string; minutes: number };
+export type Answer = {
+  reply: string;
+  flagged: boolean;
+  followUp?: string;
+  mission?: MissionOffer;
+};
 export type Report = {
+  counted?: boolean;
   visitor?: boolean;
   day?: string;
   id: string;
@@ -161,10 +179,15 @@ export type OfficerResponse = {
     label: string;
     quote: string;
     confidence: number;
+    days?: number;
+    daysLeft?: number;
   }[];
   leads: Lead[];
   updates: Update[];
   missionsDone: Mission[];
+  // False for a question or a mention of an earlier report, which leaves every case alone.
+  counted?: boolean;
+  followUp?: string;
 };
 // A part that could not be refreshed is left out, and the app keeps what it had.
 export type Refresh = {
@@ -204,6 +227,8 @@ export interface CaseActions {
   promote(leadId: string): Promise<Refresh & { member: Member; assigned?: Mission[] }>;
   dismiss(leadId: string): Promise<Refresh>;
   start(missionId: string): Promise<Mission>;
+  // Saves a mission Bean suggested. The guided demo never suggests one.
+  accept?(offer: MissionOffer): Promise<Refresh & { mission: Mission }>;
   finish(
     missionId: string,
     result: MissionResult,
@@ -228,10 +253,13 @@ export type Guidance = {
   minutes: number;
 };
 export interface PrecinctService {
-  ask?: (question: BeanQuestion, signal: AbortSignal) => Promise<Guidance>;
+  guide?: (question: BeanQuestion, signal: AbortSignal) => Promise<Guidance>;
   cases?: CaseActions;
   mode: 'demo' | 'local' | 'shared' | 'test';
   load(): Promise<Snapshot>;
   submit(input: ReportInput, previous: Report[]): Promise<Receipt>;
+  ask?(input: AskInput): Promise<Answer>;
+  // Counts a message that Bean wrongly read as a question. Safe to repeat.
+  count?(reportId: string, previous: Report[]): Promise<Receipt>;
   reconcile?(pending: PendingWrite): Promise<Receipt | null>;
 }

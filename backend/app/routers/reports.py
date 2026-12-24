@@ -1,17 +1,17 @@
 from datetime import datetime
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Response
 
 from app.ai.client import HabitAI, get_ai
-from app.ai.models import Guidance
 from app.auth import UserId
 from app.clock import get_now
 from app.config import Settings, get_settings
 from app.db import transaction
 from app.repositories import reports
-from app.schemas import BeanQuestion, Report, ReportCreate, ReportResult
-from app.services.reports import submit_report
+from app.schemas import Report, ReportCreate, ReportResult
+from app.services.reports import count_report, submit_report
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -41,6 +41,17 @@ def create_report(
     return result
 
 
+@router.post("/{report_id}/count", response_model=ReportResult)
+def count_as_report(
+    report_id: UUID,
+    user_id: UserId,
+    ai: Annotated[HabitAI, Depends(get_ai)],
+    settings: Annotated[Settings, Depends(get_settings)],
+):
+    """For a message that was wrongly read as a question (`counted: false`). Safe to repeat."""
+    return count_report(user_id, report_id, ai, settings)
+
+
 @router.get("", response_model=list[Report])
 def list_reports(
     user_id: UserId,
@@ -49,19 +60,3 @@ def list_reports(
 ):
     with transaction() as conn:
         return reports.list_for_user(conn, user_id, limit, offset)
-
-
-@router.post("/ask")
-def ask_bean(
-    body: BeanQuestion, user_id: UserId, ai: Annotated[HabitAI, Depends(get_ai)]
-) -> Guidance:
-    """Read-only guidance. No report history, evidence, or mission writes."""
-    answer = ai.ask(body.model_dump(exclude_unset=True))
-    # Findings are excerpts, never a second way of submitting evidence.
-    notes = [body.text, *(turn.note for turn in body.history)]
-    verified = {
-        item.label: item
-        for item in answer.findings
-        if body.mode == "Investigate" and any(item.quote in note for note in notes)
-    }
-    return answer.model_copy(update={"findings": list(verified.values())})

@@ -18,6 +18,7 @@ from app.schemas import (
     LeadStatus,
     ManualCharacter,
     Mission,
+    MissionAcceptance,
     MissionCreate,
     MissionDone,
     MissionResultBody,
@@ -72,15 +73,6 @@ def suggest_character(
     return {"name": profile.name[:30], "portrait_key": profile.portrait_key}
 
 
-@router.post("/characters/{character_id}/{action}", response_model=Character, tags=["characters"])
-def change_roster(character_id: UUID, action: Literal["archive", "restore"], user_id: UserId):
-    with transaction() as conn:
-        member = characters.set_archived(conn, user_id, character_id, action == "archive")
-        if not member:
-            raise HTTPException(404, "Character not found")
-        return member
-
-
 @router.get("/characters/{character_id}", response_model=CharacterDetail, tags=["characters"])
 def get_character(character_id: UUID, user_id: UserId):
     return cases.character_detail(user_id, character_id)
@@ -100,6 +92,26 @@ def control_mission(
     user_id: UserId, mission_id: UUID, action: Literal["pause", "resume", "cancel", "skip"]
 ):
     return mission_service.control(user_id, mission_id, action)
+
+
+@router.post(
+    "/characters/{character_id}/missions",
+    status_code=201,
+    response_model=Mission,
+    tags=["missions"],
+)
+def accept_mission(character_id: UUID, body: MissionAcceptance, user_id: UserId):
+    """Save a mission suggested by POST /ask. It becomes the character's open mission."""
+    return mission_service.accept(user_id, character_id, body)
+
+
+@router.post("/characters/{character_id}/{action}", response_model=Character, tags=["characters"])
+def change_roster(character_id: UUID, action: Literal["archive", "restore"], user_id: UserId):
+    with transaction() as conn:
+        member = characters.set_archived(conn, user_id, character_id, action == "archive")
+        if not member:
+            raise HTTPException(404, "Character not found")
+        return member
 
 
 @router.get("/missions", response_model=list[Mission], tags=["missions"])

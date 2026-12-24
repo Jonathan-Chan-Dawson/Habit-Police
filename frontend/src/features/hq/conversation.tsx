@@ -1,3 +1,4 @@
+import { explain } from '@/services/connected';
 import { useEffect, useState } from 'react';
 import { TextInput, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/art/symbols';
@@ -51,7 +52,7 @@ export function Conversation({ height }: { height?: number }) {
   const [confirmSave, confirm] = useState(false);
   const [local, setLocal] = useState(false);
   const [showHistory, show] = useState(false);
-  const [error, fail] = useState(false);
+  const [error, fail] = useState('');
   const [approved, approve] = useState<string>();
   const [request, send] = useState(() => (panel === 'Bean chat' ? '' : draft.trim()));
   const last = thread[thread.length - 1];
@@ -146,8 +147,8 @@ export function Conversation({ height }: { height?: number }) {
           send('');
           show(false);
         },
-        () => {
-          if (!controller.signal.aborted) fail(true);
+        (reason) => {
+          if (!controller.signal.aborted) fail(explain(reason, 'ask'));
         },
       );
     }, 0);
@@ -209,7 +210,7 @@ export function Conversation({ height }: { height?: number }) {
     )
       setIntent('Mission');
     setDraft(text);
-    fail(false);
+    fail('');
     send(text.trim());
   }
   const answer = last?.answer;
@@ -309,7 +310,7 @@ export function Conversation({ height }: { height?: number }) {
               {waiting
                 ? 'Checking the clues…'
                 : error
-                  ? 'Bean couldn’t connect. Your message is still here.'
+                  ? error + ' Your draft is still here.'
                   : answer?.reply}
             </Label>
             {!request && !!question && <Label weight="heavy">{question}</Label>}
@@ -317,7 +318,7 @@ export function Conversation({ height }: { height?: number }) {
         </View>
         {error ? (
           <>
-            <Action primary title="Retry live AI" onPress={() => fail(false)} />
+            <Action primary title="Retry live AI" onPress={() => fail('')} />
             <Action title="Use local guide" onPress={() => setLocal(true)} />
           </>
         ) : (

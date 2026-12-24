@@ -1,8 +1,10 @@
+import httpx
 import pytest
 from langchain_core.exceptions import OutputParserException
 from langchain_core.runnables import RunnableLambda
+from openai import ConflictError, RateLimitError
 
-from app.ai.client import MAX_ATTEMPTS, AIUnavailable, HabitAI, chat_options
+from app.ai.client import MAX_ATTEMPTS, AIBusy, AIUnavailable, HabitAI, chat_options
 from app.ai.models import RecruitProfile
 
 GOOD = RecruitProfile(
@@ -63,3 +65,19 @@ def test_only_qwen_models_are_told_not_to_think():
     }
     assert chat_options("qwen/qwen3.7-max:free", True) == {}
     assert chat_options("another/model", False) == {}
+
+
+def test_a_rate_limit_is_told_apart_from_other_failures(monkeypatch):
+    monkeypatch.setattr("app.ai.client.sleep", lambda _: None)
+    request = httpx.Request("POST", "https://ai.test")
+    limit = RateLimitError("slow down", response=httpx.Response(429, request=request), body=None)
+    with pytest.raises(AIBusy):
+        HabitAI(ScriptedModel(limit, limit)).create_recruit({})
+    assert HabitAI(ScriptedModel(limit, GOOD)).create_recruit({}) == GOOD
+
+
+def test_a_conflict_with_an_identical_request_is_retried(monkeypatch):
+    monkeypatch.setattr("app.ai.client.sleep", lambda _: None)
+    request = httpx.Request("POST", "https://ai.test")
+    conflict = ConflictError("busy", response=httpx.Response(409, request=request), body=None)
+    assert HabitAI(ScriptedModel(conflict, GOOD)).create_recruit({}) == GOOD

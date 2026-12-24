@@ -41,8 +41,8 @@ Any OpenAI-compatible API works. We use xkiro with `qwen/qwen3.7-max:free`:
 - `LLM_THINKING=false` (the default) stops Qwen from thinking before it answers. The slowest
   calls we measured were the ones where it did.
 - An unusable answer is not retried if it already took half of `LLM_TIMEOUT_SECONDS`.
-- `uv run python -m scripts.eval_ai` sends 14 made-up reports to the real model and scores the
-  habits, quotes, missions and safety flag. Run it after changing a prompt or the model.
+- `uv run python -m scripts.eval_ai` sends 27 made-up messages to the real model and scores the
+  habits, quotes, missions, questions and safety flag. Run it after changing a prompt or the model.
 
 ### Ask Bean
 
@@ -127,6 +127,11 @@ and several other images.
 | Suspect | 3 clean days: contained. 7: closed. Seen again after either: jailbreak. |
 | Recruit | Rank follows consecutive days: 3 private, 5 corporal, 7 sergeant. A missed day resets the streak, never the rank. The stored streak updates with the next report. |
 | Safety flag | The report is saved, but adds no evidence and does not count as a clean day. |
+| Questions | A message that only asks something or brings up an earlier report is kept in the history, but adds no evidence, finishes no mission and is not a clean day (`counted: false`). The user can overrule this with `POST /reports/{id}/count`. |
+| Asking Bean | `POST /ask` saves nothing. A suggested mission is saved only by `POST /characters/{id}/missions`. |
+| Accepted missions | It becomes the open mission and the one it replaces goes back in the queue. If that one was already started, the answer is 409. |
+| Follow-up | A reply can carry one optional question in `follow_up`. The answer goes to `POST /ask` with `follow_up_to`, and never leads to a second question. |
+| Rate limit | When the AI provider's limit is reached the API returns 429 and saves nothing. |
 | AI failure | `POST /reports` and promote return 503 and save nothing, so the app can retry. |
 | Duplicate sends | Send an `Idempotency-Key` header (1–100 characters, such as a UUID) with `POST /reports`. A retry with the same key returns the first result with `Idempotent-Replayed: true` and saves nothing. The same key with a different text or mood returns 409. Without the header every POST saves a new report. |
 | Portraits | Each character has a `portrait_key` chosen by the AI. Suspects: `later`, `snooze`, `cloud`, `scroll`. Recruits: `focus`, `books`, `riff`, `strong`. |
@@ -137,7 +142,9 @@ and several other images.
 |---|---|
 | `GET /health` | Server check, no login needed |
 | `POST /reports` | Send a report: `{text, mood?, timezone?}`, optional `Idempotency-Key` header |
+| `POST /reports/{id}/count` | Count a message that was wrongly read as a question. Reads it again and counts it for the day it was sent. Safe to repeat |
 | `GET /reports` | Report history, newest first |
+| `POST /ask` | Ask Bean: `{intent: "mission" \| "advice" \| "investigate", text, mood?, timezone?, reference?: {kind: "case" \| "recruit" \| "mission" \| "report", id}, follow_up_to?: {text, question}}`. Returns `{reply, safety_flag, follow_up, mission}` |
 | `GET /leads?status=ready` | Habits being tracked; `status` is optional |
 | `POST /characters/suggest` | Preview an AI name and portrait without saving |
 | `POST /characters` | Open a file without inventing evidence or practice |
@@ -146,6 +153,7 @@ and several other images.
 | `POST /leads/{id}/dismiss` | Dismiss the lead |
 | `GET /jail`, `GET /academy` | Suspects, recruits |
 | `GET /characters/{id}` | Character with its evidence and missions |
+| `POST /characters/{id}/missions` | Accept a suggested mission: `{text, minutes}` |
 | `GET /missions?status=open` | Missions across all characters, newest first; `status` is optional |
 | `POST /missions/{id}/start` | Start the timer (`started_at`, `minutes`). Repeating it keeps the first start |
 | `POST /missions/{id}/result` | `{result: "worked" \| "partly" \| "didnt", timezone?}`. Returns the mission plus `next_mission` and `character_updates` |
@@ -153,3 +161,7 @@ and several other images.
 
 A report can also finish an open mission: when the user writes that they tried one, the AI returns
 its result and `POST /reports` lists it in `missions_done`.
+
+V3 uses POST /ask with mode, text, answers and optional reviewed context. The earlier intent and reference shape remains supported. /reports/ask is a compatibility alias.
+
+Migration 20261223000000 is reserved for officer_requests from main. The unpublished optional_mood migration moved to 20261223030000. Dropping NOT NULL again is safe for local databases that recorded its previous filename. If a shared database recorded optional_mood under the earlier version, reconcile its ledger and verify counts_as_day before applying updates.

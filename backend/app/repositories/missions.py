@@ -88,6 +88,17 @@ def list_for_user(conn: Connection, user_id: UUID, status: str | None = None) ->
     ).fetchall()
 
 
+def get(conn: Connection, user_id: UUID, mission_id: UUID) -> dict | None:
+    return conn.execute(
+        "select * from missions where id = %s and user_id = %s and status <> 'queued'",
+        (mission_id, user_id),
+    ).fetchone()
+
+
+def requeue(conn: Connection, mission_id: UUID) -> None:
+    conn.execute("update missions set status = 'queued' where id = %s", (mission_id,))
+
+
 def get_for_update(conn: Connection, user_id: UUID, mission_id: UUID) -> dict | None:
     return conn.execute(
         """

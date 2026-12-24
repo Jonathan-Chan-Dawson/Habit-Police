@@ -1,3 +1,4 @@
+import { trace } from '@/services/trace';
 import { memberRef } from '../hq/composer';
 import { addReference, type Report } from '@/services/precinct';
 import { Icon } from '@/components/art/symbols';
@@ -17,7 +18,31 @@ import { Recovery, resultLabel, verdict } from '../missions/mission-card';
 import { UpdateCard } from '../characters/update-card';
 import { useSession } from '../session';
 
+function CountReport({ report }: { report: Report }) {
+  const { countReport, busy, caseFailure, draft, uncertain } = useSession();
+  if (report.counted !== false || report.flagged || !countReport) return null;
+  return (
+    <View style={{ gap: 6, padding: 12, backgroundColor: '#233550', borderRadius: 14 }}>
+      <Label size={14}>Filed as a question. No progress changed.</Label>
+      {draft || uncertain ? (
+        <Label size={14}>Finish your HQ draft first.</Label>
+      ) : (
+        <Action
+          title={busy === report.id ? 'Reviewing…' : 'Count this as a report'}
+          disabled={!!busy}
+          onPress={() => {
+            router.navigate('/');
+            countReport(report.id);
+          }}
+        />
+      )}
+      {caseFailure?.id === report.id && <Label color={colors.gold}>{caseFailure.text}</Label>}
+    </View>
+  );
+}
+
 export function Reply() {
+  const [showTrace, toggleTrace] = useState(false);
   const {
     reply,
     motion,
@@ -89,6 +114,7 @@ export function Reply() {
       </View>
       {!reply.flagged && (
         <>
+          {original && <CountReport report={original} />}
           {possible?.kind === 'jail' && <Recovery suspect={possible} reportId={reply.id} />}
           {reply.updates.length + reply.leads.length > 1 && (
             <Label weight="heavy" color={colors.gold}>
@@ -155,6 +181,33 @@ export function Reply() {
           )}
         </>
       )}
+      {!reply.flagged && !!reply.habits.length && (
+        <>
+          <Button
+            style={row}
+            accessibilityState={{ expanded: showTrace }}
+            onPress={() => toggleTrace(!showTrace)}
+          >
+            <Icon name={showTrace ? 'up' : 'down'} size={15} color={colors.blue} />
+            <Label color={colors.blue} weight="bold" size={14}>
+              How Bean got here
+            </Label>
+          </Button>
+          {showTrace &&
+            trace(reply, roster).map((item) => (
+              <View key={item.id} style={{ gap: 4 }}>
+                {item.steps.map((step) => (
+                  <Label key={step.label} size={14}>
+                    {step.label} · {step.text}
+                  </Label>
+                ))}
+              </View>
+            ))}
+        </>
+      )}
+      {reply.followUp && !reply.flagged && !reply.leads.length && !reply.updates.length && (
+        <Label weight="bold">{reply.followUp}</Label>
+      )}
       {!possible &&
         original &&
         !original.visitor &&
@@ -187,7 +240,9 @@ export function Reply() {
                   setDraft(
                     mode === 'Mission'
                       ? 'Plan a mission based on this report.'
-                      : 'Ask me a follow-up about this report.',
+                      : reply.followUp
+                        ? 'Help me explore this question: ' + reply.followUp
+                        : 'Ask me a follow-up about this report.',
                   );
                   setPanel('Conversation');
                 }}
@@ -240,6 +295,7 @@ export function Original({ report: r }: { report: Report }) {
           {r.reply}
         </Label>
       </View>
+      <CountReport report={r} />
       {!r.visitor && !r.flagged && (
         <Button
           disabled={!!pending || !!uncertain}
@@ -289,7 +345,9 @@ export function ReportHistory() {
   const end = new Date(cutoff);
   end.setDate(end.getDate() + 7);
   const dayOf = (r: Report) => new Date(r.day ? r.day + 'T12:00:00' : r.createdAt);
-  const recent = reports.filter((r) => !r.visitor && dayOf(r) >= cutoff && dayOf(r) < end);
+  const recent = reports.filter(
+    (r) => !r.visitor && !r.flagged && r.counted !== false && dayOf(r) >= cutoff && dayOf(r) < end,
+  );
   const days = new Set(recent.map((r) => dayOf(r).toDateString()));
   const { done, worked, rated, partly, missed, unrated } = tally(missions);
   const example = done.find((m) => m.result === 'worked');

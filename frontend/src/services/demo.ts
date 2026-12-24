@@ -244,6 +244,16 @@ export function createDemo(): PrecinctService {
       return seed;
     },
 
+    // Prewritten, like every other demo reply. Nothing is saved.
+    async ask({ intent, followUpTo }) {
+      if (followUpTo) return { reply: 'Useful detail. That could be the trigger.', flagged: false };
+      const replies = {
+        Mission: 'Try this: put your phone in another room and do the first five minutes.',
+        Advice: 'Make the first step embarrassingly small. Bean started with one shoelace.',
+        Investigate: 'My theory: it starts right before something boring. Watch for that moment.',
+      };
+      return { reply: replies[intent], flagged: false };
+    },
     async submit({ text, mood }, previous) {
       const id = String(++nextId);
       const flagged=sensitive(text);const reply = flagged?support:
@@ -284,6 +294,9 @@ export function createDemo(): PrecinctService {
           leads,
           updates: [],
           missionsDone: [],
+          counted: true,
+          // One question at a time: a new suspect already asks for a decision.
+          followUp: match && !leads.length ? 'What were you avoiding just before that?' : undefined,
         },
         reports: [report, ...previous],
       };

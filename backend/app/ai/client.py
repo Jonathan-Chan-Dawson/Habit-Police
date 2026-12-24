@@ -1,4 +1,4 @@
-"""The two AI calls. Both return validated models or raise AIUnavailable."""
+"""The AI calls. They all return validated models or raise AIUnavailable."""
 
 import json
 import logging
@@ -11,21 +11,33 @@ from langchain_core.exceptions import OutputParserException
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
-from openai import APIConnectionError, APITimeoutError, InternalServerError, RateLimitError
+from openai import (
+    APIConnectionError,
+    APITimeoutError,
+    ConflictError,
+    InternalServerError,
+    RateLimitError,
+)
 from pydantic import BaseModel, ValidationError
 
 from app.ai import prompts
-from app.ai.models import Guidance, RecruitProfile, ReportAnalysis, SuspectProfile
+from app.ai.models import Guidance, OfficerAnswer, RecruitProfile, ReportAnalysis, SuspectProfile
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
 
 MAX_ATTEMPTS = 3
+# Worth one more try. A conflict means the provider is still working on an identical request.
+TEMPORARY = (APIConnectionError, ConflictError, InternalServerError, RateLimitError)
 RETRY_NOTE = "Your last answer was invalid. Answer again and include every required field."
 
 
 class AIUnavailable(Exception):
     pass
+
+
+class AIBusy(AIUnavailable):
+    """The provider's rate limit was reached. Waiting helps, unlike with most other failures."""
 
 
 def chat_options(model: str, thinking: bool) -> dict[str, Any]:
@@ -50,6 +62,9 @@ class HabitAI:
 
     def analyze_report(self, payload: dict[str, Any]) -> ReportAnalysis:
         return self._call(ReportAnalysis, prompts.ANALYZE_REPORT, payload)
+
+    def answer_request(self, payload: dict[str, Any]) -> OfficerAnswer:
+        return self._call(OfficerAnswer, prompts.ANSWER_REQUEST, payload)
 
     def create_suspect(self, payload: dict[str, Any]) -> SuspectProfile:
         return self._call(SuspectProfile, prompts.CREATE_SUSPECT, payload)
@@ -82,11 +97,11 @@ class HabitAI:
             except (OutputParserException, ValidationError) as exc:
                 logger.warning("AI call %s was invalid: %s", schema.__name__, type(exc).__name__)
                 continue
-            except (APIConnectionError, InternalServerError, RateLimitError) as exc:
+            except TEMPORARY as exc:
                 logger.warning("AI call %s failed: %s", schema.__name__, type(exc).__name__)
                 # A timeout already used up the wait, and one more try is enough for the rest.
                 if isinstance(exc, APITimeoutError) or failure:
-                    raise AIUnavailable from exc
+                    raise _failed(exc) from exc
                 failure = exc
                 sleep(1)
                 continue
@@ -100,7 +115,13 @@ class HabitAI:
             # Happens when the model answers in plain text or leaves out a required field.
             logger.warning("AI call %s returned no structured output", schema.__name__)
         logger.error("AI call %s gave up without a usable answer", schema.__name__)
-        raise AIUnavailable("the model did not return the requested structure") from failure
+        raise _failed(failure) from failure
+
+
+def _failed(cause: Exception | None) -> AIUnavailable:
+    if isinstance(cause, RateLimitError):
+        return AIBusy("the provider's rate limit was reached")
+    return AIUnavailable("the model gave no usable answer")
 
 
 @lru_cache

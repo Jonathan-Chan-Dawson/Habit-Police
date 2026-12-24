@@ -81,7 +81,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [savedChat, setSavedChat] = useState<BeanTurn[]>();
   const [chatError, setChatError] = useState('');
   useEffect(() => {
-    if (!service.ask) return;
+    if (!service.guide) return;
     let current = true;
     readChat(chatOwner).then(
       (turns) => {
@@ -746,7 +746,26 @@ function useSessionState(service: PrecinctService, owner: string) {
     failure,
     connected,
     mockAI: service.mode === 'test',
-    askBean: service.ask,
+    askBean: service.guide,
+    countReport:
+      service.count && data
+        ? (id: string) =>
+            act(id, async () => {
+              const result = await service.count!(id, data.reports);
+              // Correct the existing row in place, even if refreshing history failed.
+              result.reports = result.reports.map((r) =>
+                r.id === id
+                  ? {
+                      ...r,
+                      counted: true,
+                      reply: result.response.reply,
+                      flagged: result.response.flagged,
+                    }
+                  : r,
+              );
+              receive(result);
+            })
+        : undefined,
     visitorAvailable,
     visitorActive,
     configuredAI: visitorMode === 'configured',

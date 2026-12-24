@@ -18,12 +18,13 @@ def insert(
     safety_flag: bool = False,
     created_at: datetime | None = None,
     idempotency_key: str | None = None,
+    counts_as_day: bool = True,
 ) -> dict:
     return conn.execute(
         """
         insert into reports (user_id, text, mood, response_type, ai_reply, report_date,
-                             safety_flag, created_at, idempotency_key)
-        values (%s, %s, %s, %s, %s, %s, %s, coalesce(%s, clock_timestamp()), %s)
+                             safety_flag, created_at, idempotency_key, counts_as_day)
+        values (%s, %s, %s, %s, %s, %s, %s, coalesce(%s, clock_timestamp()), %s, %s)
         returning *
         """,
         (
@@ -36,13 +37,34 @@ def insert(
             safety_flag,
             created_at,
             idempotency_key,
+            counts_as_day,
         ),
+    ).fetchone()
+
+
+def get(conn: Connection, user_id: UUID, report_id: UUID) -> dict | None:
+    return conn.execute(
+        "select * from reports where id = %s and user_id = %s", (report_id, user_id)
     ).fetchone()
 
 
 def get_by_idempotency_key(conn: Connection, user_id: UUID, key: str) -> dict | None:
     return conn.execute(
         "select * from reports where user_id = %s and idempotency_key = %s", (user_id, key)
+    ).fetchone()
+
+
+def count(
+    conn: Connection, report_id: UUID, *, response_type: str, ai_reply: str, safety_flag: bool
+) -> dict:
+    """Turn a message that was read as a question into a normal report."""
+    return conn.execute(
+        """
+        update reports
+        set counts_as_day = true, response_type = %s, ai_reply = %s, safety_flag = %s
+        where id = %s returning *
+        """,
+        (response_type, ai_reply, safety_flag, report_id),
     ).fetchone()
 
 
@@ -64,14 +86,16 @@ def list_for_user(conn: Connection, user_id: UUID, limit: int, offset: int) -> l
     ).fetchall()
 
 
-def recent_for_ai(conn: Connection, user_id: UUID, limit: int = 7) -> list[dict]:
+def recent_for_ai(
+    conn: Connection, user_id: UUID, limit: int = 7, exclude: UUID | None = None
+) -> list[dict]:
     return conn.execute(
         """
         select report_date, mood, text from reports
-        where user_id = %s and not safety_flag
+        where user_id = %s and not safety_flag and id is distinct from %s
         order by created_at desc limit %s
         """,
-        (user_id, limit),
+        (user_id, exclude, limit),
     ).fetchall()
 
 

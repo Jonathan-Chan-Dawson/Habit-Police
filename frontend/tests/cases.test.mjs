@@ -257,15 +257,15 @@ test('connected Ask Bean uses authenticated read-only guidance and validates the
     mode:'shared', development:false, baseUrl:'https://example.test',
     getAccessToken:async()=> 'test-only',
     transport:async(url,init)=>{
-      assert.equal(url,'https://example.test/reports/ask');
+      assert.equal(url,'https://example.test/ask');
       assert.equal(init.headers.get('Authorization'),'Bearer test-only');
       assert.deepEqual(JSON.parse(init.body),question);
       return Response.json({reply:'Try a page.',goal:'Read one page',minutes});
     }
   });
-  assert.equal((await service.ask(question,controller.signal)).minutes,2);
+  assert.equal((await service.guide(question,controller.signal)).minutes,2);
   minutes=999;
-  await assert.rejects(service.ask(question,controller.signal));
+  await assert.rejects(service.guide(question,controller.signal));
 });
 
 test('timer adjustments preserve real elapsed time and never create negative time', () => {

@@ -46,11 +46,32 @@ class ReportAnalysis(BaseModel):
     mission_results: list[MissionOutcome] = Field(
         default_factory=list, description="Open missions the user says they tried"
     )
+    is_report: bool = Field(
+        default=True,
+        description="false if the message only asks something or only brings up an earlier report",
+    )
+    follow_up: str | None = Field(
+        default=None, description="One short optional question, or null, which is the usual answer"
+    )
 
 
 class PlannedMission(BaseModel):
     text: Text = Field(description="One small, concrete step")
     minutes: int = Field(ge=1, le=60, description="How long it takes, usually 2 to 15")
+
+
+class OfficerAnswer(BaseModel):
+    reply: str = Field(description="The answer to the user, two or three short sentences")
+    safety_flag: bool
+    follow_up: str | None = Field(
+        default=None, description="One short optional question, or null if none would help"
+    )
+    mission: PlannedMission | None = Field(
+        default=None, description="Only when the intent is mission: the suggested step"
+    )
+    character_id: str | None = Field(
+        default=None, description="id from known_characters that the mission is for, or null"
+    )
 
 
 class _Profile(BaseModel):
@@ -74,3 +95,10 @@ class SuspectProfile(_Profile):
         "and oversleeping, cloud = daydreaming or drifting off, scroll = phone and screens"
     )
     triggers: list[Text] = Field(description="Likely triggers supported by the evidence")
+
+
+def clean_question(question: str | None) -> str | None:
+    """Drop anything that is not a short question. Models sometimes write "null" as text."""
+    question = (question or "").strip()
+    is_question = any(mark in question for mark in "?\uff1f\u061f")  # also Chinese and Arabic
+    return question if is_question and len(question) <= 300 else None
