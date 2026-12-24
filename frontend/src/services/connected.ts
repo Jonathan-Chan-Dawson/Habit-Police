@@ -201,6 +201,12 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
       }
       throw new Unconfirmed(pending, 'history');
     },
+    async count(id, previous) {
+      const response = mapResult(await api.countReport(id));
+      // It is saved by now, so a failed refresh must not look like a failed request.
+      const [reports, rest] = await Promise.all([history().catch(() => previous), extras()]);
+      return { ...rest, reports, response };
+    },
     ask: async (input) => mapAnswer(await api.ask(input)),
     reconcile,
     cases: {

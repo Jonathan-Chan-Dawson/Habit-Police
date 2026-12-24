@@ -1,4 +1,4 @@
-"""Send made-up messages to the configured AI and score the answers. Uses about 26 AI calls.
+"""Send made-up messages to the configured AI and score the answers. Uses about 27 AI calls.
 
 Run it after changing a prompt or the model:  uv run python -m scripts.eval_ai
 """
@@ -52,6 +52,8 @@ CASES = [
      {"question": True}),
     ("old report, and again", 2, "Like I told you Friday, I scrolled late. Did it again yesterday.",
      ["bad"], {}),
+    ("counted by the user", 2, "I scrolled in bed until 2am, like I told you.", ["bad"],
+     {"confirmed": True}),
     ("report and question", 2, "I scrolled in bed until 1am again. How do I stop?", ["bad"], {}),
 ]  # fmt: skip
 
@@ -126,7 +128,12 @@ def ask_problems(extra: dict, answer: OfficerAnswer) -> list[str]:
 def run(case) -> tuple[str, float, list[str], str]:
     name, mood, text, expected, extra = case
     payload = {
-        "today_report": {"date": "2026-12-22", "mood": mood, "text": text},
+        "today_report": {
+            "date": "2026-12-22",
+            "mood": mood,
+            "text": text,
+            **({"confirmed": True} if "confirmed" in extra else {}),
+        },
         "known_leads": [LEAD] if "match" in extra else [],
         "known_characters": [],
         "open_missions": [MISSION] if "mission" in extra else [],

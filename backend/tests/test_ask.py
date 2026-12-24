@@ -189,3 +189,63 @@ def test_clean_question():
     assert clean_question("کیوں؟") == "کیوں؟"
     for unusable in (None, "", "null", "Tell me more.", "x" * 300 + "?"):
         assert clean_question(unusable) is None
+
+
+def count(world, report, *habits, status=200, **kwargs):
+    world.analysis(*habits, **kwargs)
+    response = world.client.post(f"/reports/{report['report_id']}/count")
+    assert response.status_code == status, response.text
+    return response.json()
+
+
+def test_the_user_can_count_a_misread_report(world):
+    world.report_days(2, habit())
+    world.next_day()
+    misread = world.report(text="scrolling again, right?", is_report=False)
+    world.next_day()
+    # The AI may still insist that it is a question. The user has the last word.
+    counted = count(world, misread, habit(), is_report=False)
+    assert (counted["report_id"], counted["counted"]) == (misread["report_id"], True)
+    assert counted["newly_ready_leads"][0]["announcement"] == "Suspect found!"
+    # It counts for the day it was written, not for today.
+    assert world.leads()[0]["last_seen"] == "2026-12-03"
+    sent = payload(world)
+    assert sent["today_report"]["confirmed"] is True
+    assert sent["today_report"]["date"] == "2026-12-03"
+    assert len(sent["recent_reports"]) == 2  # without the message itself
+
+    calls = len(world.model.calls)
+    assert count(world, misread) == counted
+    assert len(world.model.calls) == calls
+    assert world.leads()[0]["evidence_count"] == 3
+    assert len(world.client.get("/reports").json()) == 3
+
+
+def test_counting_gives_back_a_clean_day_and_a_mission_result(world):
+    suspect = world.promoted(habit())
+    mission = suspect["missions"][0]
+    world.next_day()
+    misread = world.report(text="I tried it, did it work?", is_report=False)
+    result = count(world, misread, missions=[(mission["id"], "worked")])
+    assert [m["id"] for m in result["missions_done"]] == [mission["id"]]
+    assert world.client.get("/jail").json()[0]["clean_days"] == 1
+
+
+def test_counting_keeps_a_flagged_message_apart(world):
+    misread = world.report(text="a painful day?", is_report=False)
+    result = count(world, misread, habit(quote="day"), safety=True, reply="I'm glad you told me.")
+    assert result["safety_flag"] is True
+    assert world.leads() == []
+    assert world.client.get("/reports").json()[0]["safety_flag"] is True
+
+
+def test_only_the_owner_can_count_a_report_and_a_failure_changes_nothing(world, make_user):
+    misread = world.report(text="scrolling?", is_report=False)
+    owner = world.user_id
+    world.user_id = make_user()
+    count(world, misread, status=404)
+    world.user_id = owner
+    world.model.error = RuntimeError("provider is down")
+    count(world, misread, status=503)
+    world.model.error = None
+    assert count(world, misread, habit())["habits_found"][0]["quote"] == "scrolling"

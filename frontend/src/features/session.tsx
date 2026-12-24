@@ -61,6 +61,8 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [mood, setMood] = useState<Mood>();
   const [reply, setReply] = useState<OfficerResponse>();
   const [answer, setAnswer] = useState<Answer>();
+  // The request behind the answer, so it can still become a report.
+  const [asked, setAsked] = useState<string>();
   const [accepted, setAccepted] = useState(false);
   // What the user said and the one question Bean asked about it.
   const [followUp, setFollowUp] = useState<AskInput['followUpTo']>();
@@ -305,6 +307,7 @@ function useSessionState(service: PrecinctService, owner: string) {
           : undefined,
       );
       if (!input.followUpTo) {
+        setAsked(input.text);
         setDraft('');
         setIntent(undefined);
         setReference(undefined);
@@ -317,6 +320,29 @@ function useSessionState(service: PrecinctService, owner: string) {
       locked.current = false;
       setPending(false);
     }
+  }
+  async function countReport() {
+    if (!service.count || !reply || !data || locked.current) return;
+    locked.current = true;
+    setPending(true);
+    setFailure('');
+    try {
+      receive(await service.count(reply.id, data.reports));
+    } catch (err) {
+      setFailure(explain(err, 'ask'));
+    } finally {
+      locked.current = false;
+      setPending(false);
+    }
+  }
+  // Turns the request into a normal draft. The user still picks a mood and sends it.
+  function reportInstead(text?: string) {
+    if (text) setDraft(text);
+    setIntent(undefined);
+    setReference(undefined);
+    setFollowUp(undefined);
+    setFailure('');
+    setPanel(undefined);
   }
   const answerFollowUp = (text: string) =>
     ask({ intent: 'Investigate', text, followUpTo: followUp });
@@ -430,6 +456,9 @@ function useSessionState(service: PrecinctService, owner: string) {
       setFailure('');
     },
     answerFollowUp,
+    asked,
+    countReport: service.count && countReport,
+    reportInstead,
     asking,
     submit,
     failure,

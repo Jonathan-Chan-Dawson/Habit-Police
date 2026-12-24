@@ -143,3 +143,32 @@ test('a visitor can ask and answer, and the sample case stays on the device', as
     follow_up_to: { text: 'hi', question },
   });
 });
+
+test('a misread report can be counted, even if the refresh after it fails', async () => {
+  const { service, calls } = setup({
+    report_id: uuid(1),
+    reply: 'Counted.',
+    response_type: 'reply_only',
+    safety_flag: false,
+    habits_found: [],
+    newly_ready_leads: [],
+    character_updates: [],
+    counted: true,
+  });
+  const receipt = await service.count(uuid(1), []);
+  assert.equal(receipt.response.counted, true);
+  assert.deepEqual(calls, [[`/reports/${uuid(1)}/count`, {}]]);
+
+  const offline = connectedService({
+    mode: 'test',
+    development: true,
+    baseUrl: 'http://127.0.0.1:8000',
+    transport: async (_, { method }) => {
+      if (method !== 'POST') throw new TypeError('offline');
+      return Response.json({ ...receipt.response, report_id: uuid(1), response_type: 'reply_only',
+        safety_flag: false, habits_found: [], newly_ready_leads: [], character_updates: [] });
+    },
+  });
+  const previous = [{ id: uuid(1) }];
+  assert.equal((await offline.count(uuid(1), previous)).reports, previous);
+});

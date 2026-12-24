@@ -41,7 +41,7 @@ Any OpenAI-compatible API works. We use xkiro with `qwen/qwen3.7-max:free`:
 - `LLM_THINKING=false` (the default) stops Qwen from thinking before it answers. The slowest
   calls we measured were the ones where it did.
 - An unusable answer is not retried if it already took half of `LLM_TIMEOUT_SECONDS`.
-- `uv run python -m scripts.eval_ai` sends 26 made-up messages to the real model and scores the
+- `uv run python -m scripts.eval_ai` sends 27 made-up messages to the real model and scores the
   habits, quotes, missions, questions and safety flag. Run it after changing a prompt or the model.
 
 ## Demo: "Suspect found!"
@@ -97,7 +97,7 @@ and several other images.
 | Suspect | 3 clean days: contained. 7: closed. Seen again after either: jailbreak. |
 | Recruit | Rank follows consecutive days: 3 private, 5 corporal, 7 sergeant. A missed day resets the streak, never the rank. The stored streak updates with the next report. |
 | Safety flag | The report is saved, but adds no evidence and does not count as a clean day. |
-| Questions | A message that only asks something or brings up an earlier report is kept in the history, but adds no evidence, finishes no mission and is not a clean day (`counted: false`). |
+| Questions | A message that only asks something or brings up an earlier report is kept in the history, but adds no evidence, finishes no mission and is not a clean day (`counted: false`). The user can overrule this with `POST /reports/{id}/count`. |
 | Asking Bean | `POST /ask` saves nothing. A suggested mission is saved only by `POST /characters/{id}/missions`. |
 | Accepted missions | It becomes the open mission and the one it replaces goes back in the queue. If that one was already started, the answer is 409. |
 | Follow-up | A reply can carry one optional question in `follow_up`. The answer goes to `POST /ask` with `follow_up_to`, and never leads to a second question. |
@@ -112,6 +112,7 @@ and several other images.
 |---|---|
 | `GET /health` | Server check, no login needed |
 | `POST /reports` | Send a report: `{text, mood, timezone?}`, optional `Idempotency-Key` header |
+| `POST /reports/{id}/count` | Count a message that was wrongly read as a question. Reads it again and counts it for the day it was sent. Safe to repeat |
 | `GET /reports` | Report history, newest first |
 | `POST /ask` | Ask Bean: `{intent: "mission" \| "advice" \| "investigate", text, mood?, timezone?, reference?: {kind: "case" \| "recruit" \| "mission" \| "report", id}, follow_up_to?: {text, question}}`. Returns `{reply, safety_flag, follow_up, mission}` |
 | `GET /leads?status=ready` | Habits being tracked; `status` is optional |

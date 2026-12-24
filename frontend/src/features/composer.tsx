@@ -270,6 +270,7 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
     setIntent,
     setPanel,
     asking,
+    reportInstead,
     visitorActive,
     preferences: { guidance },
   } = useSession();
@@ -469,6 +470,18 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
           )}
         </Button>
       </View>
+      {asking && !locked && (
+        <View style={[row, { flexWrap: 'wrap', justifyContent: 'center', gap: 6 }]}>
+          <Label size={13} color={colors.muted}>
+            Bean will answer. This is not logged.
+          </Label>
+          <Button onPress={() => reportInstead()}>
+            <Label size={13} weight="bold" color={colors.blue}>
+              Make it a report
+            </Label>
+          </Button>
+        </View>
+      )}
       {guidance === 'Guided' && !locked && (
         <Label color={colors.muted} size={14}>
           {asking

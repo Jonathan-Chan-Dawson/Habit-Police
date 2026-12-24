@@ -172,5 +172,7 @@ export interface PrecinctService {
   load(): Promise<Snapshot>;
   submit(input: ReportInput, previous: Report[]): Promise<Receipt>;
   ask(input: AskInput): Promise<Answer>;
+  // Counts a message that Bean wrongly read as a question. Safe to repeat.
+  count?(reportId: string, previous: Report[]): Promise<Receipt>;
   reconcile?(pending: PendingWrite): Promise<Receipt | null>;
 }

@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, Query, Response
 
@@ -10,7 +11,7 @@ from app.config import Settings, get_settings
 from app.db import transaction
 from app.repositories import reports
 from app.schemas import Report, ReportCreate, ReportResult
-from app.services.reports import submit_report
+from app.services.reports import count_report, submit_report
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -38,6 +39,17 @@ def create_report(
     if replayed:
         response.headers["Idempotent-Replayed"] = "true"
     return result
+
+
+@router.post("/{report_id}/count", response_model=ReportResult)
+def count_as_report(
+    report_id: UUID,
+    user_id: UserId,
+    ai: Annotated[HabitAI, Depends(get_ai)],
+    settings: Annotated[Settings, Depends(get_settings)],
+):
+    """For a message that was wrongly read as a question (`counted: false`). Safe to repeat."""
+    return count_report(user_id, report_id, ai, settings)
 
 
 @router.get("", response_model=list[Report])

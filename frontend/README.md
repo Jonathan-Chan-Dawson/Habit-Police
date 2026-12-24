@@ -161,6 +161,11 @@ checks that the user owns the reference. A suggested mission is saved only after
 A reply can carry one optional question ([conversation](src/features/conversation.tsx)).
 The answer also goes to `/ask`. **Skip** sends nothing.
 
+Bean can take a real report for a question. **Count this as my report** calls
+`POST /reports/{id}/count`, which reads it again and counts it for the day it was sent.
+A question can become a report before sending (**Make it a report**) or after the answer
+(**Report it too**). Both only prepare the draft, so the user still picks a mood and sends.
+
 "How Bean got here" ([trace](src/services/trace.ts)) shows the user's words, the habit,
 the days on file and the next step. It uses saved facts, not the model's reasoning.
 
