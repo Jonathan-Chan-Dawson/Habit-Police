@@ -15,9 +15,9 @@ import { clock, secondsLeft } from '@/services/timer';
 import { UpdateCard } from '../cases/update-card';
 
 const results: { value: MissionResult; label: string }[] = [
-  { value: 'worked', label: 'It worked' },
-  { value: 'partly', label: 'Partly' },
   { value: 'didnt', label: 'Didn’t help' },
+  { value: 'partly', label: 'Partly' },
+  { value: 'worked', label: 'It worked' },
 ];
 export const resultLabel = (value?: MissionResult) =>
   results.find((r) => r.value === value)?.label ?? 'Done';
@@ -60,10 +60,12 @@ export function MissionLibrary({
   member,
   suggestion,
   compact = false,
+  sampleHistory = [],
 }: {
   compact?: boolean;
   member?: Member;
   suggestion?: Plan;
+  sampleHistory?: { mission: Mission; date: string }[];
 }) {
   const { missions, editPlan, roster } = useSession();
   const escaped = roster.find(
@@ -80,7 +82,7 @@ export function MissionLibrary({
         Number(!!b.startedAt) - Number(!!a.startedAt) ||
         Number(available(b)) - Number(available(a)),
     );
-  const shown = past ? list.filter((m) => !m.active) : open;
+  const shown = past ? [...list.filter((m) => !m.active), ...sampleHistory.map((entry) => entry.mission)] : open;
   const people = member ? [memberRef(member)] : [];
   return (
     <View style={{ gap: 12 }}>
@@ -135,7 +137,7 @@ export function MissionLibrary({
         <Label color={colors.muted}>No attempts filed yet.</Label>
       )}
       {(compact ? open.slice(0, 1) : shown).map((m) => (
-        <MissionCard key={m.id} mission={m} showMember={!member} />
+        <MissionCard key={m.id} mission={m} showMember={!member} sampleDate={sampleHistory.find((entry) => entry.mission.id === m.id)?.date} />
       ))}
     </View>
   );
@@ -143,9 +145,11 @@ export function MissionLibrary({
 export function MissionCard({
   mission: m,
   showMember = true,
+  sampleDate,
 }: {
   mission: Mission;
   showMember?: boolean;
+  sampleDate?: string;
 }) {
   const {
     roster,
@@ -228,8 +232,9 @@ export function MissionCard({
           color={theme.accent}
         />
         <Label weight="heavy" size={13} color={theme.accent} style={{ flex: 1 }}>
-          {status.toUpperCase()} · {plan ? 'Session only' : connected ? 'Connected' : 'Demo'}
+          {status.toUpperCase()} · {sampleDate ? 'Demo' : plan ? 'Session only' : connected ? 'Connected' : 'Demo'}
           {m.minutes ? ' · ' + m.minutes + ' min' : ''}
+          {sampleDate ? ' · ' + sampleDate : ''}
         </Label>
       </View>
       {!!plan?.name && <Label color={colors.muted}>{plan.name}</Label>}

@@ -82,10 +82,10 @@ export function MissionEditor() {
   } = useSession();
   const [opened] = useState(Date.now);
   const [more, expand] = useState(!!p?.steps.length || !!p?.when);
-  const [preview, show] = useState(false);
+  const [customTimer, setCustomTimer] = useState(() => !!p?.minutes && ![2, 5, 15].includes(p.minutes));
+  const [customMinutes, setCustomMinutes] = useState(() => String(p?.minutes || ''));
   if (!p) return null;
   function update(patch: Partial<Plan>) {
-    show(false);
     setEditor((old) => old && { ...old, ...patch, daily: false });
   }
   if (discard)
@@ -121,13 +121,6 @@ export function MissionEditor() {
   const scheduled = !!p.when.trim();
   const invalid = scheduled && !(scheduleTime(p.when) > opened);
   const blocked = !p.objective.trim() || invalid || !!busy || !!uncertain || p.minutes > 240;
-  const first = p.steps.find((x) => x.trim()) || p.objective.split(/[.!?\n]/)[0] || p.objective;
-  const smaller = {
-    objective: 'Take one small step — ' + first.replace(/^Take one small step — /, ''),
-    minutes: Math.min(2, p.minutes),
-    effort: 'Easy',
-    steps: [first],
-  } as const;
   return (
     <View style={{ gap: 12, paddingBottom: 24 }}>
       <Label color={colors.gold} size={13} weight="heavy">
@@ -144,8 +137,7 @@ export function MissionEditor() {
       <Action
         title={'Choose people · ' + p.people.length}
         onPress={() => {
-          show(false);
-          setPicking(true);
+                setPicking(true);
         }}
       />
       {p.people.map((r, i) => (
@@ -189,28 +181,29 @@ export function MissionEditor() {
           <Action
             key={n}
             title={n ? n + ' min' : 'Untimed'}
-            primary={p.minutes === n}
-            onPress={() => update({ minutes: n })}
+            primary={!customTimer && p.minutes === n}
+            onPress={() => { setCustomTimer(false); update({ minutes: n }); }}
           />
         ))}
+        <Action title="Custom" primary={customTimer} onPress={() => {
+          setCustomTimer(true);
+          update({ minutes: Number(customMinutes) || 0 });
+        }} />
       </View>
-      {p.objective.trim() && !preview ? (
-        <Action title="Make smaller" onPress={() => show(true)} />
-      ) : null}
-      {preview && (
-        <View style={{ padding: 12, borderRadius: 14, backgroundColor: '#0003', gap: 8 }}>
-          <Label weight="heavy">Local preview · Same people</Label>
-          <Label>
-            {p.objective} → {smaller.objective}
-          </Label>
-          <Label>
-            {p.steps.length} steps → 1 · {p.minutes} → {smaller.minutes} min · Easy
-          </Label>
-          <View style={wrap}>
-            <Action title="Apply" primary onPress={() => update({ ...smaller, steps: [first] })} />
-            <Action title="Keep original" onPress={() => show(false)} />
-          </View>
-        </View>
+      {customTimer && (
+        <TextInput
+          accessibilityLabel="Custom timer minutes"
+          placeholder="Minutes · 0–240"
+          placeholderTextColor={colors.muted}
+          keyboardType="number-pad"
+          value={customMinutes}
+          onChangeText={(value) => {
+            const digits = value.replace(/\D/g, '').slice(0, 3);
+            setCustomMinutes(digits);
+            update({ minutes: Number(digits) || 0 });
+          }}
+          style={fieldStyle}
+        />
       )}
       <Action
         title={more ? 'Hide details' : 'Steps, schedule & details'}
@@ -265,10 +258,6 @@ export function MissionEditor() {
           ))}
           <Action title="+ Add step" onPress={() => update({ steps: [...p.steps, ''] })} />
           {input('Resource or note', p.resource, (resource) => update({ resource }), true)}
-          <Label>Custom minutes · 0–240</Label>
-          {input('Minutes', String(p.minutes || ''), (v) =>
-            update({ minutes: Number(v.replace(/\D/g, '').slice(0, 3)) }),
-          )}
           <Label>Due in {p.zone} · No reminders</Label>
           {input('YYYY-MM-DD HH:mm', p.when, (when) => update({ when }))}
         </>

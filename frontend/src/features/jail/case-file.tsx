@@ -476,6 +476,22 @@ export function CaseFile({
         <View style={{ gap: 14 }}>
           <MissionLibrary
             member={suspect}
+            sampleHistory={details.past.map((past, i) => ({
+              date: past.date,
+              mission: {
+                id: `sample-${suspect.id}-${i}`,
+                memberId: suspect.id,
+                title: past.title,
+                active: false,
+                minutes: 0,
+                result: past.better === 'Yes' ? 'worked' : past.better === 'A little' ? 'partly' : 'didnt',
+                local: {
+                  plan: planFor(past.title, [memberRef(suspect)]),
+                  note: past.note,
+                  difficulty: past.difficulty,
+                },
+              },
+            }))}
             suggestion={
               !todayCompleted && caseStage !== 'Closed'
                 ? {
@@ -490,35 +506,6 @@ export function CaseFile({
                 : undefined
             }
           />
-          <Label color={theme.accent}>
-            {completedCount} demo missions completed{todayCompleted ? ' · Today filed' : ''}
-          </Label>
-          <View style={{ gap: 10, padding: 16, backgroundColor: theme.panel, borderRadius: 16 }}>
-            <Label size={18} weight="heavy">
-              Sample history
-            </Label>
-            {details.past.length ? (
-              details.past.map((past, i) => (
-                <View
-                  key={`${past.date}-${past.title}-${i}`}
-                  style={{ padding: 12, borderRadius: 12, backgroundColor: theme.bg, gap: 4 }}
-                >
-                  <View style={[row, { justifyContent: 'space-between' }]}>
-                    <Label weight="bold">{past.title}</Label>
-                    <Label size={11} color={theme.accent}>
-                      {past.date}
-                    </Label>
-                  </View>
-                  <Label>{past.note}</Label>
-                  <Label size={11} color={colors.muted}>
-                    {past.difficulty ? `Difficulty ${past.difficulty}/5 · ` : ''}Felt: {past.better}
-                  </Label>
-                </View>
-              ))
-            ) : (
-              <Label color={colors.muted}>No previous mission logs yet.</Label>
-            )}
-          </View>
         </View>
       ) : null}
     </Screen>

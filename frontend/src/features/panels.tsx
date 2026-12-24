@@ -34,12 +34,12 @@ function Dispatch() {
           <LeadCard key={lead.id} lead={lead} onOpen={() => setPanel(undefined)} />
         ))}
       {panel === 'Missions' && <MissionLibrary compact={!expanded} />}
-      {panel === 'Police Report' && <ReportHistory />}
-      {panel === 'Case History' && <CaseHistory />}
+      {panel === 'Police Report' && <ReportHistory compact={!expanded} />}
+      {panel === 'Case History' && <CaseHistory compact={!expanded} />}
     </View>
   );
 }
-function CaseHistory() {
+function CaseHistory({ compact }: { compact: boolean }) {
   const {
     caseLog,
     roster,
@@ -82,7 +82,8 @@ function CaseHistory() {
           : 'Demo · This session and sample events'}
       </Label>
       {!events.length && <Label>No events here yet. Completed attempts will appear here.</Label>}
-      {events.map((event, i) => {
+      {compact && events.length > 5 && <Label size={13} color={colors.muted}>Showing the 5 most recent events.</Label>}
+      {(compact ? events.slice(0, 5) : events).map((event, i) => {
         const person = roster.find((m) => m.id === event.memberId);
         const mission = missions.find((m) => m.id === event.missionId);
         const report = data?.reports.find((r) => r.id === event.reportId);
@@ -186,7 +187,7 @@ export function Panels() {
             : panel === 'Context'
               ? 'Attach context'
               : panel;
-  const compact = panel === 'Missions' && !expanded;
+  const compact = dispatch && !expanded;
   const full = editing || (dispatch && !compact) || panel === 'Context';
   return (
     <Modal transparent animationType={motion ? 'fade' : 'none'} onRequestClose={close}>
@@ -252,7 +253,7 @@ export function Panels() {
                 {title}
               </Label>
             </View>
-            {panel === 'Missions' && (
+            {dispatch && (
               <Button
                 style={[row, { paddingHorizontal: 10, gap: 4 }]}
                 onPress={() => setExpanded(!expanded)}

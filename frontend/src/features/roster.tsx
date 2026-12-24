@@ -215,7 +215,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
     (m) =>
       filter === 'All' ||
       (m.kind === 'jail'
-        ? filter === 'At large'
+        ? filter === 'Investigating'
           ? ['Investigating', 'Jailbreak'].includes(stageOf(m))
           : stageOf(m) === filter
         : m.source === 'server'
@@ -260,8 +260,8 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
           items={
             jail
               ? connected
-                ? ['All', 'At large', 'Contained', 'Closed']
-                : ['All', 'At large', 'Contained', 'Closed']
+                ? ['All', 'Investigating', 'Contained', 'Closed']
+                : ['All', 'Investigating', 'Contained', 'Closed']
               : connected
                 ? ['All', 'Ready to train', 'On a streak']
                 : ['All', 'Level 1–3', 'Level 4+']
