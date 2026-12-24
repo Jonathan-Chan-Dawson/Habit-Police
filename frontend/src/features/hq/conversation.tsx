@@ -1,3 +1,4 @@
+import { LeadCard } from '../characters/lead-card';
 import { useEffect, useState } from 'react';
 import { TextInput, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/art/symbols';
@@ -31,6 +32,7 @@ export function Conversation({ height }: { height?: number }) {
     panel,
     motion,
     askBean,
+    reply: receipt,
     cue,
     intent,
     draft,
@@ -69,6 +71,13 @@ export function Conversation({ height }: { height?: number }) {
   const [approved, approve] = useState<string>();
   const [request, send] = useState(() => (panel === 'Bean chat' ? '' : draft.trim()));
   const last = thread[thread.length - 1];
+  // Only offer an explicit confirmation for the filed report attached to this conversation.
+  const patternLead =
+    receipt &&
+    !receipt.flagged &&
+    references.some((r) => r.kind === 'report' && r.id === receipt.id)
+      ? data?.leads.find((l) => receipt.habits.some((h) => h.leadId === l.id))
+      : undefined;
   const previous = thread.slice(0, -1);
   const followups = thread.slice(-2).filter((t) => !!t.answer.question).length;
   const allowQuestion =
@@ -501,6 +510,9 @@ export function Conversation({ height }: { height?: number }) {
                 </View>
               )}
 
+              {!draft && !task && !question && intent === 'Investigate' && patternLead && (
+                <LeadCard lead={patternLead} />
+              )}
               {!draft && !question && (
                 <View style={wrap}>
                   {!task && !question && intent !== 'Listen' && (

@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { timerLeft } from '@/services/timer';
 import { loadWorkspace, saveWorkspace } from '@/services/preferences';
@@ -403,6 +404,7 @@ function useSessionState(service: PrecinctService, owner: string) {
       saved = true;
       cue('badge');
       setReveal(member);
+      router.navigate('/');
       setPanel('Discovery');
     });
     return saved;
@@ -428,6 +430,7 @@ function useSessionState(service: PrecinctService, owner: string) {
       setDiscovered((old) => ({ ...old, [leadId]: member }));
       if (panel !== 'Reaction') {
         setReveal(member);
+        router.navigate('/');
         setPanel('Discovery');
       }
     });
@@ -699,6 +702,32 @@ function useSessionState(service: PrecinctService, owner: string) {
     outcome,
     clearOutcome: () => setOutcome(undefined),
     createCharacter,
+    confirmPattern: (id: string) =>
+      act(id, async () => {
+        if (!cases?.confirmPattern) return;
+        const ready = await cases.confirmPattern(id);
+        setData((old) => old && { ...old, leads: old.leads.map((l) => (l.id === id ? ready : l)) });
+        setReply((old) =>
+          old && old.habits.some((h) => h.leadId === id)
+            ? { ...old, leads: [ready, ...old.leads.filter((l) => l.id !== id)] }
+            : old,
+        );
+        cue('clue');
+      }),
+    logPractice: (id: string) =>
+      act(id, async () => {
+        if (!cases?.practice || !data) return;
+        const { response, reports, ...rest } = await cases.practice(id, data.reports);
+        refresh(rest);
+        setData((old) => old && { ...old, reports });
+        cue(progressCue(response.updates) ?? 'worked');
+        if (response.updates.length) {
+          setReply(response);
+          router.navigate('/');
+          setPanel('Reaction');
+        }
+        return;
+      }),
     promote,
     dismiss,
     controlMission,

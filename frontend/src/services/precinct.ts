@@ -33,7 +33,7 @@ export type Suspect = Character & {
 export type Rank = 'Recruit' | 'Private' | 'Corporal' | 'Sergeant';
 export type Recruit = Character & { kind: 'academy' } & (
     | { source: 'demo'; level: number; xp: number; ability: string }
-    | { source: 'server'; rank: Rank; streak: number }
+    | { source: 'server'; rank: Rank; streak: number; practiceDays?: number; lastPractice?: string }
   );
 export type Member = Suspect | Recruit;
 export type MissionResult = 'worked' | 'partly' | 'didnt';
@@ -79,6 +79,7 @@ export type Mission = {
   result?: MissionResult;
 };
 export type Lead = {
+  tracking?: boolean;
   id: string;
   key: string;
   label: string;
@@ -216,6 +217,8 @@ export type ManualCharacter = {
   portrait_key: Portrait;
 };
 export interface CaseActions {
+  confirmPattern?(id: string): Promise<Lead>;
+  practice?(id: string, previous: Report[]): Promise<Receipt>;
   archiveCharacter?(id: string, archived: boolean): Promise<Member>;
   createCharacter?(body: ManualCharacter): Promise<Member>;
   suggestCharacter?(

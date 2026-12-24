@@ -8,6 +8,9 @@ Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class DetectedHabit(BaseModel):
+    recurrence_quote: str = Field(
+        default="", description="Exact phrase showing this action repeats"
+    )
     habit_key: str = Field(description="Normalized snake_case key, like late_night_scrolling")
     label: Text = Field(description="Short plain name, like Late-night scrolling")
     kind: Literal["bad", "good"]

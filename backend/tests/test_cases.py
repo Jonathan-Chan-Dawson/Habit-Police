@@ -273,3 +273,16 @@ def test_skip_rating_does_not_grant_progress(world):
     assert first["status"] == "done" and not first["cancelled"] and first["result"] is None
     assert world.client.post(path).json() == first
     assert world.client.get("/jail").json()[0]["clean_days"] == 0
+
+
+def test_academy_quick_practice_and_missions_share_daily_credit(world):
+    recruit = world.promoted(GOOD)
+    path = "/reports/practice/" + recruit["id"]
+    assert world.client.post(path).status_code == 409
+    world.next_day()
+    assert world.client.post(path).status_code == 200
+    assert world.client.post(path).status_code == 409
+    world.finish(recruit["missions"][0])
+    row = world.client.get("/academy").json()[0]
+    assert row["practice_days"] == 4
+    assert row["streak"] == 2

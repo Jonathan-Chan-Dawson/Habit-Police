@@ -1,7 +1,6 @@
 import { router } from 'expo-router';
-import { useRevealScale } from '../academy/rank';
-import { ActivityIndicator, Animated, View } from 'react-native';
-import { Identity } from './identity';
+import { Spotlight } from './update-card';
+import { ActivityIndicator, View } from 'react-native';
 import { useState } from 'react';
 import { Icon, Insignia } from '@/components/art/symbols';
 import { ConfirmDialog, Button, Label, center, row } from '@/components/ui';
@@ -10,6 +9,46 @@ import { useSession } from '@/features/session';
 import type { Lead, Member } from '@/services/precinct';
 
 /** A habit with enough evidence. The user decides whether it becomes a character. */
+export function PatternCheck({ lead }: { lead: Lead }) {
+  const { confirmPattern, busy, caseFailure } = useSession();
+  const [open, toggle] = useState(false);
+  const color = palette[lead.kind === 'bad' ? 'jail' : 'academy'].accent;
+  return (
+    <View style={{ gap: 4 }}>
+      <Button style={row} onPress={() => toggle(!open)} accessibilityState={{ expanded: open }}>
+        <Icon name="search" size={17} color={color} />
+        <Label style={{ flex: 1 }} color={color} weight="bold" size={14}>
+          {open ? 'Does this happen regularly?' : 'More than a one-off?'}
+        </Label>
+        <Icon name={open ? 'up' : 'down'} size={16} color={color} />
+      </Button>
+      {open && (
+        <>
+          <Label size={14}>
+            Confirm a pattern to unlock a {lead.kind === 'bad' ? 'case' : 'recruit'}. No extra days
+            are counted.
+          </Label>
+          <View style={row}>
+            <Button
+              disabled={!!busy}
+              style={[center, { backgroundColor: color, borderRadius: 14, paddingHorizontal: 12 }]}
+              onPress={() => confirmPattern(lead.id)}
+            >
+              <Label weight="heavy" color={colors.ink}>
+                Yes, it repeats
+              </Label>
+            </Button>
+            <Button onPress={() => toggle(false)}>
+              <Label size={14}>Not sure</Label>
+            </Button>
+          </View>
+          {caseFailure?.id === lead.id && <Label color={colors.gold}>{caseFailure.text}</Label>}
+        </>
+      )}
+    </View>
+  );
+}
+
 export function LeadCard({ lead, onOpen }: { lead: Lead; onOpen?: () => void }) {
   const [expanded, expand] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -21,6 +60,17 @@ export function LeadCard({ lead, onOpen }: { lead: Lead; onOpen?: () => void }) 
     panel === 'Reaction' ? reply?.habits.find((h) => h.leadId === lead.id)?.quote : undefined;
   const loading = busy === lead.id;
   const failure = caseFailure?.id === lead.id ? caseFailure.text : '';
+  if (lead.tracking)
+    return (
+      <View style={{ borderLeftWidth: 3, borderColor: theme.accent, paddingLeft: 12 }}>
+        <Label weight="heavy">{lead.label}</Label>
+        <Label size={13} color={colors.muted}>
+          Potential {kind === 'jail' ? 'case' : 'recruit'} · {lead.days}{' '}
+          {lead.days === 1 ? 'day' : 'days'} on file
+        </Label>
+        <PatternCheck lead={lead} />
+      </View>
+    );
   if (member) return <Reveal member={member} onOpen={onOpen} />;
   return (
     <View
@@ -124,13 +174,15 @@ export function LeadCard({ lead, onOpen }: { lead: Lead; onOpen?: () => void }) 
 export function Reveal({ member, onOpen }: { member: Member; onOpen?: () => void }) {
   const theme = palette[member.kind];
   const { motion } = useSession();
-  const scale = useRevealScale(motion);
+
   return (
     <View accessibilityLiveRegion="polite" style={[center, { gap: 12 }]}>
-      <Animated.View style={{ width: '100%', transform: [{ scale }] }}>
-        <Identity member={member} compact />
-      </Animated.View>
-      <Label size={14} color={colors.muted} style={{ textAlign: 'center' }}>
+      <Spotlight
+        member={member}
+        event={member.kind === 'jail' ? 'wanted' : 'arrival'}
+        motion={motion}
+      />
+      <Label numberOfLines={2} size={14} color={colors.muted} style={{ textAlign: 'center' }}>
         {member.quote}
       </Label>
       <Button

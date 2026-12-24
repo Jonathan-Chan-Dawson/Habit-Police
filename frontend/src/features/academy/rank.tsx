@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Animated, Platform, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
-import { Insignia } from '@/components/art/symbols';
 import { Label, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import type { Rank, Recruit } from '@/services/precinct';
@@ -34,6 +33,7 @@ export function InsigniaPatch({ rank }: { rank: Rank }) {
 // Adapted from academy-page's RecruitCard. Rank survives a broken streak.
 export function RankLine({ member }: { member: Extract<Recruit, { source: 'server' }> }) {
   const { rank, streak } = member;
+  const next = { Recruit: 3, Private: 5, Corporal: 7, Sergeant: 0 }[rank];
   const streakText = streak === 0 ? 'No streak' : streak === 1 ? 'Day 1' : streak + '-day streak';
   return (
     <View style={[row, { gap: 7, flexWrap: 'wrap' }]}>
@@ -44,8 +44,20 @@ export function RankLine({ member }: { member: Extract<Recruit, { source: 'serve
         </Label>
       </View>
       <Label weight="bold" size={13} color={palette.academy.accent}>
-        {streakText}
+        {(member.practiceDays ?? 0) * 25} XP · {next ? streak + '/' + next + ' days' : streakText}
       </Label>
+      {!!next && (
+        <View style={{ width: '100%', height: 5, backgroundColor: '#0b2422', borderRadius: 4 }}>
+          <View
+            style={{
+              width: `${Math.min(100, (100 * streak) / next)}%`,
+              height: 5,
+              borderRadius: 4,
+              backgroundColor: palette.academy.accent,
+            }}
+          />
+        </View>
+      )}
     </View>
   );
 }
@@ -67,36 +79,4 @@ export function useRevealScale(motion: boolean) {
     return () => animation.stop();
   }, [scale, motion]);
   return scale;
-}
-export function Promotion({
-  member,
-  motion,
-}: {
-  member: Extract<Recruit, { source: 'server' }>;
-  motion: boolean;
-}) {
-  const scale = useRevealScale(motion);
-  return (
-    <Animated.View
-      style={[
-        row,
-        {
-          transform: [{ scale }],
-          padding: 14,
-          borderRadius: 16,
-          backgroundColor: palette.academy.panel,
-        },
-      ]}
-    >
-      <Insignia kind="academy" />
-      <View style={{ flex: 1 }}>
-        <Label size={12} weight="heavy" color={colors.gold}>
-          RANK UP
-        </Label>
-        <Label weight="heavy">
-          {member.name} · {member.rank}
-        </Label>
-      </View>
-    </Animated.View>
-  );
 }

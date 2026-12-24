@@ -39,6 +39,10 @@ set is_report to true then, and take habits from the whole text.
 
 HABITS
 - Take habits only from today_report. recent_reports are background and are already counted.
+- recurrence_quote is empty unless this specific action is explicitly habitual. Copy the
+  frequency verbatim, e.g. "every morning", "almost every time", "most nights". Never use
+  intentions, urgency or a different action's frequency. "I do this" without an action
+  is not another incident. Ask which pattern they mean if ambiguous.
 - Scan every sentence and each action joined by and, but, then or also. Return one habits
   entry per distinct action, even when several have the same kind. Include a recurring habit
   alongside a new one. Check each known habit independently before finishing.

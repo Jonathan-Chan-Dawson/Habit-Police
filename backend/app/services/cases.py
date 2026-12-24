@@ -55,6 +55,18 @@ def create_manual(user_id: UUID, body: ManualCharacter) -> dict:
         return _detail(conn, character)
 
 
+def confirm_pattern(user_id: UUID, lead_id: UUID) -> dict:
+    """Explicit confirmation unlocks the invitation, without filing another incident."""
+    with transaction() as conn:
+        lock_user(conn, user_id)
+        lead = _get_lead(conn, user_id, lead_id)
+        if lead["status"] == "ready":
+            return lead
+        if lead["status"] != "tracking" or not lead["evidence_count"]:
+            raise HTTPException(409, "This clue is no longer pending")
+        return leads.set_status(conn, lead_id, "ready")
+
+
 def promote(user_id: UUID, lead_id: UUID, ai: HabitAI) -> dict:
     with transaction() as conn:
         lead = _promotable_lead(conn, user_id, lead_id)
@@ -64,7 +76,7 @@ def promote(user_id: UUID, lead_id: UUID, ai: HabitAI) -> dict:
 
     payload = {
         "habit": {key: lead[key] for key in ("habit_key", "label", "distinct_days")},
-        "evidence": [{"date": e["report_date"], "quote": e["quote"]} for e in evidence],
+        "evidence": [{"date": e["report_date"], "quote": e["quote"]} for e in evidence[-12:]],
     }
     if lead["kind"] == "bad":
         profile = ai.create_suspect(payload)
@@ -79,6 +91,9 @@ def promote(user_id: UUID, lead_id: UUID, ai: HabitAI) -> dict:
         lead = _promotable_lead(conn, user_id, lead_id)
         if lead["status"] == "promoted":
             return _existing(conn, user_id, lead_id)
+        options = get_args(SuspectPortrait if lead["kind"] == "bad" else RecruitPortrait)
+        used = [c["portrait_key"] for c in characters.list_for_user(conn, user_id)]
+        portrait = min(options, key=lambda p: (used.count(p), p != profile.portrait_key))
         character = characters.insert(
             conn,
             user_id,
@@ -86,7 +101,7 @@ def promote(user_id: UUID, lead_id: UUID, ai: HabitAI) -> dict:
             name=profile.name,
             description=profile.description,
             triggers=triggers,
-            portrait_key=profile.portrait_key,
+            portrait_key=portrait,
         )
         events.insert(conn, user_id, character["id"], "opened")
         for index, mission in enumerate(profile.missions):

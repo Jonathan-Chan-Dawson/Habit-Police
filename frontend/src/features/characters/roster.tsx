@@ -98,7 +98,19 @@ export function MemberLink({
   stage?: string;
   portrait?: Member['portrait'];
 }) {
-  const { pins, setPins, cue } = useSession();
+  const { pins, setPins, cue, busy, caseFailure, logPractice, testDays } = useSession();
+  const [checking, check] = useState(false);
+  const day = new Date();
+  day.setDate(day.getDate() + testDays);
+  const practiced =
+    m.kind === 'academy' &&
+    m.source === 'server' &&
+    m.lastPractice ===
+      [
+        day.getFullYear(),
+        String(day.getMonth() + 1).padStart(2, '0'),
+        String(day.getDate()).padStart(2, '0'),
+      ].join('-');
   const pinned = pins.includes(m.id);
   const pin = (
     <Button
@@ -202,6 +214,35 @@ export function MemberLink({
         <View style={{ width: 22 }} />
       </Button>
       {pin}
+      {m.kind === 'academy' && m.source === 'server' && !m.archived && (
+        <>
+          <Button
+            disabled={practiced || !!busy}
+            style={[row, center, { backgroundColor: '#183c39', borderRadius: 14 }]}
+            onPress={() => check(true)}
+          >
+            <Icon name={practiced ? 'check' : 'missions'} color={theme.accent} size={16} />
+            <Label weight="heavy" size={14} color={theme.accent}>
+              {practiced ? 'Practiced today' : 'Log practice · +25 XP'}
+            </Label>
+          </Button>
+          {caseFailure?.id === m.id && <Label color={colors.gold}>{caseFailure.text}</Label>}
+          {checking && (
+            <ConfirmDialog
+              title={'Practiced ' + m.habit + '?'}
+              detail="Files one practice report for today. The same day only counts once."
+              action="Log practice"
+              icon="check"
+              cancel="Not yet"
+              onCancel={() => check(false)}
+              onConfirm={async () => {
+                check(false);
+                await logPractice(m.id);
+              }}
+            />
+          )}
+        </>
+      )}
     </View>
   );
 }

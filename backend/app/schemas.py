@@ -160,6 +160,8 @@ class ManualCharacter(BaseModel):
 
 
 class Character(BaseModel):
+    practice_days: int = 0
+    last_practice: date | None = None
     archived: bool = False
     id: UUID
     lead_id: UUID

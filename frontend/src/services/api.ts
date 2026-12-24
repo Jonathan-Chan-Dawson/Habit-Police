@@ -98,6 +98,18 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
     health: (signal?: AbortSignal) => request<{ status: 'ok' }>('/health', signal),
     jail: (signal?: AbortSignal) => request<ApiCharacter[]>('/jail', signal),
     academy: (signal?: AbortSignal) => request<ApiCharacter[]>('/academy', signal),
+    leads: () => request<ApiLead[]>('/leads'),
+    confirmPattern: (id: string) =>
+      request<unknown>('/leads/' + encodeURIComponent(id) + '/confirm', undefined, {}),
+    practice: (id: string) =>
+      request<unknown>(
+        '/reports/practice/' +
+          encodeURIComponent(id) +
+          '?timezone=' +
+          encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone),
+        undefined,
+        {},
+      ),
     readyLeads: (signal?: AbortSignal) => request<ApiLead[]>('/leads?status=ready', signal),
     reports: (offset = 0, signal?: AbortSignal) =>
       request<ApiReport[]>('/reports?limit=50&offset=' + offset, signal),

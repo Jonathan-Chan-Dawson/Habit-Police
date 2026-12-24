@@ -26,6 +26,35 @@ SAFETY_REPLY = (
 DEFAULT_REPLY = "Report filed, Detective. Thanks for checking in."
 
 
+# A single report can establish a pattern, never additional days of progress.
+_FREQUENCY = re.compile(
+    r"\b(?:every(?:day| (?:single )?(?:day|morning|night|evening|week|weekday|time))"
+    r"|most (?:days|nights|mornings|evenings|weeks)|daily|nightly|each (?:day|night|morning)"
+    r"|(?:twice|three times|\d+ times) (?:a|per) week)\b",
+    re.I,
+)
+
+
+def explicit_pattern(text: str, habit: DetectedHabit, quote: str, single: bool) -> bool:
+    # Require the cue in the same clause as the action, not in a separate goal or denial.
+    for clause in re.split(r"[.!?;\n]|\b(?:but|and|instead)\b", text, flags=re.I):
+        if quote.lower() not in clause.lower():
+            continue
+        cue = habit.recurrence_quote.strip()
+        if (not cue or not find_quote(clause, cue)) and not single:
+            continue
+        if re.search(
+            r"\b(?:not|never|no longer|used to|want|plan|will|should|might|if|wish|"
+            r"trying to|going to|hope|intend|start|goal|don.t|didn.t|haven.t)\b",
+            clause,
+            re.I,
+        ):
+            continue
+        if _FREQUENCY.search(cue if not single else clause):
+            return True
+    return False
+
+
 def submit_report(
     user_id: UUID,
     body: ReportCreate,
@@ -56,6 +85,43 @@ def submit_report(
             result = _save_analyzed(conn, user_id, body, analysis, today, settings, idempotency_key)
         reports.save_result(conn, result["report_id"], result)
         return result, False
+
+
+def log_practice(user_id: UUID, character_id: UUID, today: date, settings: Settings) -> dict:
+    """An explicit roster check-in reuses the same evidence and promotion rules as HQ."""
+    with transaction() as conn:
+        lock_user(conn, user_id)
+        recruit = next(
+            (
+                c
+                for c in characters.list_for_user(conn, user_id, "recruit")
+                if c["id"] == character_id and not c["archived"]
+            ),
+            None,
+        )
+        if not recruit:
+            raise HTTPException(404, "Recruit not found")
+        if recruit["last_practice"] and recruit["last_practice"] >= today:
+            raise HTTPException(409, "Practice already recorded")
+        label = recruit["title"]
+        habit = DetectedHabit(
+            habit_key=recruit["habit_key"],
+            kind="good",
+            quote=label,
+            label=label,
+            matches_existing_id=str(recruit["lead_id"]),
+            confidence=1,
+        )
+        analysis = ReportAnalysis(
+            habits=[habit],
+            reply="Practice logged. Badge polished.",
+            safety_flag=False,
+            response_type="evidence_added",
+        )
+        body = ReportCreate(text=f"Academy practice: {label}")
+        result = _save_analyzed(conn, user_id, body, analysis, today, settings, None)
+        reports.save_result(conn, result["report_id"], result)
+        return result
 
 
 def count_report(user_id: UUID, report_id: UUID, ai: HabitAI, settings: Settings) -> dict:
@@ -197,9 +263,17 @@ def _save_analyzed(
     for lead, habit, quote in found.values():
         leads.add_evidence(conn, lead["id"], report["id"], quote)
         refreshed, days = refresh_lead(conn, lead["id"], settings.ready_threshold_days)
+        if (
+            refreshed["status"] == "tracking"
+            and not lead["dismissed_at"]
+            and explicit_pattern(body.text, habit, quote, len(found) == 1)
+        ):
+            refreshed = leads.set_status(conn, lead["id"], "ready")
         days_by_lead[lead["id"]] = {
             "distinct_days": refreshed["distinct_days"],
-            "days_left": max(0, settings.ready_threshold_days - days),
+            "days_left": 0
+            if refreshed["status"] == "ready"
+            else max(0, settings.ready_threshold_days - days),
         }
         if refreshed["status"] == "ready" and lead["status"] != "ready":
             title = "Suspect found!" if habit.kind == "bad" else "Recruit found!"

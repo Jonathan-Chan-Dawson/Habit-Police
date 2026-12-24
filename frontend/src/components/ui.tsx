@@ -68,7 +68,7 @@ export function ConfirmDialog({
   detail: string;
   action: string;
   cancel?: string;
-  icon?: 'trash' | 'close' | 'settings' | 'history';
+  icon?: 'check' | 'trash' | 'close' | 'settings' | 'history';
   onCancel: () => void;
   onConfirm: () => void;
   disabled?: boolean;
@@ -112,12 +112,16 @@ export function ConfirmDialog({
             style={[
               row,
               center,
-              { backgroundColor: '#ff76651c', borderRadius: 14, opacity: disabled ? 0.5 : 1 },
+              {
+                backgroundColor: icon === 'check' ? '#76e2bc24' : '#ff76651c',
+                borderRadius: 14,
+                opacity: disabled ? 0.5 : 1,
+              },
             ]}
             onPress={onConfirm}
           >
-            <Icon name={icon} size={19} color="#ffaaa6" />
-            <Label color="#ffaaa6" weight="heavy">
+            <Icon name={icon} size={19} color={icon === 'check' ? '#76e2bc' : '#ffaaa6'} />
+            <Label color={icon === 'check' ? '#76e2bc' : '#ffaaa6'} weight="heavy">
               {action}
             </Label>
           </Button>
@@ -141,7 +145,8 @@ export function Screen({
   children: ReactNode;
 } & ScrollViewProps) {
   const { fromHistory } = useLocalSearchParams();
-  const { missionCount, setPanel, playtest, testDays, error, data, reload, motion, cue } = useSession();
+  const { missionCount, setPanel, playtest, testDays, error, data, reload, motion, cue } =
+    useSession();
   const { width, fontScale } = useWindowDimensions();
   // Static web previews have no viewport yet. Keep the loading header identical on first paint.
   const showLabel =

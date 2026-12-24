@@ -1,3 +1,4 @@
+import { Reveal } from '../characters/lead-card';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, ScrollView, Pressable, View, useWindowDimensions } from 'react-native';
@@ -537,7 +538,8 @@ function Hotline() {
   );
 }
 export default function Headquarters() {
-  const { panel, visitorAvailable, visitorActive, setPanel, testDays, modeLabel } = useSession();
+  const { panel, reply, reveal, visitorAvailable, visitorActive, setPanel, testDays, modeLabel } =
+    useSession();
   const [viewport, setViewport] = useState(0);
   const [stage, setStage] = useState(0);
   const { height, width, fontScale } = useWindowDimensions();
@@ -559,6 +561,7 @@ export default function Headquarters() {
   const [composerHeight, setComposerHeight] = useState(0);
   const space = available - composerHeight - (visitorAvailable ? 54 : testDays ? 26 : 0);
   const chat = panel === 'Conversation' || panel === 'Bean chat';
+  const major = !!reply?.updates.length || !!reply?.leads.length;
   const focused = chat || panel === 'Reaction';
 
   const showBean = space >= 134 || available >= 400;
@@ -583,7 +586,16 @@ export default function Headquarters() {
           scroll.current?.scrollToEnd({ animated: false });
       }}
     >
-      {panel === 'Officer Hotline' ? (
+      {panel === 'Discovery' && reveal ? (
+        <View style={{ flexGrow: 1, justifyContent: 'center', gap: 14 }}>
+          <Reveal member={reveal} onOpen={() => setPanel(undefined)} />
+          <Button style={{ alignItems: 'center' }} onPress={() => setPanel(undefined)}>
+            <Label color={colors.blue} weight="bold">
+              Done
+            </Label>
+          </Button>
+        </View>
+      ) : panel === 'Officer Hotline' ? (
         <Hotline />
       ) : focused ? (
         <>
@@ -607,11 +619,11 @@ export default function Headquarters() {
               <ScrollView
                 nestedScrollEnabled
                 contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: 12 }}
-                style={{ maxHeight: Math.max(170, available - 272) }}
+                style={{ maxHeight: Math.max(170, available - (major ? 92 : 272)) }}
               >
                 <Reply />
               </ScrollView>
-              <Composer focused />
+              {!major && <Composer focused />}
             </>
           )}
         </>

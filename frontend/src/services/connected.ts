@@ -33,7 +33,8 @@ export function explain(error: unknown, action: 'report' | 'case' | 'ask' | 'acc
   if (error instanceof ApiError && error.status === 429)
     return 'Bean is swamped right now. Nothing was saved. Try again in a minute.';
   if (action === 'ask' && error instanceof ApiError) {
-    if (error.status === 404) return 'That reference is no longer on file. Remove it and try again.';
+    if (error.status === 404)
+      return 'That reference is no longer on file. Remove it and try again.';
     if (error.status === 422) return 'HQ could not read that. Try again.';
   }
   if (action === 'accept' && error instanceof ApiError && error.status === 409)
@@ -104,7 +105,8 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
   async function leads() {
     return leadSchema
       .array()
-      .parse(await api.readyLeads())
+      .parse(await api.leads())
+      .filter((l) => l.status === 'ready' || (l.status === 'tracking' && l.evidence_count > 0))
       .map(mapLead);
   }
   // A failed read after a saved write must not lose the write, so these fall back to undefined.
@@ -215,6 +217,12 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
     ask: async (input) => mapAnswer(await api.ask(input)),
     reconcile,
     cases: {
+      confirmPattern: async (id) => mapLead(leadSchema.parse(await api.confirmPattern(id))),
+      async practice(id, previous) {
+        const response = mapResult(await api.practice(id));
+        const [reports, rest] = await Promise.all([history().catch(() => previous), extras()]);
+        return { ...rest, reports, response };
+      },
       dossier: async (id) => mapDetail(await api.character(id)),
       archiveCharacter: async (id, archived) =>
         mapMember(characterSchema.parse(await api.archiveCharacter(id, archived))),

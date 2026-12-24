@@ -36,6 +36,11 @@ def list_leads(user_id: UserId, status: LeadStatus | None = None):
         return leads.list_for_user(conn, user_id, status)
 
 
+@router.post("/leads/{lead_id}/confirm", response_model=Lead, tags=["leads"])
+def confirm_pattern(lead_id: UUID, user_id: UserId):
+    return cases.confirm_pattern(user_id, lead_id)
+
+
 @router.post("/leads/{lead_id}/promote", response_model=CharacterDetail, tags=["leads"])
 def promote_lead(lead_id: UUID, user_id: UserId, ai: Annotated[HabitAI, Depends(get_ai)]):
     return cases.promote(user_id, lead_id, ai)

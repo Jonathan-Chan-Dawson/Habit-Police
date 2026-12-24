@@ -15,7 +15,10 @@ import type {
 
 // Only this boundary knows the server's field names. Unrecognized extra fields are safe to ignore.
 export const guidanceSchema = z.object({
-  findings:z.array(z.object({label:z.string(),quote:z.string().max(160)})).max(3).optional(),
+  findings: z
+    .array(z.object({ label: z.string(), quote: z.string().max(160) }))
+    .max(3)
+    .optional(),
   steps: z.array(z.string().max(180)).max(6).optional(),
   reply: z.string().trim().min(1).max(700),
   question: z.string().max(240).optional(),
@@ -71,6 +74,8 @@ export const characterSchema = z
     status: z.enum(['investigating', 'contained', 'closed', 'jailbreak', 'active']),
     rank: z.enum(['recruit', 'private', 'corporal', 'sergeant']).nullable(),
     streak: count,
+    practice_days: count.optional(),
+    last_practice: z.string().nullish(),
     clean_days: count,
     created_at: timestamp,
     archived: z.boolean().optional(),
@@ -241,7 +246,15 @@ export function mapMember(c: ApiCharacter): Member {
     tip: '',
   };
   if (c.kind === 'recruit' && c.rank)
-    return { ...common, kind: 'academy', source: 'server', rank: ranks[c.rank], streak: c.streak };
+    return {
+      ...common,
+      kind: 'academy',
+      source: 'server',
+      rank: ranks[c.rank],
+      streak: c.streak,
+      practiceDays: c.practice_days,
+      lastPractice: c.last_practice ?? undefined,
+    };
   if (c.kind === 'suspect' && c.status !== 'active')
     return { ...common, kind: 'jail', stage: stages[c.status], cleanDays: c.clean_days };
   throw new Error('Invalid character state');
@@ -264,6 +277,7 @@ export function mapLead(l: ApiLead): Lead {
   return {
     id: l.id,
     key: l.habit_key,
+    tracking: l.status === 'tracking',
     label: l.label,
     kind: l.kind,
     days: l.distinct_days,

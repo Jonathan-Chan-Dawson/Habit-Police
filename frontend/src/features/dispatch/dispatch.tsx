@@ -18,9 +18,9 @@ export function Dispatch() {
     <View style={{ gap: 16 }}>
       {panel === 'Missions' && <MissionOutcome />}
       {panel === 'Missions' &&
-        data.leads.map((lead) => (
-          <LeadCard key={lead.id} lead={lead} onOpen={() => setPanel(undefined)} />
-        ))}
+        data.leads
+          .filter((l) => !l.tracking)
+          .map((lead) => <LeadCard key={lead.id} lead={lead} onOpen={() => setPanel(undefined)} />)}
       {panel === 'Missions' && <MissionLibrary compact={!expanded} />}
       {panel === 'Police Report' && <ReportHistory compact={!expanded} />}
       {panel === 'Case History' && <CaseHistory />}

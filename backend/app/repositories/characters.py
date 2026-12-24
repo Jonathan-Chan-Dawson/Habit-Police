@@ -45,6 +45,15 @@ def list_for_user(conn: Connection, user_id: UUID, kind: str | None = None) -> l
     return conn.execute(
         """
         select c.*, l.habit_key, l.last_seen,
+          case when c.kind = 'recruit' then (
+            select count(*) from (
+              select r.report_date from evidence e join reports r on r.id = e.report_id
+              where e.lead_id = c.lead_id
+              union
+              select m.finished_on from missions m
+              where m.character_id = c.id and m.result = 'worked' and m.finished_on is not null
+            ) practice_dates
+          ) else 0 end as practice_days,
           greatest(l.last_seen, (
             select max(m.finished_on) from missions m
             where m.character_id = c.id and m.result = 'worked'

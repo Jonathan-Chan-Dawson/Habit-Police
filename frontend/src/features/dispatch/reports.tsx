@@ -13,7 +13,7 @@ import { ConfirmDialog, Button, Label, center, row } from '@/components/ui';
 import { Officer } from '@/components/art/officer';
 import { MoodFace } from '@/components/mood';
 import { colors, palette } from '@/constants/precinct';
-import { LeadCard } from '../characters/lead-card';
+import { LeadCard, PatternCheck } from '../characters/lead-card';
 import { Recovery, replayPlan, resultLabel, verdict } from '../missions/mission-card';
 import { UpdateCard } from '../characters/update-card';
 import { useSession } from '../session';
@@ -126,7 +126,10 @@ export function Reply() {
           ))}
           {reply.updates.map((update) =>
             update.event === 'jailbreak' && update.member.kind === 'jail' ? (
-              <Recovery key={update.member.id} notification suspect={update.member} />
+              <View key={update.member.id} style={{ gap: 8 }}>
+                <UpdateCard update={update} motion={motion} />
+                <Recovery notification suspect={update.member} />
+              </View>
             ) : (
               <UpdateCard key={update.member.id + update.event} update={update} motion={motion} />
             ),
@@ -150,6 +153,7 @@ export function Reply() {
               </Label>
               {evidence.map((h) => {
                 const member = data?.members.find((m) => m.leadId === h.leadId);
+                const pendingLead = data?.leads.find((l) => l.tracking && l.id === h.leadId);
                 const accent = palette[h.kind === 'bad' ? 'jail' : 'academy'].accent;
                 return (
                   <View
@@ -162,6 +166,7 @@ export function Reply() {
                     <Label size={14} color={colors.muted}>
                       “{h.quote}”
                     </Label>
+                    {pendingLead && <PatternCheck lead={pendingLead} />}
                     {member && (
                       <Button
                         onPress={() => {
@@ -375,8 +380,22 @@ function StrategyGroup({ title, attempts }: { title: string; attempts: Mission[]
 }
 
 export function ReportHistory({ compact = false }: { compact?: boolean }) {
-  const { testDays, data, modeLabel, connected, missions, orders, setOrders, setPanel, reviews } =
-    useSession();
+  const {
+    testDays,
+    data,
+    modeLabel,
+    connected,
+    missions,
+    orders,
+    setOrders,
+    setPanel,
+    reviews,
+    draft,
+    references,
+    setDraft,
+    setReferences,
+    setIntent,
+  } = useSession();
   const [archive, expand] = useState(false);
   const [selected, select] = useState<string>();
   const [forget, confirm] = useState<string>();
@@ -487,6 +506,27 @@ export function ReportHistory({ compact = false }: { compact?: boolean }) {
             onPress={() => {
               setPanel(undefined);
               router.navigate('/');
+            }}
+          />
+        )}
+        {recent.length > 0 && !draft && !references.length && (
+          <Action
+            title="Ask Bean about my week"
+            onPress={() => {
+              setReferences(
+                recent
+                  .slice(0, 3)
+                  .map((r) => ({
+                    kind: 'report',
+                    id: r.id,
+                    title: new Date(r.createdAt).toLocaleDateString(),
+                    preview: r.text,
+                  })),
+              );
+              setDraft('What stands out in these check-ins? Suggest one small experiment.');
+              setIntent('General');
+              router.navigate('/');
+              setPanel('Conversation');
             }}
           />
         )}

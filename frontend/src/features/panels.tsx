@@ -20,7 +20,6 @@ import { sections, useSession } from './session';
 import { VisitorAccess } from './settings/visitor-access';
 import { MissionCard } from './missions/mission-card';
 import { MissionEditor } from './missions/mission-editor';
-import { Reveal } from './characters/lead-card';
 
 export function Panels() {
   const {
@@ -37,7 +36,6 @@ export function Panels() {
     motion,
     visitorAvailable,
     playtest,
-    reveal,
     selected,
   } = useSession();
   // Keep the local-only component out of release bundles.
@@ -76,6 +74,7 @@ export function Panels() {
 
   if (
     !panel ||
+    panel === 'Discovery' ||
     panel === 'Officer Hotline' ||
     panel === 'Conversation' ||
     panel === 'Bean chat' ||
@@ -84,20 +83,17 @@ export function Panels() {
     return null;
   const picker = panel === 'Ask Bean';
   const composer = panel === 'Ask Bean' || panel === 'Review send';
-  const menu = panel === 'Menu',
-    reaction = panel === 'Discovery';
+  const menu = panel === 'Menu';
   const dispatch = panel === 'Missions' || panel === 'Case History' || panel === 'Police Report';
   const title = picker
     ? 'Chat style'
     : dispatch
       ? 'Dispatch'
-      : reaction
-        ? 'Officer Bean'
-        : panel === 'Review send'
-          ? 'Review report'
-          : panel === 'Context'
-            ? 'Attach context'
-            : panel;
+      : panel === 'Review send'
+        ? 'Review report'
+        : panel === 'Context'
+          ? 'Attach context'
+          : panel;
   const compact = dispatch && !expanded;
   const full = editing || (dispatch && !compact) || panel === 'Context';
   return (
@@ -268,8 +264,6 @@ export function Panels() {
                 </>
               ) : panel === 'Demo & AI' ? (
                 <VisitorAccess />
-              ) : panel === 'Discovery' && reveal ? (
-                <Reveal member={reveal} onOpen={close} />
               ) : (
                 <Dispatch />
               )}

@@ -221,3 +221,26 @@ def test_findings_only_quote_user_notes(world):
     response = world.client.post("/reports/ask", json=body)
     assert response.json()["findings"] == [{"label": "Situation", "quote": "before bed"}]
     assert world.leads() == []
+
+
+def test_explicit_pattern_invites_without_inventing_days(world):
+    result = world.report(habit("walking", "good", "walking"), text="I'm walking every morning.")
+    lead = result["newly_ready_leads"][0]
+    assert lead["distinct_days"] == lead["evidence_count"] == 1
+    assert not world.client.get("/academy").json()
+
+
+def test_confirm_pattern_preserves_one_incident(world):
+    result = world.report(habit(), text="I spent three hours scrolling instead of studying.")
+    assert not result["newly_ready_leads"]
+    path = "/leads/" + str(world.leads()[0]["id"]) + "/confirm"
+    for _ in range(2):
+        row = world.client.post(path).json()
+        assert row["status"] == "ready"
+        assert row["distinct_days"] == row["evidence_count"] == 1
+    assert len(world.client.get("/reports").json()) == 1
+
+
+def test_plan_or_unrelated_frequency_is_not_a_pattern(world):
+    result = world.report(habit(), text="I read every day but today I tried scrolling.")
+    assert not result["newly_ready_leads"]

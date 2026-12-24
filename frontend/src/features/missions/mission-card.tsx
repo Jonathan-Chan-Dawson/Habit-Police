@@ -905,6 +905,7 @@ export function Recovery({
   const {
     connected,
     caseLog,
+    openMission,
     changeCase,
     missions,
     editPlan,
@@ -961,6 +962,7 @@ export function Recovery({
     });
   }
   const review = () => {
+    if (notification && assignment) return openMission(assignment.id);
     setPanel(undefined);
     router.push({ pathname: '/character', params: { id: suspect.id, tab: 'missions' } });
   };
@@ -975,7 +977,7 @@ export function Recovery({
         borderColor: '#ff99783d',
       }}
     >
-      {!compact && (
+      {!compact && !notification && (
         <View style={row}>
           <CasePortrait member={suspect} size={52} />
           <View style={{ flex: 1, gap: 2 }}>
