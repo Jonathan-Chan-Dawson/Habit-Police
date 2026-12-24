@@ -274,7 +274,7 @@ export function Conversation({ height }: { height?: number }) {
               </Label>
             </View>
           ))}
-        {(!task || showHistory || request) && (
+        {(!task || showHistory || !!request) && (
           <View
             style={{
               alignSelf: 'flex-end',
@@ -353,7 +353,7 @@ export function Conversation({ height }: { height?: number }) {
                 <View
                   style={{
                     gap: 8,
-                    padding: 14,
+                    padding: 11,
                     borderRadius: 18,
                     backgroundColor: '#25334b',
                     borderColor: '#806a40',
@@ -381,27 +381,9 @@ export function Conversation({ height }: { height?: number }) {
                       Tomorrow · 9 AM local
                     </Label>
                   )}
-                  <Label weight="bold" size={17}>
+                  <Label weight="bold" size={16}>
                     {proposed.objective}
                   </Label>
-                  {!!proposed.steps.length && (
-                    <Button
-                      accessibilityState={{ expanded: details }}
-                      style={row}
-                      onPress={() => expand(!details)}
-                    >
-                      <Icon name={details ? 'up' : 'down'} size={15} color={colors.blue} />
-                      <Label weight="bold" color={colors.blue}>
-                        {proposed.steps.length} steps
-                      </Label>
-                    </Button>
-                  )}
-                  {details &&
-                    proposed.steps.map((text, i) => (
-                      <Label key={i} size={14}>
-                        {i + 1}. {text}
-                      </Label>
-                    ))}
                   {caseFailure?.id === 'approve' && (
                     <Label color={colors.gold}>{caseFailure.text}</Label>
                   )}
@@ -456,6 +438,24 @@ export function Conversation({ height }: { height?: number }) {
                       )}
                     </>
                   )}
+                  {!!proposed.steps.length && (
+                    <Button
+                      accessibilityState={{ expanded: details }}
+                      style={row}
+                      onPress={() => expand(!details)}
+                    >
+                      <Icon name={details ? 'up' : 'down'} size={15} color={colors.blue} />
+                      <Label weight="bold" color={colors.blue}>
+                        {proposed.steps.length} steps
+                      </Label>
+                    </Button>
+                  )}
+                  {details &&
+                    proposed.steps.map((text, i) => (
+                      <Label key={i} size={14}>
+                        {i + 1}. {text}
+                      </Label>
+                    ))}
                 </View>
               )}
               {!draft && !custom && (!!question || !!choices?.length) && (

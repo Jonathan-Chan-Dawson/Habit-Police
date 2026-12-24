@@ -13,7 +13,7 @@ const cues = {
   watch: { source: require('../../assets/audio/ui/pin-watchlist.wav'), gain: 0.1 },
   bean: { source: require('../../assets/audio/hq/bean-pop.wav'), gain: 0.32 },
   radio: { source: require('../../assets/audio/hq/hotline-radio.wav'), gain: 0.54 },
-  reply: { source: require('../../assets/audio/hq/bean-reply.wav'), gain: 0.4 },
+  reply: { source: require('../../assets/audio/hq/bean-reply.wav'), gain: 0.25 },
   clue: { source: require('../../assets/audio/cases/new-clue.wav'), gain: 0.44 },
   return: { source: require('../../assets/audio/cases/jailbreak.wav'), gain: 0.52 },
   lock: { source: require('../../assets/audio/cases/containment-lock.wav'), gain: 0.76 },
@@ -25,7 +25,7 @@ const cues = {
 };
 const loops = {
   Stakeout: { source: require('../../assets/audio/music/stakeout.wav'), gain: 0.34 },
-  Lamplight: { source: require('../../assets/audio/music/lamplight.wav'), gain: 0.44 },
+  Lamplight: { source: require('../../assets/audio/music/lamplight.wav'), gain: 0.26 },
 };
 export type Track = 'Off' | keyof typeof loops;
 
@@ -45,7 +45,9 @@ export function usePrecinctAudio({ effects, musicVolume }: Preferences) {
   const radio = useRef<AudioPlayer | null>(null);
   // A pending request may finish after the user muted effects.
   const cueCount = useRef(0);
-  const lastTick = useRef(0);
+  const quietUntil = useRef(0);
+  const lastReply = useRef(0);
+  const currentCue = useRef<AudioPlayer | null>(null);
   const currentEffects = useRef(effects);
   useEffect(() => {
     currentEffects.current = effects;
@@ -57,18 +59,24 @@ export function usePrecinctAudio({ effects, musicVolume }: Preferences) {
   const cue = useCallback(
     (name: keyof typeof cues, volume = currentEffects.current) => {
       cueCount.current++;
-      if (!volume || AppState.currentState === 'background') return;
+      if (!volume || AppState.currentState !== 'active') return;
+      const now = Date.now();
+      const click = name === 'tick' || name === 'header' || name === 'exit';
+      if ((click || name === 'bean') && now < quietUntil.current) return;
+      if (name === 'reply') {
+        if (now - lastReply.current < 8000) return;
+        lastReply.current = now;
+      }
+      quietUntil.current = now + (click ? 110 : 420);
       try {
         let player = players.current.get(name);
         if (!player) {
           player = createAudioPlayer(cues[name].source);
           players.current.set(name, player);
         } else void player.seekTo(0).catch(() => {});
-        const now = Date.now();
-        const click = name === 'tick' || name === 'header' || name === 'exit';
-        const repeat = click && now - lastTick.current < 300;
-        if (click) lastTick.current = now;
-        player.volume = cues[name].gain * volume / 100 * (repeat ? 0.75 : 1);
+        currentCue.current?.pause();
+        currentCue.current = player;
+        player.volume = cues[name].gain * volume / 100;
         player.play();
       } catch {
         // Playback is optional. An unavailable output must never block a save.
@@ -78,7 +86,12 @@ export function usePrecinctAudio({ effects, musicVolume }: Preferences) {
   );
   useEffect(() => {
     const cache = players.current;
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') currentCue.current?.pause();
+    });
     return () => {
+      listener.remove();
+      currentCue.current = null;
       cache.forEach((p) => p.remove());
       cache.clear();
       radio.current?.remove();

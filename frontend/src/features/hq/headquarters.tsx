@@ -219,7 +219,7 @@ const tapReactions = [
 
 function Bean({ size, side }: { size: number; side: boolean }) {
   const {
-    motion,
+    motion: allowMotion,
     cue,
     pending,
     uncertain,
@@ -240,10 +240,14 @@ function Bean({ size, side }: { size: number; side: boolean }) {
   } = useSession();
   const [tap, setTap] = useState(0);
 
+  const [visible, setVisible] = useState(true);
+  const motion = allowMotion && visible;
   const [visits, visit] = useState(0);
   useFocusEffect(
     useCallback(() => {
+      setVisible(true);
       visit((v) => v + 1);
+      return () => setVisible(false);
     }, []),
   );
   useEffect(() => {
