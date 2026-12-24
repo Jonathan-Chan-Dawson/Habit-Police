@@ -262,3 +262,14 @@ def test_archive_only_changes_roster_visibility(world):
         assert world.client.post(f"{path}/{action}").json()["archived"] == archived
         assert world.client.get("/jail").json()[0]["archived"] == archived
         assert world.client.get(path).json() == {**suspect, "archived": archived}
+
+
+def test_skip_rating_does_not_grant_progress(world):
+    suspect = world.promoted(BAD)
+    world.next_day()
+    plan = approve(world, [suspect["id"]], "unrated").json()
+    path = f"/missions/{plan['id']}/control/skip"
+    first = world.client.post(path).json()
+    assert first["status"] == "done" and not first["cancelled"] and first["result"] is None
+    assert world.client.post(path).json() == first
+    assert world.client.get("/jail").json()[0]["clean_days"] == 0

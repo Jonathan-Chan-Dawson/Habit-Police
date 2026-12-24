@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { connectedService, explain } from '../src/services/connected.ts';
 import { ApiError } from '../src/services/api.ts';
 import { createDemo } from '../src/services/demo.ts';
-import { clock, secondsLeft } from '../src/services/timer.ts';
+import { clock, secondsLeft, timerLeft, timerStep } from '../src/services/timer.ts';
 
 const uuid = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const stamp = '2026-12-21T12:10:00+00:00';
@@ -266,4 +266,13 @@ test('connected Ask Bean uses authenticated read-only guidance and validates the
   assert.equal((await service.ask(question,controller.signal)).minutes,2);
   minutes=999;
   await assert.rejects(service.ask(question,controller.signal));
+});
+
+test('timer adjustments preserve real elapsed time and never create negative time', () => {
+  const start = '2026-01-01T09:00:00Z';
+  const now = Date.parse(start) + 75_000;
+  assert.equal(timerLeft(start, 2, 60, now), 105);
+  assert.equal(timerLeft(start, 2, -60, now), 0);
+  assert.equal(timerLeft(start, 1, 15, now), 0);
+  assert.deepEqual([30, 120, 600, 3600].map(timerStep), [15, 60, 300, 900]);
 });

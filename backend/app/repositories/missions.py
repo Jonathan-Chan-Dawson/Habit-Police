@@ -41,7 +41,7 @@ def control(conn: Connection, mission_id: UUID, action: str) -> dict:
             then started_at + (now() - paused_at) else started_at end,
           paused_at = case when %(action)s = 'pause' then coalesce(paused_at, now()) end,
           cancelled = %(action)s = 'cancel',
-          status = case when %(action)s = 'cancel' then 'done' else status end
+          status = case when %(action)s in ('cancel', 'skip') then 'done' else status end
         where id = %(id)s returning *
         """,
         {"id": mission_id, "action": action},

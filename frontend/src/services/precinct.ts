@@ -185,7 +185,7 @@ export type PendingWrite = {
   response?: OfficerResponse;
 };
 // What the user can do with a case. The guided demo uses the same contract. All are safe to repeat.
-export type MissionControl = 'pause' | 'resume' | 'cancel';
+export type MissionControl = 'skip' | 'pause' | 'resume' | 'cancel';
 export type ManualCharacter = {
   kind: 'suspect' | 'recruit';
   habit: string;
@@ -209,7 +209,7 @@ export interface CaseActions {
     result: MissionResult,
   ): Promise<Refresh & { next?: Mission; updates: Update[] }>;
 }
-export type BeanTurn = { mode?: Intent; note: string; answer: Guidance };
+export type BeanTurn = { acceptedId?: string; mode?: Intent; note: string; answer: Guidance };
 export type BeanQuestion = {
   text: string;
   mode: Intent;
@@ -219,7 +219,7 @@ export type BeanQuestion = {
   history?: { note: string; reply: string; question?: string }[];
 };
 export type Guidance = {
-  findings?: {label:string;quote:string}[];
+  findings?: { label: string; quote: string }[];
   steps?: string[];
   question?: string;
   choices?: string[];

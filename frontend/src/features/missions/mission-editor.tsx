@@ -5,7 +5,7 @@ import { TextInput, View, ScrollView, Platform, useWindowDimensions } from 'reac
 import { ConfirmDialog, Button, Label, row, center } from '@/components/ui';
 import { colors, typeface } from '@/constants/precinct';
 import { useSession } from '../session';
-import { scheduleTime } from '@/services/attempt';
+import { scheduleTime, tomorrowMorning } from '@/services/attempt';
 import { sensitive } from '@/services/guidance';
 import type { Plan, Guidance } from '@/services/precinct';
 
@@ -81,9 +81,9 @@ export function MissionEditor() {
   useEffect(() => () => request?.abort(), [request]);
   if (!p) return null;
   async function revise() {
-    if (!askBean || !p || reviewing || !p.objective.trim()) return;
+    if (!askBean || !p || reviewing || !(instructions.trim() || p.objective.trim())) return;
     const text = [
-      'Draft or revise this mission. Leave it untimed unless I requested a duration.',
+      'Revise this plan. Match minutes to the requested duration. Use zero for no timer or a goal under one minute.',
       p.objective,
       'Timer: ' + p.minutes + ' min',
       ...p.steps,
@@ -145,6 +145,7 @@ export function MissionEditor() {
       maxLength={400}
     />
   );
+  const proposedTime = tomorrowMorning(instructions, new Date(opened));
   const scheduled = !!p.when.trim();
   const invalid = scheduled && !(scheduleTime(p.when) > opened);
   const blocked =
@@ -251,7 +252,7 @@ export function MissionEditor() {
         )}
         {askBean &&
           section(
-            'Plan with Bean',
+            'Help me plan with Bean',
             'ask',
             'AI',
             <>
@@ -283,6 +284,9 @@ export function MissionEditor() {
                     {proposal.minutes ? proposal.minutes + ' min' : 'Untimed'} · Preview
                   </Label>
                   <Label weight="heavy">{proposal.goal}</Label>
+                  {!!proposedTime && (
+                    <Label color={colors.blue}>Schedule · {proposedTime} local</Label>
+                  )}
                   {proposal.steps?.map((step, i) => (
                     <Label key={i} size={14}>
                       {i + 1}. {step}
@@ -295,10 +299,12 @@ export function MissionEditor() {
                       onPress={() => {
                         update({
                           objective: proposal.goal,
+                          when: proposedTime || p.when,
                           minutes: proposal.minutes,
                           steps: proposal.steps ?? [],
                         });
                         instruct('');
+                        if (proposedTime) expand(true);
                         setOpen('');
                       }}
                     />
@@ -309,7 +315,7 @@ export function MissionEditor() {
                 <Action
                   title={reviewing ? 'Bean is planning…' : 'Preview with AI'}
                   primary
-                  disabled={reviewing || !p.objective.trim()}
+                  disabled={reviewing || !(instructions.trim() || p.objective.trim())}
                   onPress={revise}
                 />
               )}
@@ -392,21 +398,38 @@ export function MissionEditor() {
             Tap a character to make them primary.
           </Label>
         )}
-        {section(
-          'Focus timer',
-          'history',
-          p.minutes ? p.minutes + ' min' : 'Untimed',
-          <>
-            <View style={wrap}>
-              {[0, 2, 5, 15, 25].map((n) => (
-                <Action
-                  key={n}
-                  primary={p.minutes === n}
-                  title={n ? n + ' min' : 'Off'}
-                  onPress={() => update({ minutes: n })}
-                />
-              ))}
-            </View>
+        <View style={{ gap: 6, marginVertical: 10 }}>
+          <View style={[row, { justifyContent: 'space-between' }]}>
+            <Label weight="heavy">Focus timer</Label>
+            <Button style={row} onPress={() => setOpen(open === 'Custom' ? '' : 'Custom')}>
+              <Label size={14} color={colors.blue} weight="bold">
+                {p.minutes ? p.minutes + ' min' : 'Untimed'} · Adjust
+              </Label>
+              <Icon name={open === 'Custom' ? 'up' : 'down'} color={colors.blue} size={14} />
+            </Button>
+          </View>
+          <View style={[row, { gap: 5 }]}>
+            {[0, 2, 5, 15, 25].map((n) => (
+              <Button
+                key={n}
+                accessibilityState={{ selected: p.minutes === n }}
+                style={[
+                  center,
+                  {
+                    flex: 1,
+                    backgroundColor: p.minutes === n ? colors.blue : colors.ink,
+                    borderRadius: 12,
+                  },
+                ]}
+                onPress={() => update({ minutes: n })}
+              >
+                <Label size={14} weight="heavy" color={p.minutes === n ? colors.ink : colors.muted}>
+                  {n ? n + 'm' : 'Off'}
+                </Label>
+              </Button>
+            ))}
+          </View>
+          {open === 'Custom' && (
             <View style={row}>
               <Action
                 title="−5"
@@ -433,8 +456,8 @@ export function MissionEditor() {
                 min
               </Label>
             </View>
-          </>,
-        )}
+          )}
+        </View>
         {p.minutes > 240 && <Label color={colors.gold}>Choose 0 to 240 minutes.</Label>}
         {section(
           'Checklist',
@@ -490,7 +513,7 @@ export function MissionEditor() {
         >
           <Icon name="settings" color={colors.blue} size={19} />
           <Label weight="bold" style={{ flex: 1 }}>
-            Advanced
+            More options
           </Label>
           <Label size={13} color={colors.muted}>
             {scheduled ? 'Scheduled' : 'Schedule, effort & more'}
@@ -616,9 +639,7 @@ export function MissionEditor() {
           </Label>
         )}
         {!!running && !!p.minutes && (
-          <Label>
-            Another timer is running. Save this for later or pause the other timer first.
-          </Label>
+          <Label>A timer is active. Start without a timer or save this plan for later.</Label>
         )}
         {(busy || uncertain) && <Label>Resolve the pending request before saving.</Label>}
       </ScrollView>
@@ -656,9 +677,9 @@ export function MissionEditor() {
           <View style={{ flex: 1 }}>
             <Action
               primary
-              title="Start now"
-              disabled={blocked || (!!running && !!p.minutes)}
-              onPress={() => storePlan(p, true)}
+              title={running && p.minutes ? 'Start untimed' : 'Start mission'}
+              disabled={blocked}
+              onPress={() => storePlan(running && p.minutes ? { ...p, minutes: 0 } : p, true)}
             />
           </View>
         )}

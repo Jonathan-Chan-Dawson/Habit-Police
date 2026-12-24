@@ -1,4 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { timerLeft } from '@/services/timer';
+import { loadWorkspace, saveWorkspace } from '@/services/preferences';
 import { progressCue, usePrecinctAudio } from '@/services/audio';
 import { AccessibilityInfo } from 'react-native';
 import { available, savePlan, changeAttempt, type Change } from '@/services/attempt';
@@ -40,6 +42,7 @@ import type {
 export const sections = ['Missions', 'Police Report', 'Case History'] as const;
 export type Panel =
   | (typeof sections)[number]
+  | 'Mission'
   | 'Mission editor'
   | 'Menu'
   | 'Dev tools'
@@ -148,7 +151,60 @@ function useSessionState(service: PrecinctService, owner: string) {
     return () => clearTimeout(timer);
   }, [nextDue, now]);
   const active = missions.filter((m) => available(m));
-  const running = active.find((m) => m.minutes && m.startedAt && !m.pausedAt && !m.local?.pausedAt);
+  const [checks, setChecks] = useState<Record<string, number[]>>({});
+  const [offsets, setOffsets] = useState<Record<string, number>>({});
+  const [hydrated, hydrate] = useState(false);
+  const [selectedMission, selectMission] = useState<string>();
+  const selected = missions.find((m) => m.id === selectedMission);
+  function openMission(id: string) {
+    selectMission(id);
+    setPanel('Mission');
+  }
+  useEffect(() => {
+    if (service.mode === 'demo') return;
+    let live = true;
+    loadWorkspace(chatOwner)
+      .then((saved) => {
+        if (!live || !saved) return;
+        setChecks((old) => ({ ...saved.checks, ...old }));
+        setOffsets((old) => ({ ...saved.offsets, ...old }));
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (live) hydrate(true);
+      });
+    return () => {
+      live = false;
+    };
+  }, [chatOwner, service.mode]);
+  useEffect(() => {
+    if (!hydrated || !data) return;
+    const ids = new Set(data.missions.filter((m) => m.active).map((m) => m.id));
+    const checksToSave = Object.fromEntries(Object.entries(checks).filter(([id]) => ids.has(id)));
+    const timers = Object.fromEntries(Object.entries(offsets).filter(([id]) => ids.has(id)));
+    void saveWorkspace(chatOwner, { checks: checksToSave, offsets: timers }).catch(() => {});
+  }, [hydrated, data, checks, offsets, chatOwner]);
+  const running = active.find(
+    (m) =>
+      m.minutes &&
+      m.startedAt &&
+      !m.pausedAt &&
+      !m.local?.pausedAt &&
+      timerLeft(m.startedAt, m.minutes, offsets[m.id] ?? 0) > 0,
+  );
+  // A single waking timeout avoids rerendering every tab once a second.
+  const featured =
+    running ??
+    active.find((m) => m.startedAt && !m.minutes && !m.pausedAt && !m.local?.pausedAt) ??
+    active.find((m) => m.startedAt);
+  const deadline = running?.startedAt
+    ? Date.parse(running.startedAt) + (running.minutes * 60 + (offsets[running.id] ?? 0)) * 1000
+    : 0;
+  useEffect(() => {
+    if (!deadline) return;
+    const timeout = setTimeout(() => tick(Date.now()), Math.max(0, deadline - Date.now() + 10));
+    return () => clearTimeout(timeout);
+  }, [deadline]);
   const approval = useRef('');
   function editPlan(draft: Plan) {
     approval.current = newKey();
@@ -159,14 +215,18 @@ function useSessionState(service: PrecinctService, owner: string) {
     setPicking(false);
     setPanel('Mission editor');
   }
-  function storePlan(plan: Plan, start: boolean) {
+  function storePlan(plan: Plan, start: boolean, proposalKey?: string) {
     if (!plan.objective.trim() || locked.current || uncertain || (start && plan.minutes && running))
       return;
     if (cases?.approve && !plan.id) {
       const save = cases.approve;
-      const key = approval.current;
+      const key = proposalKey ?? approval.current;
       return act('approve', async () => {
         const mission = await save(plan, start, key);
+        if (proposalKey)
+          setThread((old) =>
+            old.map((t, i) => (i === old.length - 1 ? { ...t, acceptedId: mission.id } : t)),
+          );
         cue(start ? 'start' : 'tick');
         setData(
           (old) =>
@@ -176,7 +236,8 @@ function useSessionState(service: PrecinctService, owner: string) {
             },
         );
         setEditor(undefined);
-        setPanel('Missions');
+        if (start) openMission(mission.id);
+        else setPanel('Missions');
         setOutcome(undefined);
       });
     }
@@ -185,7 +246,8 @@ function useSessionState(service: PrecinctService, owner: string) {
     const saved = savePlan(plan, id, start, new Date().toISOString());
     updatePlans((old) => [saved, ...old.filter((m) => m.id !== id)]);
     setEditor(undefined);
-    setPanel('Missions');
+    if (start) openMission(id);
+    else setPanel('Missions');
     setOutcome(undefined);
   }
   function changeLocal(m: Mission, change: Change) {
@@ -193,9 +255,12 @@ function useSessionState(service: PrecinctService, owner: string) {
     if ((change.action === 'start' || change.action === 'resume') && m.minutes && running) return;
     const updated = changeAttempt(m, change, new Date().toISOString());
     if (updated === m) return;
+    if (change.action === 'start' || change.action === 'resume') openMission(m.id);
+    if (panel === 'Mission' && !updated.active) setPanel('Missions');
     updatePlans((old) => old.map((item) => (item.id === m.id && item.active ? updated : item)));
     if (change.action === 'finish' && !updated.active) {
-      let sound: 'tick' | 'worked' | 'lock' | 'badge' = change.result === 'worked' ? 'worked' : 'tick';
+      let sound: 'tick' | 'worked' | 'lock' | 'badge' =
+        change.result === 'worked' ? 'worked' : 'tick';
       if (!connected && m.local.plan.daily) {
         const suspect = roster.find((member) => member.id === m.memberId);
         completeJailMission(m.memberId, m.id, {
@@ -271,7 +336,7 @@ function useSessionState(service: PrecinctService, owner: string) {
 
   // One case action at a time. `busy` is the id of the lead or mission being changed.
   const [busy, setBusy] = useState<string>();
-  const [checks, setChecks] = useState<Record<string, number[]>>({});
+
   const [caseFailure, setCaseFailure] = useState<{ id: string; text: string }>();
   const [reveal, setReveal] = useState<Member>();
   const [discovered, setDiscovered] = useState<Record<string, Member>>({});
@@ -376,6 +441,8 @@ function useSessionState(service: PrecinctService, owner: string) {
     act(id, async () => {
       if (!cases?.control) return;
       const updated = await cases.control(id, action);
+      if (action === 'resume') openMission(id);
+      if (!updated.active && panel === 'Mission') setPanel('Missions');
       cue(action === 'resume' ? 'start' : 'pause');
       setData(
         (old) => old && { ...old, missions: old.missions.map((m) => (m.id === id ? updated : m)) },
@@ -387,6 +454,7 @@ function useSessionState(service: PrecinctService, owner: string) {
       if (running && data?.missions.find((m) => m.id === id)?.minutes)
         throw new Error('Timer in progress');
       const started = await cases.start(id);
+      openMission(id);
       cue('start');
       setOutcome(undefined);
       setData(
@@ -410,6 +478,7 @@ function useSessionState(service: PrecinctService, owner: string) {
         ],
       });
       cue(progressCue(updates) ?? (result === 'worked' ? 'worked' : 'tick'));
+      if (panel === 'Mission') setPanel('Missions');
       setOutcome({ id, title: mission.title, memberId: mission.memberId, result, updates });
     });
 
@@ -587,6 +656,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     missions,
     active,
     running,
+    featured,
     editor,
     setEditor,
     editPlan,
@@ -609,6 +679,10 @@ function useSessionState(service: PrecinctService, owner: string) {
     changeCase,
     checks,
     setChecks,
+    offsets,
+    setOffsets,
+    selected,
+    openMission,
     cases,
     busy,
     caseFailure,

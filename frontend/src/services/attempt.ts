@@ -92,3 +92,34 @@ export function tally(missions: Mission[]) {
   const rated = worked + partly + missed;
   return { done, rated, worked, partly, missed, unrated: done.length - rated };
 }
+
+export function operationName(goal: string) {
+  if (/phone|scroll|screen|notification/i.test(goal)) return 'Operation Radio Silence';
+  if (/read|book|page/i.test(goal)) return 'Operation Page Turner';
+  if (/study|exam|essay|math/i.test(goal)) return 'Operation Deep Focus';
+  if (/sleep|bed|alarm/i.test(goal)) return 'Operation Night Watch';
+  if (/walk|run|exercise/i.test(goal)) return 'Operation Foot Patrol';
+  if (/desk|clean|organize/i.test(goal)) return 'Operation Clean Sweep';
+  if (/breath|relax|calm|joy/i.test(goal)) return 'Operation Reset';
+  if (/lesson|class|notes/i.test(goal)) return 'Operation Field Notes';
+  if (/continue|resume/i.test(goal)) return 'Operation Second Wind';
+  if (/sentence|draft|writ/i.test(goal)) return 'Operation First Draft';
+  if (/step|assignment/i.test(goal)) return 'Operation Small Wins';
+  const subject = goal.match(/[\p{L}]{4,}/gu)?.at(-1);
+  return subject
+    ? 'Operation ' + subject.charAt(0).toUpperCase() + subject.slice(1, 17)
+    : 'Operation First Step';
+}
+
+// Only propose a schedule for an explicit request. The user reviews the local time before saving.
+export function tomorrowMorning(text: string, now = new Date()) {
+  if (!/\btomorrow morning\b/i.test(text) || /\b(not|don't|instead of|avoid)\b/i.test(text))
+    return '';
+  const d = new Date(now);
+  d.setDate(d.getDate() + 1);
+  d.setHours(9, 0, 0, 0);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000)
+    .toISOString()
+    .slice(0, 16)
+    .replace('T', ' ');
+}

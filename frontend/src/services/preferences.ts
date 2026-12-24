@@ -6,7 +6,7 @@ import type { BeanTurn } from './precinct';
 // Preserve saved mute and volume choices from the original three-position controls.
 function volume(initial: number) {
   return z.preprocess(
-    (v) => v === 'Off' ? 0 : v === 'Soft' ? initial : v === 'Full' ? 100 : v,
+    (v) => (v === 'Off' ? 0 : v === 'Soft' ? initial : v === 'Full' ? 100 : v),
     z.number().min(0).max(100).catch(initial),
   );
 }
@@ -59,4 +59,17 @@ export function writeChat(owner: string, turns?: BeanTurn[]) {
   return turns
     ? AsyncStorage.setItem(chatKey(owner), JSON.stringify(chatSchema.parse(turns)))
     : AsyncStorage.removeItem(chatKey(owner));
+}
+
+// Resume UI state only. Server records remain authoritative for start, pause and outcomes.
+const workspace = z.object({
+  checks: z.record(z.string(), z.array(z.number().int().nonnegative())),
+  offsets: z.record(z.string(), z.number().int()),
+});
+export async function loadWorkspace(owner: string) {
+  const raw = await AsyncStorage.getItem('habit-police:missions:' + owner);
+  return raw ? workspace.parse(JSON.parse(raw)) : undefined;
+}
+export function saveWorkspace(owner: string, value: z.infer<typeof workspace>) {
+  return AsyncStorage.setItem('habit-police:missions:' + owner, JSON.stringify(value));
 }

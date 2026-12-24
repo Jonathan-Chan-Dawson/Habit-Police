@@ -107,5 +107,6 @@ For an explicit follow-up request always use question and choices. Ask about a m
 not something the user already answered. A skip means give practical help without a question.
 Use question for a single optional follow-up, with up to three distinct short relevant choices.
 Keep the question out of reply. When offering a task, put the actual action in goal and the
-duration in minutes (0 for untimed). Do not combine a question with a goal. Use empty strings,
+duration in minutes. Match the objective exactly. Use 0 for untimed or sub-minute tasks.
+Do not combine a question with a goal. Use empty strings,
 [] and 0 for unused fields. For distress prioritize support without jokes, goals or pressure."""

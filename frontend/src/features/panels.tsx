@@ -18,6 +18,7 @@ import { Button, Label, ListLink, Segments, row, center } from '@/components/ui'
 import { colors, column } from '@/constants/precinct';
 import { sections, useSession } from './session';
 import { VisitorAccess } from './settings/visitor-access';
+import { MissionCard } from './missions/mission-card';
 import { MissionEditor } from './missions/mission-editor';
 import { Reveal } from './characters/lead-card';
 
@@ -37,6 +38,7 @@ export function Panels() {
     visitorAvailable,
     playtest,
     reveal,
+    selected,
   } = useSession();
   // Keep the local-only component out of release bundles.
   const DevTools =
@@ -168,6 +170,7 @@ export function Panels() {
                 {title}
               </Label>
             </View>
+
             {panel === 'Missions' && (
               <Button
                 style={[row, { paddingHorizontal: 10, gap: 4 }]}
@@ -185,9 +188,9 @@ export function Panels() {
             <Button
               style={[center, { width: 44, backgroundColor: '#293d59', borderRadius: 22 }]}
               onPress={close}
-              accessibilityLabel="Close"
+              accessibilityLabel={panel === 'Mission' ? 'Minimize' : 'Close'}
             >
-              <Icon name="close" />
+              <Icon name={panel === 'Mission' ? 'down' : 'close'} />
             </Button>
           </View>
           {dispatch && (
@@ -201,7 +204,21 @@ export function Panels() {
             <MissionEditor />
           ) : (
             <ScrollView key={panel} keyboardShouldPersistTaps="handled">
-              {panel === 'Jail' || panel === 'Academy' ? (
+              {panel === 'Mission' ? (
+                <View style={{ gap: 10 }}>
+                  {selected ? (
+                    <MissionCard key={selected.id} mission={selected} workspace />
+                  ) : (
+                    <Label>Mission unavailable</Label>
+                  )}
+                  <Button style={[row, center]} onPress={() => setPanel('Missions')}>
+                    <Icon name="missions" color={colors.blue} size={18} />
+                    <Label color={colors.blue} weight="bold">
+                      All missions
+                    </Label>
+                  </Button>
+                </View>
+              ) : panel === 'Jail' || panel === 'Academy' ? (
                 <DepartmentPreview kind={panel === 'Jail' ? 'jail' : 'academy'} />
               ) : panel === 'Officer Hotline' ? (
                 <Hotline />

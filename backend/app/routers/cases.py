@@ -97,7 +97,7 @@ def approve_mission(
 
 @router.post("/missions/{mission_id}/control/{action}", response_model=Mission, tags=["missions"])
 def control_mission(
-    user_id: UserId, mission_id: UUID, action: Literal["pause", "resume", "cancel"]
+    user_id: UserId, mission_id: UUID, action: Literal["pause", "resume", "cancel", "skip"]
 ):
     return mission_service.control(user_id, mission_id, action)
 

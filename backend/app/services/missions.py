@@ -37,6 +37,13 @@ def control(user_id: UUID, mission_id: UUID, action: str) -> dict:
     with transaction() as conn:
         lock_user(conn, user_id)
         mission = _get(conn, user_id, mission_id)
+        if (
+            action == "skip"
+            and mission["status"] == "done"
+            and not mission["cancelled"]
+            and mission["result"] is None
+        ):
+            return mission
         if action == "cancel" and mission["cancelled"]:
             return mission
         if mission["plan"] is None or mission["status"] != "open":

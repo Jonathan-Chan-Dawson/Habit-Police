@@ -1,6 +1,6 @@
 import { suggestion } from '@/services/guidance';
 import { Action, wrap, fieldStyle } from './mission-editor';
-import { available, linked, planFor } from '@/services/attempt';
+import { available, linked, planFor, operationName } from '@/services/attempt';
 import { memberRef } from '../hq/composer';
 import { Icon } from '@/components/art/symbols';
 import { useEffect, useState } from 'react';
@@ -11,7 +11,7 @@ import { ConfirmDialog, Button, Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { useSession } from '@/features/session';
 import type { Mission, MissionResult, Member, Plan, Suspect } from '@/services/precinct';
-import { clock, secondsLeft } from '@/services/timer';
+import { clock, timerLeft, timerStep } from '@/services/timer';
 import { UpdateCard } from '../characters/update-card';
 
 export const verdict = {
@@ -27,33 +27,59 @@ const results: { value: MissionResult; label: string }[] = [
 export const resultLabel = (value?: MissionResult) =>
   results.find((r) => r.value === value)?.label ?? 'Done';
 
-function Timer({ startedAt, minutes }: { startedAt: string; minutes: number }) {
-  const [now, setNow] = useState(() => Date.now());
-  const left = secondsLeft(startedAt, minutes, now);
-  const running = left > 0;
+function Timer({
+  mission: m,
+  paused,
+  clash,
+}: {
+  mission: Mission;
+  paused: boolean;
+  clash: boolean;
+}) {
+  const { offsets, setOffsets } = useSession();
+  const [now, setNow] = useState(Date.now);
+  const offset = offsets[m.id] ?? 0;
+  const at = paused ? Date.parse(m.pausedAt ?? m.local!.pausedAt!) : now;
+  const left = timerLeft(m.startedAt!, m.minutes, offset, at);
+  const step = timerStep(left);
+  const unit = step < 60 ? step + 's' : step / 60 + 'm';
+  function adjust(delta: number) {
+    const instant = paused ? at : Date.now();
+    setNow(instant);
+    const elapsed = Math.max(0, Math.floor((instant - Date.parse(m.startedAt!)) / 1000));
+    // Extending an expired timer starts from now, not its old deadline.
+    const total =
+      elapsed + Math.max(0, timerLeft(m.startedAt!, m.minutes, offset, instant) + delta);
+    setOffsets((old) => ({ ...old, [m.id]: total - m.minutes * 60 }));
+  }
+  const running = left > 0 && !paused;
   useEffect(() => {
     if (!running) return;
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
-  }, [running]);
+  }, [running, m.startedAt]);
   return (
-    <View style={{ gap: 6 }}>
-      <Label
-        accessibilityRole="timer"
-        weight="heavy"
-        size={running ? 30 : 17}
-        color={running ? colors.paper : colors.gold}
-        style={{ fontVariant: ['tabular-nums'] }}
-      >
-        {running ? clock(left) : 'Time’s up! How did it go?'}
-      </Label>
+    <View style={{ gap: 8, padding: 12, borderRadius: 16, backgroundColor: colors.ink }}>
+      <View style={[row, { justifyContent: 'space-between' }]}>
+        {left > 0 && <Action title={'−' + unit} onPress={() => adjust(-step)} />}
+        <Label
+          accessibilityRole="timer"
+          weight="heavy"
+          size={left ? 30 : 16}
+          color={running ? colors.paper : colors.gold}
+          style={{ fontVariant: ['tabular-nums'] }}
+        >
+          {left ? clock(left) : 'Time’s up · Ready to finish?'}
+        </Label>
+        {!clash && <Action title={'+' + unit} onPress={() => adjust(step)} />}
+      </View>
       <View style={{ height: 6, borderRadius: 6, backgroundColor: '#0004', overflow: 'hidden' }}>
         <View
           style={{
             height: 6,
             borderRadius: 6,
             backgroundColor: colors.gold,
-            width: `${100 - (left / (minutes * 60)) * 100}%`,
+            width: `${100 - (left / Math.max(1, m.minutes * 60 + offset)) * 100}%`,
           }}
         />
       </View>
@@ -70,7 +96,7 @@ export function MissionLibrary({
   member?: Member;
   suggestion?: Plan;
 }) {
-  const { missions, editPlan, roster } = useSession();
+  const { missions, editPlan, roster, featured } = useSession();
   const escaped = roster.find(
     (m): m is Suspect =>
       m.kind === 'jail' && m.stage === 'Jailbreak' && (!member || m.id === member.id),
@@ -81,6 +107,7 @@ export function MissionLibrary({
     .filter((m) => m.active)
     .sort(
       (a, b) =>
+        Number(b === featured) - Number(a === featured) ||
         Number(!!b.startedAt && !b.pausedAt && !b.local?.pausedAt) -
           Number(!!a.startedAt && !a.pausedAt && !a.local?.pausedAt) ||
         Number(!!b.startedAt) - Number(!!a.startedAt) ||
@@ -88,7 +115,20 @@ export function MissionLibrary({
         Number(b.memberId === escaped?.id && !b.local) -
           Number(a.memberId === escaped?.id && !a.local),
     );
-  const shown = past ? list.filter((m) => !m.active) : open;
+  const [duplicates, showDuplicates] = useState(false);
+  const seen = new Set<string>();
+  const unique = open.filter((m) => {
+    const key = JSON.stringify([
+      m.title.trim().toLowerCase(),
+      m.memberId,
+      m.minutes,
+      m.plan?.when ?? m.local?.plan.when,
+    ]);
+    if (!m.startedAt && seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+  const shown = past ? list.filter((m) => !m.active) : duplicates ? open : unique;
   // The recovery link lands on the case tab. Keep the real assignment above
   // practice options so it is immediately actionable even on small screens.
   const priority =
@@ -184,25 +224,40 @@ export function MissionLibrary({
       {!compact && past && !shown.length && (
         <Label color={colors.muted}>No attempts filed yet.</Label>
       )}
-      {(compact ? open.slice(0, 1) : shown)
+      {(compact ? unique.slice(0, 2) : shown)
         .filter((m) => m !== priority)
         .map((m) => (
           <MissionCard key={m.id} mission={m} showMember={!member} />
         ))}
+      {!compact && !past && unique.length < open.length && (
+        <Action
+          title={
+            duplicates
+              ? 'Hide similar missions'
+              : 'Show similar missions · ' + (open.length - unique.length)
+          }
+          onPress={() => showDuplicates(!duplicates)}
+        />
+      )}
     </View>
   );
 }
 export function MissionCard({
   mission: m,
   showMember = true,
+  workspace = false,
 }: {
   mission: Mission;
   showMember?: boolean;
+  workspace?: boolean;
 }) {
   const {
     roster,
     busy,
     startMission,
+    featured,
+    openMission,
+    offsets,
     finishMission,
     cue,
     controlMission,
@@ -256,19 +311,30 @@ export function MissionCard({
       when: '',
     });
   }
+  const expired =
+    !!m.startedAt &&
+    !!m.minutes &&
+    !paused &&
+    timerLeft(m.startedAt, m.minutes, offsets[m.id] ?? 0) === 0;
+  const duration =
+    offsets[m.id] && m.startedAt
+      ? clock(Math.max(0, m.minutes * 60 + offsets[m.id]))
+      : m.minutes + ' min';
   const marker = m.result
     ? verdict[m.result]
     : !m.active
       ? { color: colors.muted, icon: 'history' as const }
       : paused
         ? { color: colors.gold, icon: 'history' as const }
-        : m.startedAt
-          ? { color: '#73e1c3', icon: 'history' as const }
-          : recovery
-            ? { color: '#ffa78e', icon: 'hq' as const }
-            : !available(m)
-              ? { color: '#cfb1ff', icon: 'calendar' as const }
-              : { color: colors.blue, icon: 'target' as const };
+        : expired
+          ? { color: colors.gold, icon: 'history' as const }
+          : m.startedAt
+            ? { color: '#73e1c3', icon: 'history' as const }
+            : recovery
+              ? { color: '#ffa78e', icon: 'hq' as const }
+              : !available(m)
+                ? { color: '#cfb1ff', icon: 'calendar' as const }
+                : { color: colors.blue, icon: 'target' as const };
   const status = !m.active
     ? m.cancelled || m.local?.cancelled
       ? 'Cancelled'
@@ -278,10 +344,72 @@ export function MissionCard({
     : paused
       ? 'Paused'
       : m.startedAt
-        ? 'In progress'
+        ? expired
+          ? 'Time’s up'
+          : 'In progress'
         : available(m)
           ? 'Ready'
           : 'Scheduled';
+  const title = details?.name || operationName(m.title);
+  const started = !!m.startedAt && !paused && !expired;
+  if (!workspace)
+    return (
+      <Button
+        accessibilityLabel={'Open mission: ' + m.title}
+        onPress={() => openMission(m.id)}
+        style={[
+          row,
+          {
+            padding: 12,
+            gap: 10,
+            borderRadius: 16,
+            backgroundColor: featured?.id === m.id && started && m.active ? '#203e4a' : theme.panel,
+            borderWidth: 1,
+            borderColor:
+              featured?.id === m.id && started && m.active ? marker.color + '99' : colors.line,
+          },
+        ]}
+      >
+        {members[0] ? (
+          <CasePortrait member={members[0]} size={44} />
+        ) : (
+          <View
+            style={[
+              center,
+              { width: 38, height: 38, borderRadius: 13, backgroundColor: marker.color + '17' },
+            ]}
+          >
+            <Icon name={marker.icon} color={marker.color} size={21} />
+          </View>
+        )}
+        <View style={{ flex: 1, gap: 4 }}>
+          <Label weight="heavy" size={11} color={marker.color}>
+            {recovery && !started ? 'RECOVERY' : status.toUpperCase()}
+            {m.minutes && !expired ? '  ·  ' + duration : ''}
+            {m.active && details?.steps.length
+              ? '  ·  ' + checked.length + '/' + details.steps.length + ' steps'
+              : ''}
+          </Label>
+          <Label weight="heavy" size={featured?.id === m.id && started && m.active ? 18 : 16}>
+            {title}
+          </Label>
+          <Label size={14} numberOfLines={started ? 3 : 2} color={colors.muted}>
+            {m.title}
+          </Label>
+          {!!details?.when && (
+            <Label size={12} color={colors.gold}>
+              {details.when}
+            </Label>
+          )}
+          {clash && (!m.startedAt || paused) && m.active && (
+            <Label size={12} color={colors.gold}>
+              Timer in use
+            </Label>
+          )}
+        </View>
+        <Icon name="right" color={marker.color} size={17} />
+      </Button>
+    );
   return (
     <View
       style={{
@@ -311,10 +439,12 @@ export function MissionCard({
                 ? 'Personal'
                 : 'Connected'
               : 'Demo'}
-          {m.minutes ? ' · ' + m.minutes + ' min' : ''}
+          {m.minutes && !expired ? ' · ' + duration : ''}
         </Label>
       </View>
-      {!!details?.name && <Label color={colors.muted}>{details.name}</Label>}
+      <Label weight="heavy" size={21} color={marker.color}>
+        {title}
+      </Label>
       <Label weight="heavy" size={17}>
         {m.title}
       </Label>
@@ -346,6 +476,14 @@ export function MissionCard({
           ))}
         </View>
       )}
+      {m.active && phase === 'run' && !!m.minutes && !!m.startedAt && (
+        <Timer key={m.startedAt} mission={m} paused={paused} clash={clash} />
+      )}
+      {m.active && phase === 'run' && steps.length > 0 && (details || steps.length > 1) && (
+        <Label weight="bold" size={14} color={marker.color}>
+          Checklist · {checked.length} of {steps.length}
+        </Label>
+      )}
       {m.active &&
         (phase === 'run' || phase === 'cancel') &&
         (details || steps.length > 1) &&
@@ -355,16 +493,31 @@ export function MissionCard({
             disabled={!m.startedAt || paused}
             accessibilityRole="checkbox"
             aria-checked={checked.includes(i)}
-            style={row}
+            accessibilityLabel={step}
+            style={[row, { borderTopWidth: 1, borderColor: colors.line, paddingVertical: 6 }]}
             onPress={() => {
-              cue('tick');
+              cue(checked.includes(i) ? 'tick' : 'watch');
               setChecks((old) => ({
                 ...old,
                 [m.id]: checked.includes(i) ? checked.filter((n) => n !== i) : [...checked, i],
               }));
             }}
           >
-            <Label color={theme.accent}>{checked.includes(i) ? '✓' : '○'}</Label>
+            <View
+              style={[
+                center,
+                {
+                  width: 23,
+                  height: 23,
+                  borderRadius: 7,
+                  borderWidth: 2,
+                  borderColor: checked.includes(i) ? '#73e1c3' : colors.muted,
+                  backgroundColor: checked.includes(i) ? '#73e1c3' : 'transparent',
+                },
+              ]}
+            >
+              {checked.includes(i) && <Icon name="check" color={colors.ink} size={16} />}
+            </View>
             <Label
               size={15}
               style={{ flex: 1, textDecorationLine: checked.includes(i) ? 'line-through' : 'none' }}
@@ -377,7 +530,7 @@ export function MissionCard({
         <>
           {!!m.local?.note && <Label>{m.local.note}</Label>}
           {!!m.local?.difficulty && <Label>Difficulty {m.local.difficulty}/5</Label>}
-          <Action title="Replay" onPress={copy} />
+          <Action title="Try again" onPress={copy} />
         </>
       ) : phase === 'help' ? (
         <>
@@ -414,9 +567,21 @@ export function MissionCard({
             ))}
           </View>
           <Action
-            title={plan ? 'Skip rating' : 'Keep open'}
-            onPress={() => (plan ? changeLocal(m, { action: 'finish' }) : setPhase('run'))}
+            title="Haven’t tried it yet"
+            onPress={() => {
+              setPhase('run');
+              setPanel(undefined);
+            }}
           />
+          {details && (
+            <Action
+              title="Skip rating"
+              disabled={blocked}
+              onPress={() =>
+                plan ? changeLocal(m, { action: 'finish' }) : controlMission(m.id, 'skip')
+              }
+            />
+          )}
         </>
       ) : phase === 'notes' ? (
         <>
@@ -493,15 +658,18 @@ export function MissionCard({
         </>
       ) : (
         <>
-          {!!m.minutes && !!m.startedAt && !paused && (
-            <Timer startedAt={m.startedAt} minutes={m.minutes} />
-          )}
           {clash && (!m.startedAt || paused) && (
-            <Label>Finish or pause “{running.title}” first.</Label>
+            <View style={{ gap: 6 }}>
+              <Label color={colors.gold}>
+                One timer at a time. Pause or finish the current one.
+              </Label>
+              <Action title="View running timer" onPress={() => openMission(running.id)} />
+            </View>
           )}
           <View style={wrap}>
             {!m.startedAt ? (
-              available(m) && (
+              available(m) &&
+              !clash && (
                 <Action
                   primary
                   disabled={blocked || clash}
@@ -519,7 +687,7 @@ export function MissionCard({
                     onPress={() => setPhase('help')}
                   />
                 )}
-                {details && (
+                {details && !expired && (!clash || !paused) && (
                   <Action
                     title={paused ? 'Resume' : 'Pause'}
                     disabled={blocked || (paused && clash)}
@@ -535,7 +703,7 @@ export function MissionCard({
             {plan && !m.startedAt ? (
               <Action title="Edit" onPress={() => editPlan(plan)} />
             ) : (
-              <Action title="Remix" onPress={copy} />
+              <Action title="Duplicate" onPress={copy} />
             )}
             {details && (
               <>
@@ -554,7 +722,16 @@ export function MissionCard({
                     }}
                   />
                 )}
-                <Action title="Cancel" disabled={blocked} onPress={() => setPhase('cancel')} />
+                <Button
+                  disabled={blocked}
+                  style={[row, { paddingHorizontal: 10, gap: 5 }]}
+                  onPress={() => setPhase('cancel')}
+                >
+                  <Icon name="trash" size={16} color="#ffa99b" />
+                  <Label color="#ffa99b" weight="bold">
+                    Cancel
+                  </Label>
+                </Button>
               </>
             )}
           </View>

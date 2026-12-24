@@ -68,9 +68,9 @@ export function DepartmentPreview({ kind }: { kind: 'jail' | 'academy' }) {
 
 // The cards summarize the roster. Only a started operation gets its own strip.
 function Briefing({ compact }: { compact: boolean }) {
-  const { running, active, onDuty, reply, data, setPanel } = useSession();
+  const { running, featured: mission, onDuty, reply, data, setPanel, openMission } = useSession();
   if (reply?.flagged) return null;
-  const mission = running ?? active.find((m) => m.startedAt);
+
   return (
     <View style={{ gap: 8 }}>
       <View style={[row, { gap: 8 }]}>
@@ -178,12 +178,16 @@ function Briefing({ compact }: { compact: boolean }) {
               paddingVertical: 8,
             },
           ]}
-          onPress={() => setPanel('Missions')}
+          onPress={() => openMission(mission.id)}
         >
           <Icon name="target" color={colors.blue} />
           <View style={{ flex: 1 }}>
             <Label size={11} color={colors.blue} weight="heavy">
-              {mission.pausedAt || mission.local?.pausedAt ? 'PAUSED' : 'ON ASSIGNMENT'}
+              {mission.pausedAt || mission.local?.pausedAt
+                ? 'PAUSED'
+                : mission.minutes && !running
+                  ? 'TIME’S UP · REVIEW'
+                  : 'ON ASSIGNMENT'}
             </Label>
             <Label size={14} numberOfLines={2} weight="bold">
               {mission.title}

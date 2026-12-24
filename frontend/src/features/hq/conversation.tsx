@@ -4,7 +4,9 @@ import { Icon } from '@/components/art/symbols';
 import { Officer } from '@/components/art/officer';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
-import { planFor } from '@/services/attempt';
+import { newKey } from '@/services/connected';
+import { CasePortrait } from '../characters/identity';
+import { planFor, operationName, tomorrowMorning } from '@/services/attempt';
 import { missionDraft, observations, sensitive, support, suggestion } from '@/services/guidance';
 import { Composer, modes } from './composer';
 import { Action, wrap, fieldStyle } from '../missions/mission-editor';
@@ -36,7 +38,15 @@ export function Conversation({ height }: { height?: number }) {
     setPanel,
     setIntent,
     editPlan,
+    storePlan,
+    openMission,
+    running,
+    busy,
+    uncertain,
+    caseFailure,
   } = useSession();
+  const [details, expand] = useState(false);
+  const [approval, renew] = useState(newKey);
   const [custom, customize] = useState(false);
   const [confirmSave, confirm] = useState(false);
   const [local, setLocal] = useState(false);
@@ -100,7 +110,14 @@ export function Conversation({ height }: { height?: number }) {
     history: thread.map(({ note, answer }) => ({
       note,
       reply: (answer.goal && !answer.question
-        ? 'Mission (' + answer.minutes + ' min): ' + answer.goal + ' · ' + answer.reply
+        ? 'Mission (' +
+          answer.minutes +
+          ' min): ' +
+          answer.goal +
+          ' · ' +
+          (answer.steps ?? []).join(' / ') +
+          ' · ' +
+          answer.reply
         : answer.reply
       ).slice(0, 700),
       question: answer.question,
@@ -123,6 +140,8 @@ export function Conversation({ height }: { height?: number }) {
           }
           setThread((old) => [...old, { mode: intent, note: request, answer }].slice(-6));
           setDraft('');
+          expand(false);
+          renew(newKey());
           customize(false);
           send('');
           show(false);
@@ -182,6 +201,13 @@ export function Conversation({ height }: { height?: number }) {
     );
   function reply(text: string) {
     if (!text.trim() || waiting) return;
+    if (
+      last?.answer.goal &&
+      intent !== 'Listen' &&
+      !text.startsWith('Ask me one helpful') &&
+      !text.startsWith('What I meant')
+    )
+      setIntent('Mission');
     setDraft(text);
     fail(false);
     send(text.trim());
@@ -190,6 +216,29 @@ export function Conversation({ height }: { height?: number }) {
   const question =
     intent !== 'Listen' && !(intent === 'Mission' && answer?.goal) && answer?.question;
   const task = intent !== 'Listen' && !question && answer?.goal;
+  const when = last?.mode === 'Mission' ? tomorrowMorning(last.note) : '';
+  const proposed = task
+    ? {
+        ...planFor(task, people, answer.steps),
+        name: operationName(task),
+        when,
+        minutes:
+          /\b\d+[- ]seconds?\b/i.test(task) && !/\b\d+[- ]min/i.test(task) ? 0 : answer.minutes,
+      }
+    : undefined;
+  const existing =
+    proposed &&
+    missions.find(
+      (m) =>
+        (m.active || m.id === last?.acceptedId) &&
+        m.title === proposed.objective &&
+        (m.plan?.when ?? m.local?.plan.when ?? '') === when &&
+        m.minutes === proposed.minutes &&
+        m.memberId === (people[0]?.id ?? '') &&
+        JSON.stringify(m.plan?.steps ?? m.local?.plan.steps ?? []) ===
+          JSON.stringify(proposed.steps),
+    );
+  const primary = roster.find((m) => m.id === people[0]?.id);
   const choices = intent !== 'Listen' && !task ? answer?.choices?.filter(Boolean) : [];
   return (
     <View style={{ gap: 8, height }}>
@@ -200,21 +249,22 @@ export function Conversation({ height }: { height?: number }) {
         contentContainerStyle={{ gap: 10, paddingBottom: 8 }}
       >
         <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-          <Label weight="bold" color={colors.blue} size={13}>
-            {modes[intent].title} · Live AI
-          </Label>
+          {previous.length ? (
+            <Button onPress={() => show(!showHistory)} style={[row, { gap: 5 }]}>
+              <Icon name={showHistory ? 'up' : 'history'} size={16} color={colors.blue} />
+              <Label color={colors.blue} weight="bold" size={13}>
+                {showHistory ? 'Hide earlier' : 'Earlier · ' + previous.length}
+              </Label>
+            </Button>
+          ) : (
+            <Label weight="bold" color={colors.blue} size={13}>
+              {modes[intent].title}
+            </Label>
+          )}
           <Label color={colors.muted} size={13}>
-            No report filed
+            Live AI · No report
           </Label>
         </View>
-        {!!previous.length && (
-          <Button onPress={() => show(!showHistory)} style={[row, center]}>
-            <Icon name={showHistory ? 'up' : 'history'} size={16} color={colors.blue} />
-            <Label size={14} color={colors.blue}>
-              {showHistory ? 'Hide earlier messages' : 'Earlier messages · ' + previous.length}
-            </Label>
-          </Button>
-        )}
         {showHistory &&
           previous.map(({ note, answer: a }, i) => (
             <View key={i} style={{ gap: 5 }}>
@@ -224,18 +274,20 @@ export function Conversation({ height }: { height?: number }) {
               </Label>
             </View>
           ))}
-        <View
-          style={{
-            alignSelf: 'flex-end',
-            maxWidth: '90%',
-            backgroundColor: '#314f71',
-            borderRadius: 18,
-            borderBottomRightRadius: 4,
-            padding: 12,
-          }}
-        >
-          <Label numberOfLines={5}>{request || last?.note}</Label>
-        </View>
+        {(!task || showHistory || request) && (
+          <View
+            style={{
+              alignSelf: 'flex-end',
+              maxWidth: '90%',
+              backgroundColor: '#314f71',
+              borderRadius: 18,
+              borderBottomRightRadius: 4,
+              padding: 12,
+            }}
+          >
+            <Label numberOfLines={showHistory ? undefined : 3}>{request || last?.note}</Label>
+          </View>
+        )}
         <View style={[row, { alignItems: 'flex-start' }]}>
           <Officer
             size={72}
@@ -246,14 +298,14 @@ export function Conversation({ height }: { height?: number }) {
           <View
             style={{
               flex: 1,
-              padding: 13,
+              padding: 10,
               borderRadius: 18,
               borderTopLeftRadius: 4,
               backgroundColor: '#293c59',
               gap: 8,
             }}
           >
-            <Label accessibilityLiveRegion="polite">
+            <Label size={15} accessibilityLiveRegion="polite">
               {waiting
                 ? 'Checking the clues…'
                 : error
@@ -297,26 +349,113 @@ export function Conversation({ height }: { height?: number }) {
                   ))}
                 </View>
               )}
-              {!!task && (
+              {proposed && (
                 <View
-                  style={{ gap: 8, padding: 13, borderRadius: 16, backgroundColor: colors.ink }}
+                  style={{
+                    gap: 8,
+                    padding: 14,
+                    borderRadius: 18,
+                    backgroundColor: '#25334b',
+                    borderColor: '#806a40',
+                    borderWidth: 1,
+                  }}
                 >
-                  <Label color={colors.gold} weight="heavy" size={13}>
-                    MISSION · {answer.minutes ? answer.minutes + ' min' : 'Untimed'}
-                  </Label>
-                  <Label>{task}</Label>
-                  {!!answer.steps?.length && (
-                    <Label size={13} color={colors.muted}>
-                      {answer.steps.length} steps · Edit before saving
+                  <View style={row}>
+                    {primary ? (
+                      <CasePortrait member={primary} size={42} />
+                    ) : (
+                      <Icon name="target" color={colors.gold} size={27} />
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <Label weight="heavy" color={colors.gold} size={17}>
+                        {proposed.name}
+                      </Label>
+                      <Label color={colors.muted} size={13}>
+                        {primary?.name ?? 'Personal'} ·{' '}
+                        {proposed.minutes ? proposed.minutes + ' min' : 'Untimed'}
+                      </Label>
+                    </View>
+                  </View>
+                  {!!when && (
+                    <Label color={colors.blue} size={14}>
+                      Tomorrow · 9 AM local
                     </Label>
                   )}
-                  <Action
-                    primary
-                    title="Review mission"
-                    onPress={() =>
-                      editPlan({ ...planFor(task, people, answer.steps), minutes: answer.minutes })
-                    }
-                  />
+                  <Label weight="bold" size={17}>
+                    {proposed.objective}
+                  </Label>
+                  {!!proposed.steps.length && (
+                    <Button
+                      accessibilityState={{ expanded: details }}
+                      style={row}
+                      onPress={() => expand(!details)}
+                    >
+                      <Icon name={details ? 'up' : 'down'} size={15} color={colors.blue} />
+                      <Label weight="bold" color={colors.blue}>
+                        {proposed.steps.length} steps
+                      </Label>
+                    </Button>
+                  )}
+                  {details &&
+                    proposed.steps.map((text, i) => (
+                      <Label key={i} size={14}>
+                        {i + 1}. {text}
+                      </Label>
+                    ))}
+                  {caseFailure?.id === 'approve' && (
+                    <Label color={colors.gold}>{caseFailure.text}</Label>
+                  )}
+                  {existing ? (
+                    <Action
+                      primary
+                      title={existing.active ? 'Open saved mission' : 'View recorded mission'}
+                      onPress={() => openMission(existing.id)}
+                    />
+                  ) : (
+                    <>
+                      <View style={wrap}>
+                        {when ? (
+                          <Action
+                            primary
+                            title="Review schedule"
+                            onPress={() => editPlan(proposed)}
+                          />
+                        ) : running && !!proposed.minutes ? (
+                          <Action
+                            title="View running timer"
+                            onPress={() => openMission(running.id)}
+                          />
+                        ) : (
+                          <Action
+                            primary
+                            title="Start mission"
+                            disabled={!!busy || !!uncertain}
+                            onPress={() => storePlan(proposed, true, approval)}
+                          />
+                        )}
+                        {!when && <Action title="Edit" onPress={() => editPlan(proposed)} />}
+                        <Action
+                          title={when ? 'Schedule' : 'Later'}
+                          disabled={!!busy || !!uncertain}
+                          onPress={() => storePlan(proposed, false, approval)}
+                        />
+                      </View>
+                      {!draft && (
+                        <Button
+                          style={[row, center]}
+                          disabled={!!busy}
+                          onPress={() => {
+                            setIntent('Mission');
+                            reply('Give me another approach to this goal.');
+                          }}
+                        >
+                          <Label weight="bold" color={colors.blue}>
+                            Another idea
+                          </Label>
+                        </Button>
+                      )}
+                    </>
+                  )}
                 </View>
               )}
               {!draft && !custom && (!!question || !!choices?.length) && (
@@ -333,7 +472,7 @@ export function Conversation({ height }: { height?: number }) {
 
               {!draft && (
                 <View style={wrap}>
-                  {!question && intent !== 'Listen' && (
+                  {!task && !question && intent !== 'Listen' && (
                     <Action
                       title="Dig deeper"
                       onPress={() => {
