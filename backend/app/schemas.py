@@ -212,3 +212,26 @@ class CaseEvent(BaseModel):
     mission_id: UUID | None
     result: MissionResult | None
     created_at: datetime
+
+
+class StatsSummary(BaseModel):
+    total_reports: int
+    reports_last_7_days: int
+    avg_mood_last_7_days: float | None
+    leads_tracking: int
+    leads_ready: int
+    suspects_total: int
+    suspects_investigating: int
+    suspects_contained: int
+    suspects_closed: int
+    suspects_jailbreak: int
+    containment_rate: float | None
+    longest_current_clean_days: int
+    recruits_total: int
+    longest_current_streak: int
+    missions_open: int
+    missions_done: int
+    missions_worked: int
+    missions_partly: int
+    missions_didnt: int
+    mission_success_rate: float | None
