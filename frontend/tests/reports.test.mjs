@@ -38,7 +38,7 @@ test('older preferences migrate per detective without persisting unrelated field
   const first = await loadPreferences('first');
   assert.deepEqual(first, {
     name: 'Inspector', still: true, suggestions: false, humor: 'Moderate', guidance: 'Balanced',
-    effects: 60, musicVolume: 35,
+    effects: 60, musicVolume: 35, radio: 'Off',
   });
   savePreferences('first', { ...first, guidance: 'Quick', humor: 'Off' });
   assert.equal((await loadPreferences('first')).guidance, 'Quick');
@@ -52,6 +52,9 @@ test('older preferences migrate per detective without persisting unrelated field
   assert.equal((await loadPreferences('legacy')).effects, 72);
   assert.equal((await loadPreferences('legacy')).musicVolume, 0);
   assert.deepEqual(await loadPreferences('guest'), defaults);
+  assert.equal(defaults.radio, 'Mix');
+  savePreferences('guest', { ...defaults, radio: 'Off' });
+  assert.equal((await loadPreferences('guest')).radio, 'Off');
 });
 
 const id = '00000000-0000-4000-8000-000000000101';

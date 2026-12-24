@@ -235,8 +235,6 @@ export function Settings() {
   const {
     connected,
     cue,
-    track,
-    playTrack,
     motion,
     still,
     setStill,
@@ -334,13 +332,38 @@ export function Settings() {
           value={preferences.musicVolume}
           change={(musicVolume) => prefer({ musicVolume })}
         />
-        <Label weight="bold">HQ radio</Label>
-        <Segments
-          silent
-          items={['Off', 'Stakeout', 'Lamplight'] as const}
-          current={track}
-          onChange={playTrack}
-        />
+        <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
+          <Label weight="bold">HQ radio</Label>
+          <Label size={13} color={colors.muted}>
+            Mix · Patrol + Night · 6 min
+          </Label>
+        </View>
+        <View style={[row, { flexWrap: 'wrap', gap: 6 }]}>
+          {(['Off', 'Mix', 'Patrol', 'Night', 'Stakeout', 'Lamplight'] as const).map((radio) => {
+            const selected = preferences.radio === radio;
+            return (
+              <Button
+                key={radio}
+                silent
+                accessibilityState={{ selected }}
+                onPress={() => prefer({ radio })}
+                style={[
+                  center,
+                  {
+                    flexBasis: '30%',
+                    flexGrow: 1,
+                    borderRadius: 12,
+                    backgroundColor: selected ? colors.blue : '#131e31',
+                  },
+                ]}
+              >
+                <Label weight="bold" size={14} color={selected ? colors.ink : colors.paper}>
+                  {radio}
+                </Label>
+              </Button>
+            );
+          })}
+        </View>
       </View>
       <View style={card}>
         <Label weight="heavy" color={colors.blue}>
@@ -404,7 +427,6 @@ export function Settings() {
               onConfirm={() => {
                 if (reset === 'draft') clearDraft();
                 else {
-                  playTrack('Off');
                   resetPreferences();
                 }
                 confirm(undefined);

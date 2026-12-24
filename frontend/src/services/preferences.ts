@@ -19,10 +19,12 @@ const schema = z.object({
   guidance: z.enum(['Quick', 'Balanced', 'Guided']).catch('Balanced'),
   effects: volume(60),
   musicVolume: volume(35),
+  // Older profiles only stored volume. Never assume they opted into playback.
+  radio: z.enum(['Off', 'Mix', 'Patrol', 'Night', 'Stakeout', 'Lamplight']).catch('Off'),
   suggestions: z.boolean().catch(true),
 });
 export type Preferences = z.infer<typeof schema>;
-export const defaults: Preferences = schema.parse({});
+export const defaults: Preferences = schema.parse({ radio: 'Mix' });
 
 const key = (owner: string) => 'habit-police:preferences:' + owner;
 

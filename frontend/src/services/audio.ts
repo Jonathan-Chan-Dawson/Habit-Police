@@ -1,4 +1,4 @@
-import { createAudioPlayer, type AudioPlayer } from 'expo-audio';
+import { createAudioPlaylist, createAudioPlayer, type AudioPlayer } from 'expo-audio';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { Preferences } from './preferences';
@@ -24,10 +24,11 @@ const cues = {
   badge: { source: require('../../assets/audio/rewards/badge-earned.wav'), gain: 0.4 },
 };
 const loops = {
+  Patrol: { source: require('../../assets/audio/music/patrol.mp3'), gain: 0.26 },
+  Night: { source: require('../../assets/audio/music/night.mp3'), gain: 0.26 },
   Stakeout: { source: require('../../assets/audio/music/stakeout.wav'), gain: 0.34 },
   Lamplight: { source: require('../../assets/audio/music/lamplight.wav'), gain: 0.26 },
 };
-export type Track = 'Off' | keyof typeof loops;
 
 // A report can affect multiple characters. Play just one cue for the receipt.
 export function progressCue(updates: Update[]) {
@@ -37,12 +38,13 @@ export function progressCue(updates: Update[]) {
   if (updates.some((u) => u.event === 'contained')) return 'lock';
 }
 
-// A track begins only after a deliberate choice. Effects are loaded lazily and
-// shared for the session so rapidly tapping Bean cannot stack copies of a sound.
-export function usePrecinctAudio({ effects, musicVolume }: Preferences) {
+// Wait for an interaction and saved preferences before loading either song.
+export function usePrecinctAudio({ effects, musicVolume, radio }: Preferences) {
   const players = useRef(new Map<keyof typeof cues, AudioPlayer>());
-  const [track, select] = useState<Track>('Off');
-  const radio = useRef<AudioPlayer | null>(null);
+  const [interacted, start] = useState(false);
+  const enabled = interacted && radio !== 'Off' && musicVolume > 0;
+  const playlist = useRef<ReturnType<typeof createAudioPlaylist> | null>(null);
+  const radioLevel = useRef(0);
   // A pending request may finish after the user muted effects.
   const cueCount = useRef(0);
   const quietUntil = useRef(0);
@@ -52,38 +54,36 @@ export function usePrecinctAudio({ effects, musicVolume }: Preferences) {
   useEffect(() => {
     currentEffects.current = effects;
     players.current.forEach((player, name) => {
-      player.volume = cues[name].gain * effects / 100;
+      player.volume = (cues[name].gain * effects) / 100;
       if (!effects) player.pause();
     });
   }, [effects]);
-  const cue = useCallback(
-    (name: keyof typeof cues, volume = currentEffects.current) => {
-      cueCount.current++;
-      if (!volume || AppState.currentState !== 'active') return;
-      const now = Date.now();
-      const click = name === 'tick' || name === 'header' || name === 'exit';
-      if ((click || name === 'bean') && now < quietUntil.current) return;
-      if (name === 'reply') {
-        if (now - lastReply.current < 8000) return;
-        lastReply.current = now;
-      }
-      quietUntil.current = now + (click ? 110 : 420);
-      try {
-        let player = players.current.get(name);
-        if (!player) {
-          player = createAudioPlayer(cues[name].source);
-          players.current.set(name, player);
-        } else void player.seekTo(0).catch(() => {});
-        currentCue.current?.pause();
-        currentCue.current = player;
-        player.volume = cues[name].gain * volume / 100;
-        player.play();
-      } catch {
-        // Playback is optional. An unavailable output must never block a save.
-      }
-    },
-    [],
-  );
+  const cue = useCallback((name: keyof typeof cues, volume = currentEffects.current) => {
+    cueCount.current++;
+    if (name === 'bean') start(true);
+    if (!volume || AppState.currentState !== 'active') return;
+    const now = Date.now();
+    const click = name === 'tick' || name === 'header' || name === 'exit';
+    if ((click || name === 'bean') && now < quietUntil.current) return;
+    if (name === 'reply') {
+      if (now - lastReply.current < 8000) return;
+      lastReply.current = now;
+    }
+    quietUntil.current = now + (click ? 110 : 420);
+    try {
+      let player = players.current.get(name);
+      if (!player) {
+        player = createAudioPlayer(cues[name].source);
+        players.current.set(name, player);
+      } else void player.seekTo(0).catch(() => {});
+      currentCue.current?.pause();
+      currentCue.current = player;
+      player.volume = (cues[name].gain * volume) / 100;
+      player.play();
+    } catch {
+      // Playback is optional. An unavailable output must never block a save.
+    }
+  }, []);
   useEffect(() => {
     const cache = players.current;
     const listener = AppState.addEventListener('change', (state) => {
@@ -94,37 +94,56 @@ export function usePrecinctAudio({ effects, musicVolume }: Preferences) {
       currentCue.current = null;
       cache.forEach((p) => p.remove());
       cache.clear();
-      radio.current?.remove();
-      radio.current = null;
     };
   }, []);
   useEffect(() => {
-    const music = radio.current;
-    if (!music || track === 'Off') return;
-    music.volume = loops[track].gain * musicVolume / 100;
-    const listener = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') music.pause();
-      else music.play();
+    if (!enabled) return;
+    const mix = radio === 'Mix';
+    let music: ReturnType<typeof createAudioPlaylist>;
+    try {
+      music = createAudioPlaylist({
+        sources: mix ? [loops.Patrol.source, loops.Night.source] : [loops[radio].source],
+        loop: 'all',
+      });
+    } catch {
+      return;
+    }
+    playlist.current = music;
+    music.volume = 0;
+    // Web preloads the next element before our volume is set. Reapply it on every handoff.
+    const transition = music.addListener('trackChanged', () => {
+      music.volume = radioLevel.current;
     });
-    return () => listener.remove();
-  }, [track, musicVolume]);
-  function playTrack(next: Track) {
-    if (next === track) return;
-    radio.current?.remove();
-    radio.current = null;
-    select(next);
-    if (next === 'Off') return;
-    const music = createAudioPlayer(loops[next].source);
-    radio.current = music;
-    music.loop = true;
-    music.volume = loops[next].gain * musicVolume / 100;
-    music.play();
-  }
+    const sync = () => {
+      try {
+        if (AppState.currentState === 'active') music.play();
+        else music.pause();
+      } catch {
+        // Device audio may be unavailable. Keep gameplay usable.
+      }
+    };
+    sync();
+    const listener = AppState.addEventListener('change', sync);
+    return () => {
+      listener.remove();
+      transition.remove();
+      playlist.current = null;
+      music.destroy();
+    };
+  }, [enabled, radio]);
+  // Volume changes should never restart the track.
+  useEffect(() => {
+    if (!enabled || !playlist.current) return;
+    const gain = radio === 'Mix' ? 0.22 : loops[radio].gain;
+    radioLevel.current = (gain * musicVolume) / 100;
+    playlist.current.volume = radioLevel.current;
+  }, [enabled, radio, musicVolume]);
   // Specific feedback (e.g. a radio chirp) replaces the default button click.
   function withClick(action: () => void) {
+    if (!interacted) start(true);
     const before = cueCount.current;
     action();
     if (before === cueCount.current) cue('tick');
   }
-  return { cue, track, playTrack, withClick };
+  return { cue, withClick };
 }

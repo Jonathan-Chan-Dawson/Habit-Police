@@ -81,11 +81,11 @@ function useSessionState(service: PrecinctService, owner: string) {
     backToChat.current = picker && (panel === 'Conversation' || panel === 'Bean chat');
     changePanel(next);
   }
-  const [preferences, setPreferences] = useState(defaults);
+  const [preferences, setPreferences] = useState<Preferences>({ ...defaults, radio: 'Off' });
   const { still, suggestions } = preferences;
   const [systemStill, setSystemStill] = useState(true);
   const [draft, setDraft] = useState('');
-  const { cue, track, playTrack, withClick } = usePrecinctAudio(preferences);
+  const { cue, withClick } = usePrecinctAudio(preferences);
   const chatOwner = service.mode + ':' + owner;
   const [savedChat, setSavedChat] = useState<BeanTurn[]>();
   const [chatError, setChatError] = useState('');
@@ -664,8 +664,6 @@ function useSessionState(service: PrecinctService, owner: string) {
   return {
     cue,
     withClick,
-    track,
-    playTrack,
     expanded,
     setExpanded,
     historyFilter,

@@ -1,6 +1,14 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Keyboard, Platform, ScrollView, Pressable, View, useWindowDimensions } from 'react-native';
+import {
+  AppState,
+  Keyboard,
+  Platform,
+  ScrollView,
+  Pressable,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { Conversation } from './conversation';
 import { LeadCard, Reveal } from '../characters/lead-card';
 import { Reply } from '../dispatch/reports';
@@ -245,9 +253,21 @@ function Bean({ size, side }: { size: number; side: boolean }) {
   const [visits, visit] = useState(0);
   useFocusEffect(
     useCallback(() => {
-      setVisible(true);
-      visit((v) => v + 1);
-      return () => setVisible(false);
+      // A suspended browser can freeze a spring mid-frame. Start fresh on return.
+      const resume = () => {
+        setVisible(true);
+        setTap(0);
+        visit((v) => v + 1);
+      };
+      resume();
+      const sub = AppState.addEventListener('change', (state) => {
+        if (state === 'active') resume();
+        else setVisible(false);
+      });
+      return () => {
+        sub.remove();
+        setVisible(false);
+      };
     }, []),
   );
   useEffect(() => {
@@ -266,6 +286,7 @@ function Bean({ size, side }: { size: number; side: boolean }) {
   const playful = !quiet && humor !== 'Off';
   const combo = playful && !pending ? tap : 0;
   function inspect() {
+    setVisible(true);
     const next = (combo % tapReactions[0].at) + 1;
     const milestone = tapReactions.find(({ at }) => at === next);
     cue(milestone?.sound ?? 'bean');
@@ -385,7 +406,7 @@ function Bean({ size, side }: { size: number; side: boolean }) {
           disabled={pending}
           accessibilityLabel="Tap Officer Bean"
         >
-          <Pondering active={pending} motion={motion} taps={bounce}>
+          <Pondering key={visits} active={pending} motion={motion} taps={bounce}>
             <Officer
               size={size}
               thinking={pending}
