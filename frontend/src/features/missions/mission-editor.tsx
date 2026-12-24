@@ -403,7 +403,7 @@ export function MissionEditor() {
             <Label weight="heavy">Focus timer</Label>
             <Button style={row} onPress={() => setOpen(open === 'Custom' ? '' : 'Custom')}>
               <Label size={14} color={colors.blue} weight="bold">
-                {p.minutes ? p.minutes + ' min' : 'Untimed'} · Adjust
+                {p.minutes ? p.minutes + ' min' : 'Untimed'} · Custom
               </Label>
               <Icon name={open === 'Custom' ? 'up' : 'down'} color={colors.blue} size={14} />
             </Button>
@@ -445,7 +445,7 @@ export function MissionEditor() {
                 selectTextOnFocus
                 maxLength={3}
                 value={String(p.minutes || '')}
-                onChangeText={(v) => update({ minutes: Number(v.replace(/\D/g, '')) })}
+                onChangeText={(v) => update({ minutes: Number(v.replace(/\D/g, '').slice(0, 3)) })}
               />
               <Action
                 title="+5"

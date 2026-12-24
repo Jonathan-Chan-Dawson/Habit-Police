@@ -1,11 +1,11 @@
 import { trace } from '@/services/trace';
 import { memberRef } from '../hq/composer';
-import { addReference, type Report } from '@/services/precinct';
+import { addReference, type Mission, type Report } from '@/services/precinct';
 import { Icon } from '@/components/art/symbols';
 import { useState } from 'react';
 import { Action } from '../missions/mission-editor';
 import { observations } from '@/services/guidance';
-import { tally, planFor } from '@/services/attempt';
+import { tally } from '@/services/attempt';
 import { router } from 'expo-router';
 import { useRevealScale } from '../academy/rank';
 import { Animated, View } from 'react-native';
@@ -14,7 +14,7 @@ import { Officer } from '@/components/art/officer';
 import { MoodFace } from '@/components/mood';
 import { colors, palette } from '@/constants/precinct';
 import { LeadCard } from '../characters/lead-card';
-import { Recovery, resultLabel, verdict } from '../missions/mission-card';
+import { Recovery, replayPlan, resultLabel, verdict } from '../missions/mission-card';
 import { UpdateCard } from '../characters/update-card';
 import { useSession } from '../session';
 
@@ -320,23 +320,65 @@ export function Original({ report: r }: { report: Report }) {
     </View>
   );
 }
-export function ReportHistory() {
-  const {
-    testDays,
-    data,
-    modeLabel,
-    connected,
-    missions,
-    roster,
-    orders,
-    setOrders,
-    setPanel,
-    editPlan,
-    reviews,
-  } = useSession();
+function StrategyGroup({ title, attempts }: { title: string; attempts: Mission[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const { roster, editPlan } = useSession();
+  if (!attempts.length) return null;
+  return (
+    <View style={{ gap: 5 }}>
+      <Button
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded((value) => !value)}
+        style={[row, { minHeight: 44 }]}
+      >
+        <View style={{ flex: 1, gap: 3 }}>
+          <Label weight="bold" color={colors.gold}>
+            {title.toUpperCase()} · {attempts.length}
+          </Label>
+        </View>
+        <Icon name={expanded ? 'up' : 'down'} size={16} color={colors.gold} />
+      </Button>
+      {expanded && (
+        <View style={{ paddingLeft: 12, gap: 10 }}>
+          {attempts.length ? (
+            attempts.map((attempt) => (
+              <View
+                key={attempt.id}
+                style={{ padding: 14, gap: 8, borderRadius: 16, backgroundColor: palette.hq.panel }}
+              >
+                <Label weight="heavy" color={colors.gold} size={13}>
+                  {title.toUpperCase()}
+                </Label>
+                <Label weight="bold" size={18}>
+                  {attempt.title}
+                </Label>
+                {!!attempt.local?.note && (
+                  <Label color={colors.muted} size={14}>
+                    {attempt.local.note}
+                  </Label>
+                )}
+                <Action
+                  title="Review a replay"
+                  onPress={() => editPlan(replayPlan(attempt, roster))}
+                />
+              </View>
+            ))
+          ) : (
+            <Label color={colors.muted} size={13}>
+              No attempts in this group yet.
+            </Label>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
+export function ReportHistory({ compact = false }: { compact?: boolean }) {
+  const { testDays, data, modeLabel, connected, missions, orders, setOrders, setPanel, reviews } =
+    useSession();
   const [archive, expand] = useState(false);
   const [selected, select] = useState<string>();
-  const [why, explain] = useState(false);
   const [forget, confirm] = useState<string>();
   const reports = [...new Map(data?.reports.map((r) => [r.id, r])).values()];
   const cutoff = new Date();
@@ -350,8 +392,49 @@ export function ReportHistory() {
   );
   const days = new Set(recent.map((r) => dayOf(r).toDateString()));
   const { done, worked, rated, partly, missed, unrated } = tally(missions);
-  const example = done.find((m) => m.result === 'worked');
+
   const corrections = Object.values(reviews).filter((v) => v.correction);
+  if (compact) {
+    return (
+      <View style={{ gap: 10, paddingBottom: 12 }}>
+        <Label weight="heavy" size={19}>
+          Recent reports
+        </Label>
+        <Label color={colors.muted} size={13}>
+          {modeLabel} · {reports.length} entries
+        </Label>
+        {!reports.length && (
+          <Label color={colors.muted}>No reports yet. Send a check-in from HQ.</Label>
+        )}
+        {reports.slice(0, 3).map((report) => (
+          <View key={report.id} style={{ gap: 8 }}>
+            <Button
+              accessibilityState={{ expanded: selected === report.id }}
+              style={[row, { paddingVertical: 8, borderBottomWidth: 1, borderColor: colors.line }]}
+              onPress={() => select(selected === report.id ? undefined : report.id)}
+            >
+              {report.mood !== null && <MoodFace value={report.mood} />}
+              <View style={{ flex: 1, gap: 3 }}>
+                <Label weight="bold" size={13} color={colors.gold}>
+                  {new Date(report.createdAt).toLocaleString()}
+                </Label>
+                <Label size={14} numberOfLines={2}>
+                  {report.text}
+                </Label>
+              </View>
+              <Icon name={selected === report.id ? 'up' : 'down'} size={17} />
+            </Button>
+            {selected === report.id && <Original report={report} />}
+          </View>
+        ))}
+        {reports.length > 3 && (
+          <Label size={13} color={colors.muted}>
+            Expand to see all reports and summaries.
+          </Label>
+        )}
+      </View>
+    );
+  }
   return (
     <View style={{ gap: 14, paddingBottom: 18 }}>
       <Label color={colors.muted} size={13}>
@@ -411,46 +494,16 @@ export function ReportHistory() {
       {!!done.length && (
         <>
           <Label weight="heavy" size={18}>
-            Helpful strategies
+            Strategy history
           </Label>
-          <Label>
+          <Label size={14} color={colors.muted}>
             {worked} of {rated} rated helpful · {partly} partly · {missed} didn’t · {unrated}{' '}
             unrated
           </Label>
-          {example && (
-            <>
-              <Label color={colors.blue}>You marked this helpful</Label>
-              <Label weight="bold">{example.title}</Label>
-              <Action
-                primary
-                title="Review a replay"
-                onPress={() =>
-                  editPlan({
-                    ...(example.local?.plan ??
-                      planFor(
-                        example.title,
-                        roster.filter((m) => m.id === example.memberId).map(memberRef),
-                      )),
-                    minutes: example.minutes,
-                    id: undefined,
-                    revision: 0,
-                    daily: false,
-                    when: '',
-                  })
-                }
-              />
-            </>
-          )}
-          <Action title={why ? 'Hide attempts' : 'Why this?'} onPress={() => explain(!why)} />
-          {why &&
-            done.map((m) => (
-              <View key={m.id} style={{ gap: 4 }}>
-                <Label weight="bold" color={colors.gold} size={14}>
-                  {m.result ? resultLabel(m.result) : 'Unrated'} · {m.local ? 'Session' : modeLabel}
-                </Label>
-                <Label>{m.title}</Label>
-              </View>
-            ))}
+          <StrategyGroup title="Didn’t help" attempts={done.filter((m) => m.result === 'didnt')} />
+          <StrategyGroup title="Partly" attempts={done.filter((m) => m.result === 'partly')} />
+          <StrategyGroup title="It worked" attempts={done.filter((m) => m.result === 'worked')} />
+          <StrategyGroup title="Unrated" attempts={done.filter((m) => !m.result)} />
         </>
       )}
       {!!(corrections.length || Object.keys(orders).length) && (
@@ -503,17 +556,7 @@ export function ReportHistory() {
           <Icon name={archive ? 'up' : 'down'} />
         </Button>
       )}
-      {archive &&
-        reports.map((r) => (
-          <View key={r.id}>
-            <Button onPress={() => select(selected === r.id ? undefined : r.id)}>
-              <Label weight="bold" color={colors.blue}>
-                {new Date(r.createdAt).toLocaleString()} · {r.visitor ? 'Visitor reply' : 'Report'}
-              </Label>
-            </Button>
-            {selected === r.id && <Original report={r} />}
-          </View>
-        ))}
+      {archive && reports.map((r) => <Original key={r.id} report={r} />)}
     </View>
   );
 }

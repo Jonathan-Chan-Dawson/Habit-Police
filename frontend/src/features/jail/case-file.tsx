@@ -478,6 +478,39 @@ export function CaseFile({
       {tab === 'Missions' ? (
         <View style={{ gap: 14 }}>
           <MissionLibrary
+            sampleHistory={
+              details.past.length ? (
+                <View
+                  style={{ gap: 10, padding: 16, backgroundColor: theme.panel, borderRadius: 16 }}
+                >
+                  <Label size={18} weight="heavy">
+                    Sample history
+                  </Label>
+                  {details.past.length ? (
+                    details.past.map((past, i) => (
+                      <View
+                        key={`${past.date}-${past.title}-${i}`}
+                        style={{ padding: 12, borderRadius: 12, backgroundColor: theme.bg, gap: 4 }}
+                      >
+                        <View style={[row, { justifyContent: 'space-between' }]}>
+                          <Label weight="bold">{past.title}</Label>
+                          <Label size={11} color={theme.accent}>
+                            {past.date}
+                          </Label>
+                        </View>
+                        <Label>{past.note}</Label>
+                        <Label size={11} color={colors.muted}>
+                          {past.difficulty ? `Difficulty ${past.difficulty}/5 · ` : ''}Felt:{' '}
+                          {past.better}
+                        </Label>
+                      </View>
+                    ))
+                  ) : (
+                    <Label color={colors.muted}>No previous mission logs yet.</Label>
+                  )}
+                </View>
+              ) : undefined
+            }
             member={suspect}
             suggestion={
               !todayCompleted && caseStage !== 'Closed'
@@ -496,32 +529,6 @@ export function CaseFile({
           <Label color={theme.accent}>
             {completedCount} demo missions completed{todayCompleted ? ' · Today filed' : ''}
           </Label>
-          <View style={{ gap: 10, padding: 16, backgroundColor: theme.panel, borderRadius: 16 }}>
-            <Label size={18} weight="heavy">
-              Sample history
-            </Label>
-            {details.past.length ? (
-              details.past.map((past, i) => (
-                <View
-                  key={`${past.date}-${past.title}-${i}`}
-                  style={{ padding: 12, borderRadius: 12, backgroundColor: theme.bg, gap: 4 }}
-                >
-                  <View style={[row, { justifyContent: 'space-between' }]}>
-                    <Label weight="bold">{past.title}</Label>
-                    <Label size={11} color={theme.accent}>
-                      {past.date}
-                    </Label>
-                  </View>
-                  <Label>{past.note}</Label>
-                  <Label size={11} color={colors.muted}>
-                    {past.difficulty ? `Difficulty ${past.difficulty}/5 · ` : ''}Felt: {past.better}
-                  </Label>
-                </View>
-              ))
-            ) : (
-              <Label color={colors.muted}>No previous mission logs yet.</Label>
-            )}
-          </View>
         </View>
       ) : null}
     </Screen>

@@ -1,5 +1,6 @@
 import { Slider } from '@expo/ui/community/slider';
 import { useState } from 'react';
+import { router } from 'expo-router';
 import { Switch, TextInput, View } from 'react-native';
 import { Officer } from '@/components/art/officer';
 import { Icon } from '@/components/art/symbols';
@@ -19,35 +20,81 @@ import { useSession } from '../session';
 
 function NameField() {
   const { name, setName, detective } = useSession();
+  const [editing, edit] = useState(false);
   const [text, setText] = useState(name || detective);
-  const save = () => {
-    const next = text.trim();
-    setName(next);
-    if (!next) setText('');
-  };
   return (
-    <TextInput
-      accessibilityLabel="Your detective name"
-      accessibilityHint="Saved on this device"
-      value={text}
-      onChangeText={setText}
-      onBlur={save}
-      onSubmitEditing={save}
-      maxLength={30}
-      returnKeyType="done"
-      placeholder="Your detective name"
-      placeholderTextColor={colors.muted}
-      style={{
-        color: colors.paper,
-        fontFamily: typeface.heavy,
-        fontSize: 26,
-        textAlign: 'center',
-        minHeight: 48,
-        width: '100%',
-        borderBottomWidth: 1,
-        borderColor: colors.line,
-      }}
-    />
+    <View style={{ gap: 10, width: '100%' }}>
+      {editing ? (
+        <TextInput
+          accessibilityLabel="Your detective name"
+          accessibilityHint="Saved on this device"
+          value={text}
+          onChangeText={setText}
+          onSubmitEditing={() => {
+            setName(text.trim());
+            edit(false);
+          }}
+          maxLength={30}
+          returnKeyType="done"
+          placeholder="Your detective name"
+          placeholderTextColor={colors.muted}
+          style={{
+            color: colors.paper,
+            fontFamily: typeface.heavy,
+            fontSize: 26,
+            textAlign: 'left',
+            minHeight: 48,
+            width: '100%',
+            borderBottomWidth: 1,
+            borderColor: colors.line,
+          }}
+        />
+      ) : (
+        <Label size={28} weight="heavy">
+          {name || detective}
+        </Label>
+      )}
+      <View style={[row, { flexWrap: 'wrap' }]}>
+        {editing ? (
+          <>
+            <Button
+              style={[
+                center,
+                { paddingHorizontal: 16, backgroundColor: colors.blue, borderRadius: 12 },
+              ]}
+              onPress={() => {
+                setName(text.trim());
+                edit(false);
+              }}
+            >
+              <Label weight="heavy" color={colors.ink}>
+                Save name
+              </Label>
+            </Button>
+            <Button
+              style={{ paddingHorizontal: 12 }}
+              onPress={() => {
+                setText(name || detective);
+                edit(false);
+              }}
+            >
+              <Label color={colors.blue}>Cancel</Label>
+            </Button>
+          </>
+        ) : (
+          <Button
+            onPress={() => {
+              setText(name || detective);
+              edit(true);
+            }}
+          >
+            <Label size={14} weight="bold" color={colors.blue}>
+              Edit detective name
+            </Label>
+          </Button>
+        )}
+      </View>
+    </View>
   );
 }
 function Stat({ value, label }: { value: number; label: string }) {
@@ -55,7 +102,14 @@ function Stat({ value, label }: { value: number; label: string }) {
     <View
       style={[
         center,
-        { flex: 1, backgroundColor: palette.hq.panel, borderRadius: 16, paddingVertical: 14 },
+        {
+          flex: 1,
+          backgroundColor: palette.hq.panel,
+          borderRadius: 16,
+          padding: 14,
+          gap: 3,
+          minHeight: 86,
+        },
       ]}
     >
       <Label size={24} weight="heavy" color={colors.gold}>
@@ -68,7 +122,7 @@ function Stat({ value, label }: { value: number; label: string }) {
   );
 }
 export function Profile() {
-  const { data, roster: members, name, setPanel, connected, modeLabel } = useSession();
+  const { data, roster: members, name, setPanel, connected, modeLabel, missions } = useSession();
   useJailMissionRevision();
   const stats = [
     {
@@ -80,25 +134,53 @@ export function Profile() {
       label: 'Suspects contained',
     },
     { value: members.filter((m) => m.kind === 'academy').length, label: 'Recruits' },
-    connected
-      ? { value: data?.missions.filter((m) => !m.active).length ?? 0, label: 'Missions done' }
-      : { value: data?.reports.length ?? 0, label: 'Reports' },
+    {
+      value: missions.filter((m) => !m.active && !m.cancelled && !m.local?.cancelled).length,
+      label: 'Missions done',
+    },
+    {
+      value: data?.reports.filter((r) => !r.visitor && r.counted !== false).length ?? 0,
+      label: 'Reports filed',
+    },
   ];
   return (
     <Screen title="Profile" back>
-      <View style={[center, { gap: 8, paddingVertical: 22 }]}>
-        <Icon name="hq" size={92} color={colors.gold} />
-        <Label size={12} color={colors.blue} weight="heavy" style={{ letterSpacing: 1.3 }}>
-          DETECTIVE NAME
-        </Label>
+      <View style={{ gap: 12, padding: 18, borderRadius: 20, backgroundColor: palette.hq.panel }}>
+        <View style={[row, { alignItems: 'flex-start' }]}>
+          <View
+            style={[
+              center,
+              { width: 60, height: 60, borderRadius: 16, backgroundColor: colors.ink },
+            ]}
+          >
+            <Icon name="hq" size={38} color={colors.gold} />
+          </View>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Label size={12} color={colors.gold} weight="heavy" style={{ letterSpacing: 1.3 }}>
+              DETECTIVE FILE
+            </Label>
+            <Label size={13} color={colors.muted}>
+              {modeLabel}
+            </Label>
+          </View>
+        </View>
         <NameField key={name} />
-        <Label color={colors.muted}>{modeLabel}</Label>
       </View>
-      <View style={[row, { alignItems: 'stretch' }]}>
-        {stats.map((stat) => (
-          <Stat key={stat.label} {...stat} />
+      <View style={{ gap: 9 }}>
+        <Label size={19} weight="heavy">
+          Activity summary
+        </Label>
+        {[stats.slice(0, 2), stats.slice(2, 4)].map((pair, i) => (
+          <View key={i} style={[row, { alignItems: 'stretch' }]}>
+            {pair.map((stat) => (
+              <Stat key={stat.label} {...stat} />
+            ))}
+          </View>
         ))}
       </View>
+      <Label size={19} weight="heavy">
+        Your activity
+      </Label>
       {(['Missions', 'Police Report', 'Case History'] as const).map((panel) => (
         <ListLink
           key={panel}
@@ -107,10 +189,20 @@ export function Profile() {
           onPress={() => setPanel(panel)}
         />
       ))}
+      <ListLink
+        title="Settings"
+        icon={<Icon name="profile" />}
+        onPress={() => router.push('/settings')}
+      />
     </Screen>
   );
 }
-function Volume({ label, value, change, color }: {
+function Volume({
+  label,
+  value,
+  change,
+  color,
+}: {
   label: string;
   value: number;
   change: (level: number) => void;
@@ -120,7 +212,9 @@ function Volume({ label, value, change, color }: {
     <View>
       <View style={[row, { justifyContent: 'space-between' }]}>
         <Label weight="bold">{label}</Label>
-        <Label weight="heavy" color={color}>{value ? value + '%' : 'Muted'}</Label>
+        <Label weight="heavy" color={color}>
+          {value ? value + '%' : 'Muted'}
+        </Label>
       </View>
       <Slider
         accessibilityLabel={label}

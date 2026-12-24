@@ -167,7 +167,7 @@ File a report is the HQ default. Mood is optional. An unrated check-in sends nul
 Attachments stay out of reports. Demo and visitor chat use the local guide.
 Visitor AI still accepts a single note with optional mood for a reply only.
 
-In connected mode, Ask Bean uses the read-only /reports/ask endpoint. Adaptive adjusts to the
+In connected mode, Ask Bean uses the read-only /ask endpoint. Adaptive adjusts to the
 message. Specific modes guide tone and suggestions. The client keeps the last six exchanges
 in session memory, sends them with the next question and lets users review selected context
 before sharing. New chat clears the active conversation.
@@ -179,12 +179,11 @@ Live failures offer retry or local guidance. Hotline is a silent visual preview.
 
 An optional loopback visitor adapter can advertise `GET /api/preview-status` with `{ready:true}` and handle `POST /api/preview-reply` with a server-side key. Require the preview host, exact same origin and `X-Habit-Preview: 1`. Keep these development routes off shared deployments.
 
-Proposed read-only exchange for Tayyab (fixture only, no endpoint enabled)
-
-- Request `{"version":1,"exchangeId":"example","intent":"advice","references":[{"kind":"suspect","id":"owned-id"}],"text":"Where can I start?","mood":0,"timezone":"America/Chicago","depth":"Balanced","planRevision":2}`
-- Reply `{"exchangeId":"example","reply":"Try opening your notes.","flagged":false}`
-
-Authorize each ID from the signed-in session, bound history to relevant sources and exclude flagged notes. Validate optional answerTo, choices, planRevision and source IDs before rendering. Reject stale plan revisions. Separate approval is required for writes. Do not send attachments, visitor credentials or private history to this proposed route. The local guide is deterministic and English-only. It considers the first selected character, a matching outcome and one selected mission or nonvisitor report. It cannot establish causes. Server analysis, cross-device memory, saved corrections and model editing need independent verification.
+POST /ask accepts the HQ mode, text, recent exchanges and explicitly reviewed summaries.
+The earlier intent and single-reference contract remains available for existing clients.
+Only POST /reports writes a new entry. If the API returns counted=false, the detective
+can reclassify it with POST /reports/{id}/count. This reuses the same entry and original date.
+GET /stats returns account totals. The seven-day screen uses the latest loaded reports.
 
 ## Phase 3 integration handoff
 

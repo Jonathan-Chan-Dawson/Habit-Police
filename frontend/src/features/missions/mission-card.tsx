@@ -87,12 +87,33 @@ function Timer({
   );
 }
 
+// Use the same draft for Dispatch replays and mission duplicates. Never copy attempt state.
+export function replayPlan(m: Mission, roster: Member[], steps: string[] = []): Plan {
+  const people = roster
+    .filter((person) => linked(m, person.id))
+    .sort((a, b) => Number(b.id === m.memberId) - Number(a.id === m.memberId))
+    .map(memberRef);
+  return {
+    ...planFor(m.title, people, steps),
+    minutes: m.minutes,
+    ...m.plan,
+    ...m.local?.plan,
+    people,
+    id: undefined,
+    daily: false,
+    revision: 0,
+    when: '',
+  };
+}
+
 export function MissionLibrary({
   member,
   suggestion,
   compact = false,
+  sampleHistory,
 }: {
   compact?: boolean;
+  sampleHistory?: React.ReactNode;
   member?: Member;
   suggestion?: Plan;
 }) {
@@ -221,7 +242,7 @@ export function MissionLibrary({
             />
           </View>
         )}
-      {!compact && past && !shown.length && (
+      {!compact && past && !sampleHistory && !shown.length && (
         <Label color={colors.muted}>No attempts filed yet.</Label>
       )}
       {(compact ? unique.slice(0, 2) : shown)
@@ -229,6 +250,7 @@ export function MissionLibrary({
         .map((m) => (
           <MissionCard key={m.id} mission={m} showMember={!member} />
         ))}
+      {!compact && past && sampleHistory}
       {!compact && !past && unique.length < open.length && (
         <Action
           title={
@@ -299,17 +321,7 @@ export function MissionCard({
   const blocked = !!busy || !!uncertain;
   const clash = !!m.minutes && !!running && running.id !== m.id;
   function copy() {
-    editPlan({
-      ...planFor(m.title, members.map(memberRef), steps),
-      minutes: m.minutes,
-      ...m.plan,
-      people: members.map(memberRef),
-      ...plan,
-      id: undefined,
-      daily: false,
-      revision: 0,
-      when: '',
-    });
+    editPlan(replayPlan(m, roster, steps));
   }
   const expired =
     !!m.startedAt &&

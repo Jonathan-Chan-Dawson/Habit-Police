@@ -50,7 +50,7 @@ Authenticated `POST /reports/ask` accepts `{text, mode, answers, history?, conte
 It uses the configured provider without filing a report, reading stored history or updating cases.
 An empty goal means there is no mission suggestion. Regular reports still go to `POST /reports`.
 
-Apply `20261223000000_optional_mood.sql` before accepting unrated reports. Omitted and null moods stay null. Zero remains a valid rating.
+Apply `20261223030000_optional_mood.sql` before accepting unrated reports. Omitted and null moods stay null. Zero remains a valid rating.
 
 ### Approved mission plans
 

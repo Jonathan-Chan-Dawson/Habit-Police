@@ -22,13 +22,14 @@ export function Dispatch() {
           <LeadCard key={lead.id} lead={lead} onOpen={() => setPanel(undefined)} />
         ))}
       {panel === 'Missions' && <MissionLibrary compact={!expanded} />}
-      {panel === 'Police Report' && <ReportHistory />}
+      {panel === 'Police Report' && <ReportHistory compact={!expanded} />}
       {panel === 'Case History' && <CaseHistory />}
     </View>
   );
 }
 function CaseHistory() {
   const {
+    expanded,
     caseLog,
     roster,
     missions,
@@ -70,7 +71,12 @@ function CaseHistory() {
           : 'Demo · This session and sample events'}
       </Label>
       {!events.length && <Label>No events here yet. Completed attempts will appear here.</Label>}
-      {events.map((event, i) => {
+      {!expanded && events.length > 5 && (
+        <Label size={13} color={colors.muted}>
+          Showing the 5 most recent events.
+        </Label>
+      )}
+      {(expanded ? events : events.slice(0, 5)).map((event, i) => {
         const person = roster.find((m) => m.id === event.memberId);
         const mission = missions.find((m) => m.id === event.missionId);
         const report = data?.reports.find((r) => r.id === event.reportId);

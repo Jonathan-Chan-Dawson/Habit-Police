@@ -1,11 +1,10 @@
-import { explain } from '@/services/connected';
 import { useEffect, useState } from 'react';
 import { TextInput, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/art/symbols';
 import { Officer } from '@/components/art/officer';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
-import { newKey } from '@/services/connected';
+import { explain, newKey } from '@/services/connected';
 import { CasePortrait } from '../characters/identity';
 import { planFor, operationName, tomorrowMorning } from '@/services/attempt';
 import { missionDraft, observations, sensitive, support, suggestion } from '@/services/guidance';

@@ -92,7 +92,7 @@ export function Panels() {
           : panel === 'Context'
             ? 'Attach context'
             : panel;
-  const compact = panel === 'Missions' && !expanded;
+  const compact = dispatch && !expanded;
   const full = editing || (dispatch && !compact) || panel === 'Context';
   return (
     <Modal transparent animationType={motion ? 'fade' : 'none'} onRequestClose={close}>
@@ -171,7 +171,7 @@ export function Panels() {
               </Label>
             </View>
 
-            {panel === 'Missions' && (
+            {dispatch && (
               <Button
                 style={[row, { paddingHorizontal: 10, gap: 4 }]}
                 onPress={() => {
