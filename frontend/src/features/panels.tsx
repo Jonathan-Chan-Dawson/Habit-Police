@@ -1,4 +1,4 @@
-import { Hotline, DepartmentPreview } from './hq/headquarters';
+import { DepartmentPreview } from './hq/headquarters';
 import { ContextPicker, ComposerPanel } from './hq/composer';
 import { Dispatch } from './dispatch/dispatch';
 import { router } from 'expo-router';
@@ -74,7 +74,13 @@ export function Panels() {
   const { width, height } = useWindowDimensions();
   const wide = width >= 680;
 
-  if (!panel || panel === 'Conversation' || panel === 'Bean chat' || panel === 'Reaction')
+  if (
+    !panel ||
+    panel === 'Officer Hotline' ||
+    panel === 'Conversation' ||
+    panel === 'Bean chat' ||
+    panel === 'Reaction'
+  )
     return null;
   const picker = panel === 'Ask Bean';
   const composer = panel === 'Ask Bean' || panel === 'Review send';
@@ -156,13 +162,11 @@ export function Panels() {
                           ? 'jail'
                           : panel === 'Academy'
                             ? 'academy'
-                            : panel === 'Officer Hotline'
-                              ? 'phone'
-                              : menu
-                                ? 'hq'
-                                : panel === 'Demo & AI'
-                                  ? 'info'
-                                  : 'ask'
+                            : menu
+                              ? 'hq'
+                              : panel === 'Demo & AI'
+                                ? 'info'
+                                : 'ask'
                 }
                 color={colors.blue}
               />
@@ -220,8 +224,6 @@ export function Panels() {
                 </View>
               ) : panel === 'Jail' || panel === 'Academy' ? (
                 <DepartmentPreview kind={panel === 'Jail' ? 'jail' : 'academy'} />
-              ) : panel === 'Officer Hotline' ? (
-                <Hotline />
               ) : composer ? (
                 <ComposerPanel />
               ) : DevTools && panel === 'Dev tools' ? (

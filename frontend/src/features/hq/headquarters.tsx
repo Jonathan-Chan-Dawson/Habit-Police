@@ -266,13 +266,12 @@ function Bean({ size, side }: { size: number; side: boolean }) {
   const playful = !quiet && humor !== 'Off';
   const combo = playful && !pending ? tap : 0;
   function inspect() {
-    // Keep the counter audible after the crown without replaying the reward.
-    const milestone = tapReactions.find(({ at }) => at === combo + 1);
-    cue(milestone?.sound ?? 'tick');
-    setTap((n) => n + 1);
+    const next = (combo % tapReactions[0].at) + 1;
+    const milestone = tapReactions.find(({ at }) => at === next);
+    cue(milestone?.sound ?? 'bean');
+    setTap((n) => (n % tapReactions[0].at) + 1);
   }
-  // The crown gets one last bounce. Further taps only advance the counter.
-  const bounce = Math.min(combo, tapReactions[0].at);
+  const bounce = pending ? 0 : tap;
   const reaction = tapReactions.find(({ at }) => combo >= at);
   const greeting = side
     ? 'What’s the case?'
@@ -304,7 +303,7 @@ function Bean({ size, side }: { size: number; side: boolean }) {
       return 'One step at a time.';
     if (quiet) return dialogue.support[tap % dialogue.support.length];
     if (tap) {
-      if (!playful) return dialogue.tap[0];
+      if (!playful) return dialogue.support[tap % dialogue.support.length];
       if (tap === 1 && humor === 'High') return dialogue.tap[2];
       return reaction?.line ?? dialogue.tap[0];
     }
@@ -340,7 +339,7 @@ function Bean({ size, side }: { size: number; side: boolean }) {
           if (chat) {
             cue('tick');
             setIntent(thread.at(-1)?.mode ?? intent ?? 'General');
-            setPanel('Bean chat');
+            if (thread.length) setPanel('Bean chat');
           } else {
             cue('radio');
             setPanel('Officer Hotline');
@@ -349,16 +348,16 @@ function Bean({ size, side }: { size: number; side: boolean }) {
         style={[
           center,
           {
-            width: 46,
-            height: 46,
-            borderRadius: 23,
+            width: side ? 46 : 56,
+            height: side ? 46 : 56,
+            borderRadius: 28,
             backgroundColor: chat ? '#263e64' : '#1e4045',
             borderWidth: 1,
             borderColor: color + 'aa',
           },
         ]}
       >
-        <Icon name={chat ? 'ask' : 'phone'} color={color} size={22} />
+        <Icon name={chat ? 'ask' : 'phone'} color={color} size={side ? 22 : 26} />
         {chat && !!thread.length && (
           <View
             style={{
@@ -403,7 +402,7 @@ function Bean({ size, side }: { size: number; side: boolean }) {
             pointerEvents="box-none"
             style={[
               row,
-              { position: 'absolute', bottom: 8, width: '100%', justifyContent: 'space-between' },
+              { position: 'absolute', bottom: 8, width: '96%', justifyContent: 'space-between' },
             ]}
           >
             {shortcut(true)}
@@ -460,12 +459,52 @@ function Bean({ size, side }: { size: number; side: boolean }) {
     </>
   );
 }
-export function Hotline() {
-  const { motion, preferences } = useSession();
+function Hotline() {
+  const { motion, preferences, setPanel } = useSession();
+  const { height, width } = useWindowDimensions();
+  const diameter = Math.min(300, width * 0.7, height * 0.34);
   const radio = palette.academy.accent;
   return (
-    <View style={[center, { gap: 16, paddingBottom: 20 }]}>
-      <Officer size={164} motion={motion} happy />
+    <View
+      style={[
+        center,
+        { flexGrow: 1, gap: 18, backgroundColor: '#112938', borderRadius: 28, padding: 18 },
+      ]}
+    >
+      <View style={row}>
+        <Icon name="phone" color={radio} />
+        <Label weight="heavy" color={radio} style={{ letterSpacing: 1.6 }}>
+          OFFICER HOTLINE
+        </Label>
+      </View>
+      <View
+        style={[
+          center,
+          {
+            width: diameter,
+            height: diameter,
+            borderRadius: diameter / 2,
+            borderColor: '#377a79',
+            borderWidth: 1,
+            backgroundColor: '#19404b',
+          },
+        ]}
+      >
+        <View
+          style={[
+            center,
+            {
+              width: '88%',
+              height: '88%',
+              borderRadius: diameter / 2,
+              borderColor: '#449b91',
+              borderWidth: 1,
+            },
+          ]}
+        >
+          <Officer size={diameter * 0.85} motion={motion} happy />
+        </View>
+      </View>
       <Label weight="heavy" size={19} style={{ textAlign: 'center' }}>
         {preferences.humor === 'Off' ? 'Voice mode is in training.' : dialogue.voice[0]}
       </Label>
@@ -484,8 +523,16 @@ export function Hotline() {
         ))}
       </View>
       <Label weight="bold" color={radio}>
-        Preview • no call connected
+        Voice preview · Microphone off
       </Label>
+      <Button
+        style={[row, center, { paddingHorizontal: 24, borderRadius: 24, backgroundColor: radio }]}
+        onPress={() => setPanel(undefined)}
+      >
+        <Label weight="heavy" color={colors.ink}>
+          Return to HQ
+        </Label>
+      </Button>
     </View>
   );
 }
@@ -536,15 +583,17 @@ export default function Headquarters() {
           scroll.current?.scrollToEnd({ animated: false });
       }}
     >
-      {focused ? (
+      {panel === 'Officer Hotline' ? (
+        <Hotline />
+      ) : focused ? (
         <>
           <View style={[row, { justifyContent: 'space-between' }]}>
             <Label weight="heavy" size={18}>
-              {chat ? 'Officer Bean' : 'Report received'}
+              {chat ? 'Ask Bean' : 'Report received'}
             </Label>
             <Button style={[row, { paddingHorizontal: 8 }]} onPress={() => setPanel(undefined)}>
               <Label weight="bold" color={colors.blue}>
-                {chat ? 'Stop' : 'Done'}
+                {chat ? 'Back to HQ' : 'Done'}
               </Label>
               <Icon name="close" color={colors.blue} size={16} />
             </Button>

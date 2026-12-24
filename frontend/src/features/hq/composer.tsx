@@ -28,7 +28,7 @@ export const modes = {
     accent: colors.gold,
   },
   General: {
-    title: 'Adaptive',
+    title: 'Smart Bean',
     detail: 'Talk freely. Bean follows your lead.',
     hint: 'Talk to Bean…',
     icon: 'ask',
@@ -401,7 +401,6 @@ export function ComposerPanel() {
   if (panel === 'Ask Bean')
     return (
       <>
-        {' '}
         <View accessibilityRole="radiogroup" style={{ gap: 3 }}>
           {(Object.keys(modes) as (keyof typeof modes)[]).map((key) => {
             if (key === 'Report') return null;
@@ -583,6 +582,7 @@ export function Composer({
     intent,
     setIntent,
     running,
+    onDuty,
     connected,
     visitorActive,
     mockAI,
@@ -608,7 +608,7 @@ export function Composer({
     field.style.height = Math.min(limit, field.scrollHeight) + 'px';
   }, [draft, width, limit, mode]);
   function send() {
-    if (disabled) return;
+    if (disabled || locked) return;
     Keyboard.dismiss();
     if (onReply) return onReply(draft);
     if (intent && !uncertain) {
@@ -621,6 +621,8 @@ export function Composer({
   // Starters only write a draft. Changing mode and sending are always separate actions.
   const low = mood !== undefined && mood <= 1;
   const first = references[0];
+  const hour = new Date().getHours();
+  const activeCase = onDuty.find((m) => m.kind === 'jail' && m.stage === 'Jailbreak');
   const actions = first
     ? ['I noticed…', 'What helped was…']
     : low
@@ -631,13 +633,21 @@ export function Composer({
           ? ['I keep putting it off.', 'I noticed a pattern.']
           : intent === 'Listen'
             ? ['I need to vent.', 'I had a hard day.']
-            : intent
-              ? ['I’m stuck.', 'What can I try?']
-              : running
-                ? ['I finished early.', 'Something got in the way.']
-                : mood !== undefined && mood >= 4
-                  ? ['I made progress.', 'I studied.']
-                  : ['I kept scrolling.', 'I studied.'];
+            : intent === 'Advice'
+              ? ['I have five minutes.', 'What else could I try?']
+              : intent
+                ? ['I’m stuck.', 'What can I try?']
+                : running
+                  ? ['I finished early.', 'Something got in the way.']
+                  : mood !== undefined && mood >= 4
+                    ? ['I made progress.', 'I studied.']
+                    : activeCase
+                      ? ['I tried a new approach.', 'I noticed a trigger.']
+                      : hour < 11
+                        ? ['I woke up feeling…', 'I went for a walk.']
+                        : hour >= 20
+                          ? ['I kept scrolling.', 'Today I managed…']
+                          : ['I kept scrolling.', 'I studied.'];
   const showPrompts =
     !focused &&
     !onReply &&
@@ -655,7 +665,7 @@ export function Composer({
         ? 'Excludes attachments'
         : mockAI
           ? 'Mock report'
-          : 'AI · Saves report';
+          : 'Saves to your case files';
   const picker = mode ? (
     <Button
       disabled={locked}
@@ -851,7 +861,11 @@ export function Composer({
             hitSlop={{ top: 11, bottom: 11 }}
             multiline
             numberOfLines={Platform.OS === 'web' ? 1 : undefined}
-            submitBehavior="newline"
+            returnKeyType="send"
+            submitBehavior="submit"
+            // React Native Web uses blurOnSubmit for multiline Enter handling.
+            blurOnSubmit={Platform.OS === 'web' ? true : undefined}
+            onSubmitEditing={send}
             editable={!locked}
             maxLength={5000}
             value={draft}
@@ -942,6 +956,7 @@ export function Composer({
                   paddingHorizontal: width < 370 ? 6 : 10,
                   borderRadius: 17,
                   backgroundColor: '#202e46',
+                  maxWidth: '49%',
                 },
               ]}
             >

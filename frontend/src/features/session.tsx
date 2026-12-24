@@ -71,7 +71,15 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [selectedEvent, selectEvent] = useState<string>();
   const [expanded, setExpanded] = useState(false);
   const [testDays, setTestDays] = useState(0);
-  const [panel, setPanel] = useState<Panel>();
+  const [panel, changePanel] = useState<Panel>();
+  const backToChat = useRef(false);
+  // Closing these pickers should resume the exchange without sending the draft.
+  function setPanel(next?: Panel) {
+    const picker = next === 'Ask Bean' || next === 'Context';
+    if (!next && backToChat.current) next = 'Bean chat';
+    backToChat.current = picker && (panel === 'Conversation' || panel === 'Bean chat');
+    changePanel(next);
+  }
   const [preferences, setPreferences] = useState(defaults);
   const { still, suggestions } = preferences;
   const [systemStill, setSystemStill] = useState(true);

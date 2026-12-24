@@ -13,10 +13,23 @@ import { Action, wrap, fieldStyle } from '../missions/mission-editor';
 import { resultLabel } from '../missions/mission-card';
 import { useSession } from '../session';
 
+// Actions sent to the model guide the exchange but are never user observations.
+const directions = new Map([
+  ['Skip this question. Use what you know.', 'Question skipped'],
+  ['Ask me one helpful follow-up question about this.', 'Investigate further'],
+  ['Turn this into one practical mission.', 'Plan a mission'],
+  ['Plan a mission based on this report.', 'Plan from report'],
+  ['Ask me a follow-up about this report.', 'Investigate report'],
+  ['Give me another approach to this goal.', 'Another approach'],
+]);
+const isDirection = (note: string) =>
+  directions.has(note) || note.startsWith('Help me explore this question:');
+
 // Keep a single short thread in memory. Reopening an answered chat never replays the request.
 export function Conversation({ height }: { height?: number }) {
   const {
     panel,
+    motion,
     askBean,
     cue,
     intent,
@@ -45,6 +58,7 @@ export function Conversation({ height }: { height?: number }) {
     uncertain,
     caseFailure,
   } = useSession();
+  const [more, setMore] = useState(false);
   const [details, expand] = useState(false);
   const [approval, renew] = useState(newKey);
   const [custom, customize] = useState(false);
@@ -141,6 +155,7 @@ export function Conversation({ height }: { height?: number }) {
           setThread((old) => [...old, { mode: intent, note: request, answer }].slice(-6));
           setDraft('');
           expand(false);
+          setMore(false);
           renew(newKey());
           customize(false);
           send('');
@@ -156,21 +171,6 @@ export function Conversation({ height }: { height?: number }) {
       controller.abort();
     };
   }, [askBean, cue, intent, local, payload, request, setDraft, setThread, waiting, allowQuestion]);
-  if (!request && !last && panel === 'Bean chat')
-    return (
-      <View style={{ gap: 14 }}>
-        <View style={row}>
-          <Officer motion={false} happy size={62} />
-          <Label weight="bold" style={{ flex: 1 }}>
-            I’m all ears, Detective. What’s on your mind?
-          </Label>
-        </View>
-        <Label color={colors.muted} size={14}>
-          {askBean ? 'Live AI' : 'Local guide'} · No report filed
-        </Label>
-        <Composer onReply={send} />
-      </View>
-    );
   if (!askBean || local || !intent) return <LocalConversation />;
   if (guarded)
     return (
@@ -201,18 +201,25 @@ export function Conversation({ height }: { height?: number }) {
     );
   function reply(text: string) {
     if (!text.trim() || waiting) return;
-    if (
-      last?.answer.goal &&
-      intent !== 'Listen' &&
-      !text.startsWith('Ask me one helpful') &&
-      !text.startsWith('What I meant')
-    )
-      setIntent('Mission');
+
     setDraft(text);
     fail('');
     send(text.trim());
   }
   const answer = last?.answer;
+  const visibleNote = request || last?.note || '';
+  const reportText = thread
+    .map((t) => t.note)
+    .filter((note) => !isDirection(note))
+    .join('\n')
+    .slice(0, 5000);
+  const listening = intent === 'Listen';
+  const spacious =
+    (height ?? 0) > 530 &&
+    (waiting || listening || (!answer?.goal && !answer?.question && !answer?.findings?.length));
+  const findings = answer?.findings?.filter((f) =>
+    thread.some((t) => !isDirection(t.note) && t.note.includes(f.quote)),
+  );
   const question =
     intent !== 'Listen' && !(intent === 'Mission' && answer?.goal) && answer?.question;
   const task = intent !== 'Listen' && !question && answer?.goal;
@@ -239,14 +246,19 @@ export function Conversation({ height }: { height?: number }) {
           JSON.stringify(proposed.steps),
     );
   const primary = roster.find((m) => m.id === people[0]?.id);
-  const choices = intent !== 'Listen' && !task ? answer?.choices?.filter(Boolean) : [];
+  const choices = question ? [...new Set(answer?.choices?.filter(Boolean))] : [];
   return (
     <View style={{ gap: 8, height }}>
       <ScrollView
         key={thread.length + ':' + Boolean(request)}
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
-        contentContainerStyle={{ gap: 10, paddingBottom: 8 }}
+        contentContainerStyle={{
+          gap: 10,
+          paddingBottom: 8,
+          flexGrow: 1,
+          justifyContent: showHistory ? undefined : 'center',
+        }}
       >
         <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
           {previous.length ? (
@@ -262,19 +274,19 @@ export function Conversation({ height }: { height?: number }) {
             </Label>
           )}
           <Label color={colors.muted} size={13}>
-            Live AI · No report
+            AI chat · Nothing filed
           </Label>
         </View>
         {showHistory &&
           previous.map(({ note, answer: a }, i) => (
             <View key={i} style={{ gap: 5 }}>
-              <Label color={colors.muted}>{note}</Label>
+              <Label color={colors.muted}>{directions.get(note) ?? note}</Label>
               <Label>
                 {a.reply} {a.question} {a.goal}
               </Label>
             </View>
           ))}
-        {(!task || showHistory || !!request) && (
+        {!!visibleNote && !isDirection(visibleNote) && (!task || showHistory || !!request) && (
           <View
             style={{
               alignSelf: 'flex-end',
@@ -285,22 +297,24 @@ export function Conversation({ height }: { height?: number }) {
               padding: 12,
             }}
           >
-            <Label numberOfLines={showHistory ? undefined : 3}>{request || last?.note}</Label>
+            <Label numberOfLines={showHistory ? undefined : 3}>{visibleNote}</Label>
           </View>
         )}
-        <View style={[row, { alignItems: 'flex-start' }]}>
+        <View
+          style={spacious ? { alignItems: 'center', gap: 12 } : [row, { alignItems: 'flex-start' }]}
+        >
           <Officer
-            size={72}
-            motion={false}
+            size={spacious ? 154 : 76}
+            motion={motion}
             thinking={waiting}
             happy={!question && !error && intent !== 'Listen'}
           />
           <View
             style={{
-              flex: 1,
-              padding: 10,
+              flex: spacious ? undefined : 1,
+              padding: 13,
               borderRadius: 18,
-              borderTopLeftRadius: 4,
+              borderTopLeftRadius: spacious ? 18 : 4,
               backgroundColor: '#293c59',
               gap: 8,
             }}
@@ -324,24 +338,18 @@ export function Conversation({ height }: { height?: number }) {
           !waiting &&
           answer && (
             <>
-              {intent === 'Investigate' && !question && (
+              {last.mode === 'Investigate' && !question && !!findings?.length && (
                 <View
                   style={{ gap: 6, borderLeftWidth: 3, borderColor: colors.gold, paddingLeft: 12 }}
                 >
                   <Label weight="heavy" color={colors.gold}>
-                    Case findings · working theory
+                    Case findings · Your words
                   </Label>
-                  {answer.findings?.length ? (
-                    answer.findings.map(({ label, quote }) => (
-                      <Label key={label} size={14}>
-                        {label} · “{quote}”
-                      </Label>
-                    ))
-                  ) : (
-                    <Label color={colors.muted} size={14}>
-                      Your clue · “{last.note}”
+                  {findings.map(({ label, quote }) => (
+                    <Label key={label} size={14}>
+                      {label} · “{quote}”
                     </Label>
-                  )}
+                  ))}
                   {people.map((person) => (
                     <Label key={person.id}>
                       {person.title} · {person.preview}
@@ -459,22 +467,45 @@ export function Conversation({ height }: { height?: number }) {
                 </View>
               )}
               {!draft && !custom && (!!question || !!choices?.length) && (
-                <View style={wrap}>
-                  {choices &&
-                    choices.map((c, i) => <Action key={i} title={c} onPress={() => reply(c)} />)}
-                  <Action title="Something else" onPress={() => customize(true)} />
-                  <Action
-                    title="Skip"
-                    onPress={() => reply('Skip this question. Use what you know.')}
-                  />
+                <View style={{ gap: 5 }}>
+                  {choices.map((c, i) => (
+                    <Button
+                      key={c}
+                      style={[
+                        row,
+                        {
+                          paddingHorizontal: 13,
+                          backgroundColor: '#263855',
+                          borderRadius: 13,
+                          gap: 10,
+                        },
+                      ]}
+                      onPress={() => reply(c)}
+                    >
+                      <Label size={14} weight="heavy" color="#c5adff">
+                        {String.fromCharCode(65 + i)}
+                      </Label>
+                      <Label style={{ flex: 1 }} size={15} weight="bold">
+                        {c}
+                      </Label>
+                      <Icon name="right" size={15} color={colors.blue} />
+                    </Button>
+                  ))}
+                  <View style={wrap}>
+                    <Action title="Something else" onPress={() => customize(true)} />
+                    <Action
+                      title="Skip"
+                      onPress={() => reply('Skip this question. Use what you know.')}
+                    />
+                  </View>
                 </View>
               )}
 
-              {!draft && (
+              {!draft && !question && (
                 <View style={wrap}>
                   {!task && !question && intent !== 'Listen' && (
                     <Action
-                      title="Dig deeper"
+                      title="Explore further"
                       onPress={() => {
                         setIntent('Investigate');
                         reply('Ask me one helpful follow-up question about this.');
@@ -491,7 +522,7 @@ export function Conversation({ height }: { height?: number }) {
                     />
                   )}
                   <Action
-                    title="Correct"
+                    title="Let me clarify"
                     onPress={() => {
                       customize(true);
                       setDraft('What I meant was ');
@@ -500,83 +531,82 @@ export function Conversation({ height }: { height?: number }) {
                 </View>
               )}
               {!!chatError && <Label color={colors.gold}>{chatError}</Label>}
-              {confirmSave && (
-                <View
-                  style={{ gap: 8, backgroundColor: colors.ink, padding: 12, borderRadius: 16 }}
-                >
-                  <Label weight="heavy">Keep a copy on this device?</Label>
-                  <Label size={14} color={colors.muted}>
-                    The last six exchanges may include personal details. Anyone using this profile
-                    can read them. Saving replaces the previous copy.
-                  </Label>
-                  <View style={wrap}>
-                    <Action
-                      title="Save copy"
-                      primary
+              <Button
+                style={[row, { alignSelf: 'center' }]}
+                accessibilityState={{ expanded: more }}
+                onPress={() => setMore(!more)}
+              >
+                <Icon name={more ? 'up' : 'down'} size={15} color={colors.muted} />
+                <Label size={14} color={colors.muted}>
+                  Chat options
+                </Label>
+              </Button>
+              {more && (
+                <>
+                  {confirmSave && (
+                    <View
+                      style={{ gap: 8, backgroundColor: colors.ink, padding: 12, borderRadius: 16 }}
+                    >
+                      <Label weight="heavy">Keep a copy on this device?</Label>
+                      <Label size={14} color={colors.muted}>
+                        The last six exchanges may include personal details. Anyone using this
+                        profile can read them. Saving replaces the previous copy.
+                      </Label>
+                      <View style={wrap}>
+                        <Action
+                          title="Save copy"
+                          primary
+                          onPress={() => {
+                            confirm(false);
+                            void saveChat(thread);
+                          }}
+                        />
+                        <Action title="Cancel" onPress={() => confirm(false)} />
+                      </View>
+                    </View>
+                  )}
+                  <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
+                    <Button
+                      style={row}
                       onPress={() => {
-                        confirm(false);
-                        void saveChat(thread);
+                        setThread([]);
+                        setReferences([]);
+                        setPanel(undefined);
                       }}
-                    />
-                    <Action title="Cancel" onPress={() => confirm(false)} />
+                    >
+                      <Label color={colors.muted} size={14}>
+                        New chat
+                      </Label>
+                    </Button>
+                    <Button disabled={thread === savedChat} onPress={() => confirm(!confirmSave)}>
+                      <Label color={colors.blue} size={14}>
+                        {thread === savedChat ? 'Saved' : 'Save chat'}
+                      </Label>
+                    </Button>
+                    {!draft && !!reportText && (
+                      <Button
+                        style={row}
+                        onPress={() => {
+                          setDraft(reportText);
+                          setIntent(undefined);
+                          setReferences([]);
+                          setPanel(undefined);
+                        }}
+                      >
+                        <Icon name="missions" size={16} color={colors.gold} />
+                        <Label size={14} color={colors.gold} weight="bold">
+                          Review & file
+                        </Label>
+                      </Button>
+                    )}
                   </View>
-                </View>
+                </>
               )}
-              <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-                <Button
-                  style={row}
-                  onPress={() => {
-                    setThread([]);
-                    setReferences([]);
-                    setPanel(undefined);
-                  }}
-                >
-                  <Label color={colors.muted} size={14}>
-                    New chat
-                  </Label>
-                </Button>
-                <Button disabled={thread === savedChat} onPress={() => confirm(!confirmSave)}>
-                  <Label color={colors.blue} size={14}>
-                    {thread === savedChat ? 'Saved' : 'Save chat'}
-                  </Label>
-                </Button>
-                {!draft && (
-                  <Button
-                    style={row}
-                    onPress={() => {
-                      setDraft(
-                        thread
-                          .map((t) => t.note)
-                          .filter(
-                            (n) =>
-                              ![
-                                'Skip this question. Use what you know.',
-                                'Ask me one helpful follow-up question about this.',
-                                'Turn this into one practical mission.',
-                                'Plan a mission based on this report.',
-                                'Ask me a follow-up about this report.',
-                              ].includes(n),
-                          )
-                          .join('\n')
-                          .slice(0, 5000),
-                      );
-                      setIntent(undefined);
-                      setReferences([]);
-                      setPanel(undefined);
-                    }}
-                  >
-                    <Icon name="missions" size={16} color={colors.gold} />
-                    <Label size={14} color={colors.gold} weight="bold">
-                      Draft report
-                    </Label>
-                  </Button>
-                )}
-              </View>
             </>
           )
         )}
       </ScrollView>
-      {!waiting && !error && answer && <Composer onReply={reply} focusAnswer={custom} />}
+      {!waiting && !error && <Composer onReply={reply} focusAnswer={custom} />}
     </View>
   );
 }
@@ -663,6 +693,10 @@ function LocalConversation() {
     answer([...answers, value]);
     type('');
   };
+  const submitInput = () => {
+    const value = input.trim();
+    if (value) submit(value);
+  };
   return (
     <View style={{ gap: 12, paddingBottom: 12 }}>
       <Label size={13} weight="heavy" color={colors.gold}>
@@ -720,6 +754,8 @@ function LocalConversation() {
               <TextInput
                 value={input}
                 onChangeText={type}
+                returnKeyType="send"
+                onSubmitEditing={submitInput}
                 maxLength={200}
                 style={fieldStyle}
                 accessibilityLabel="Your answer"
@@ -727,9 +763,7 @@ function LocalConversation() {
                 placeholderTextColor={colors.muted}
               />
               <View style={wrap}>
-                {!!input.trim() && (
-                  <Action title="Answer" primary onPress={() => submit(input.trim())} />
-                )}
+                {!!input.trim() && <Action title="Answer" primary onPress={submitInput} />}
                 <Action
                   title="Skip"
                   onPress={() =>
