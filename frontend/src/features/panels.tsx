@@ -1,4 +1,5 @@
 import { ComposerPanel } from './composer';
+import { AnswerCard } from './conversation';
 import { CasePortrait } from './cases/identity';
 import { router } from 'expo-router';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
@@ -163,7 +164,7 @@ export function Panels() {
     panel === 'Add reference' ||
     panel === 'Review send';
   const menu = panel === 'Menu',
-    reaction = panel === 'Reaction' || panel === 'Discovery';
+    reaction = panel === 'Reaction' || panel === 'Discovery' || panel === 'Answer';
   return (
     <Modal transparent animationType={motion ? 'fade' : 'none'} onRequestClose={close}>
       <View
@@ -249,6 +250,8 @@ export function Panels() {
               <VisitorAccess />
             ) : panel === 'Discovery' && reveal ? (
               <Reveal member={reveal} onOpen={close} />
+            ) : panel === 'Answer' ? (
+              <AnswerCard />
             ) : reaction ? (
               <Reply />
             ) : (

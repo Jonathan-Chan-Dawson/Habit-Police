@@ -6,9 +6,9 @@ from fastapi.responses import JSONResponse
 from psycopg_pool import PoolTimeout
 
 from app import db
-from app.ai.client import AIUnavailable
+from app.ai.client import AIBusy, AIUnavailable
 from app.config import get_settings
-from app.routers import cases, reports
+from app.routers import ask, cases, reports
 
 
 @asynccontextmanager
@@ -27,12 +27,20 @@ app.add_middleware(
 )
 app.include_router(reports.router)
 app.include_router(cases.router)
+app.include_router(ask.router)
 
 
 @app.exception_handler(AIUnavailable)
 def ai_unavailable(_: Request, __: AIUnavailable) -> JSONResponse:
     return JSONResponse(
         {"detail": "The AI is unavailable right now. Nothing was saved, please try again."}, 503
+    )
+
+
+@app.exception_handler(AIBusy)
+def ai_busy(_: Request, __: AIBusy) -> JSONResponse:
+    return JSONResponse(
+        {"detail": "The AI is busy right now. Nothing was saved, try again in a minute."}, 429
     )
 
 

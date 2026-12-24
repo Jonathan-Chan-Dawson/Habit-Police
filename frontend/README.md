@@ -152,17 +152,21 @@ See [backend schemas](../backend/app/schemas.py) for field definitions.
 
 ## HQ handoff
 
-Ask Bean offers local writing prompts. A reference stays beside the draft
-until removal, confirmed submission or session reset. The review sheet
-requires a deliberate send without it. The regular report endpoint may
-record evidence. Visitor AI gets the typed note and mood with the visitor's
-key and returns a reply only. Hotline is a silent visual preview.
+Ask Bean and references send a question to `POST /ask`. It is never saved, so it cannot
+add evidence, finish a mission or count as a clean day. A reference without a prompt is
+sent as advice. A mood is optional here and still required for a report. The server
+checks that the user owns the reference. A suggested mission is saved only after
+**Accept mission**.
 
-For Tayyab before Pass 2, a proposed non-writing exchange could accept
-`{"version":1,"intent":"advice","reference":{"kind":"case","id":"<owned-id>"},"text":"Where can I start?","mood":0,"timezone":"America/Chicago"}`
-and return `{"reply":"Try opening your notes.","flagged":false}`.
-Validate ownership server-side and keep the existing report write and
-recovery contract separate. The frontend sends none of these new fields.
+A reply can carry one optional question ([conversation](src/features/conversation.tsx)).
+The answer also goes to `/ask`. **Skip** sends nothing.
+
+"How Bean got here" ([trace](src/services/trace.ts)) shows the user's words, the habit,
+the days on file and the next step. It uses saved facts, not the model's reasoning.
+
+Visitor AI gets the typed note, mood, request type and the visitor's key, and returns a
+reply only. References are sample cases there and stay on the device. Demo answers are
+prewritten. Hotline is a silent visual preview.
 
 ## Phase 3 integration handoff
 

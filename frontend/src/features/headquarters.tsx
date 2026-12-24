@@ -150,6 +150,7 @@ function Bean({ size, hotline, toggle }: { size: number; hotline: boolean; toggl
     pending,
     uncertain,
     reply,
+    answer,
     draft,
     mood,
     reference,
@@ -183,6 +184,7 @@ function Bean({ size, hotline, toggle }: { size: number; hotline: boolean; toggl
   const quiet =
     !!draft.trim() ||
     !!reply?.flagged ||
+    !!answer?.flagged ||
     !!reference ||
     !!failure ||
     !!uncertain ||
@@ -359,6 +361,7 @@ export default function Headquarters() {
     intent,
     preferences,
     reply,
+    answer,
   } = useSession();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [focused, focus] = useState(false);
@@ -374,7 +377,7 @@ export default function Headquarters() {
   useEffect(() => {
     if (focused) scroll.current?.scrollToEnd({ animated: false });
   }, [focused, viewport, composer]);
-  const leads = !pending && !reply?.flagged && !!data?.leads.length && !hotline;
+  const leads = !pending && !reply?.flagged && !answer?.flagged && !!data?.leads.length && !hotline;
   const space =
     (viewport || height - 144) - (visitorAvailable ? 44 : 18) - (leads ? 44 : 0) - (open ? 145 : 0);
   const size = hotline
