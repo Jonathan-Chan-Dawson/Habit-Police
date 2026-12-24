@@ -46,7 +46,7 @@ Any OpenAI-compatible API works. We use xkiro with `qwen/qwen3.7-max:free`:
 
 ### Ask Bean
 
-Authenticated `POST /reports/ask` accepts `{text, mode, answers, history?, context?, style?}` and returns `{reply, question, choices, goal, minutes}`. The web client includes up to six recent exchanges and up to eight approved summaries.
+Authenticated `POST /ask` accepts `{text, mode, answers, history?, context?, style?}` and returns `{reply, question, choices, goal, minutes}`. The web client includes up to six recent exchanges and up to eight approved summaries.
 It uses the configured provider without filing a report, reading stored history or updating cases.
 An empty goal means there is no mission suggestion. Regular reports still go to `POST /reports`.
 
@@ -128,9 +128,9 @@ and several other images.
 | Recruit | Rank follows consecutive days: 3 private, 5 corporal, 7 sergeant. A missed day resets the streak, never the rank. The stored streak updates with the next report. |
 | Safety flag | The report is saved, but adds no evidence and does not count as a clean day. |
 | Questions | A message that only asks something or brings up an earlier report is kept in the history, but adds no evidence, finishes no mission and is not a clean day (`counted: false`). The user can overrule this with `POST /reports/{id}/count`. |
-| Asking Bean | `POST /ask` saves nothing. A suggested mission is saved only by `POST /characters/{id}/missions`. |
+| Asking Bean | `POST /ask` saves nothing. Save a V3 proposal explicitly with `POST /missions`. Older clients accept with `POST /characters/{id}/missions`. |
 | Accepted missions | It becomes the open mission and the one it replaces goes back in the queue. If that one was already started, the answer is 409. |
-| Follow-up | A reply can carry one optional question in `follow_up`. The answer goes to `POST /ask` with `follow_up_to`, and never leads to a second question. |
+| Follow-up | A reply can carry one optional question in `follow_up`. Legacy answers use `follow_up_to` once. V3 sends recent turns and respects the selected guidance depth. |
 | Rate limit | When the AI provider's limit is reached the API returns 429 and saves nothing. |
 | AI failure | `POST /reports` and promote return 503 and save nothing, so the app can retry. |
 | Duplicate sends | Send an `Idempotency-Key` header (1–100 characters, such as a UUID) with `POST /reports`. A retry with the same key returns the first result with `Idempotent-Replayed: true` and saves nothing. The same key with a different text or mood returns 409. Without the header every POST saves a new report. |

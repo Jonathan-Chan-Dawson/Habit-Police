@@ -206,7 +206,8 @@ def _save_analyzed(
             newly_ready.append({**refreshed, "announcement": title})
 
     updates = []
-    for character in cast:
+    # A question must not alter streaks, even after a practice gap.
+    for character in cast if counted else ():
         seen = character["lead_id"] in found
         # Silence about a suspect is neither a setback nor a successful check-in.
         # A reported mission result is processed separately below.
