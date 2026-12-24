@@ -92,6 +92,8 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
     // The same key on a resend makes the server return the first result instead of saving again.
     submit: (input: ReportInput, idempotencyKey?: string) =>
       request<unknown>('/reports', undefined, input, idempotencyKey, 100000),
+    countReport: (id: string) =>
+      request<unknown>(`/reports/${encodeURIComponent(id)}/count`, undefined, {}, undefined, 100000),
     // Saves nothing, so a lost answer can simply be asked for again.
     ask: ({ intent, reference, followUpTo, ...rest }: AskInput) =>
       request<unknown>(

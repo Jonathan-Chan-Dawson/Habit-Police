@@ -6,7 +6,7 @@ import { colors, palette } from '@/constants/precinct';
 import { LeadCard } from './cases/lead-card';
 import { resultLabel } from './cases/mission-card';
 import { UpdateCard } from './cases/update-card';
-import { FollowUp, Speech, ThinkingTree } from './conversation';
+import { FollowUp, Misread, Speech, ThinkingTree } from './conversation';
 import { useSession } from './session';
 
 export function Reply() {
@@ -24,11 +24,7 @@ export function Reply() {
   return (
     <View style={{ gap: 15 }}>
       <Speech text={reply.reply} flagged={reply.flagged} happy={celebrate} />
-      {!reply.counted && (
-        <Label size={14} color={colors.muted}>
-          Read as a question, so no case changed.
-        </Label>
-      )}
+      {!reply.counted && !reply.flagged && <Misread />}
       {!reply.flagged && (
         <>
           {reply.leads.map((lead) => (

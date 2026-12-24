@@ -41,10 +41,46 @@ export function Speech({
   );
 }
 
+/** Bean can take a real report for a question. The user has the last word. */
+export function Misread() {
+  const { countReport, pending, failure } = useSession();
+  return (
+    <View style={{ gap: 8, backgroundColor: '#0003', borderRadius: 16, padding: 14 }}>
+      <Label size={14} color={colors.muted}>
+        Read as a question, so no case changed.
+      </Label>
+      {!!failure && (
+        <Label accessibilityRole="alert" size={14} color={colors.gold}>
+          {failure}
+        </Label>
+      )}
+      {countReport && (
+        <Button
+          disabled={pending}
+          onPress={() => void countReport()}
+          style={[
+            center,
+            { borderRadius: 14, borderWidth: 1.5, borderColor: colors.blue, minHeight: 46 },
+          ]}
+        >
+          {pending ? (
+            <ActivityIndicator accessibilityLabel="Counting your report" color={colors.blue} />
+          ) : (
+            <Label weight="heavy" color={colors.blue}>
+              Count this as my report
+            </Label>
+          )}
+        </Button>
+      )}
+    </View>
+  );
+}
+
 /** Bean's one optional question. Skipping it changes nothing. */
 export function FollowUp() {
   const { followUp, skipFollowUp, answerFollowUp, pending, failure } = useSession();
   const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
   if (!followUp) return null;
   const disabled = pending || !text.trim();
   return (
@@ -80,7 +116,10 @@ export function FollowUp() {
       <View style={row}>
         <Button
           disabled={disabled}
-          onPress={() => void answerFollowUp(text.trim())}
+          onPress={() => {
+            setSending(true);
+            void answerFollowUp(text.trim()).finally(() => setSending(false));
+          }}
           style={[
             center,
             {
@@ -91,7 +130,7 @@ export function FollowUp() {
             },
           ]}
         >
-          {pending ? (
+          {sending ? (
             <ActivityIndicator accessibilityLabel="Asking Bean" color={colors.ink} />
           ) : (
             <Label weight="heavy" color={colors.ink}>
@@ -165,9 +204,21 @@ export function ThinkingTree() {
 }
 
 export function AnswerCard() {
-  const { answer, accepted, acceptMission, setPanel, busy, caseFailure } = useSession();
+  const {
+    answer,
+    accepted,
+    acceptMission,
+    setPanel,
+    busy,
+    caseFailure,
+    active,
+    asked,
+    reportInstead,
+    pending,
+  } = useSession();
   if (!answer) return null;
   const { mission } = answer;
+  const current = active.find((m) => m.memberId === mission?.memberId);
   return (
     <View style={{ gap: 15 }}>
       <Speech text={answer.reply} flagged={answer.flagged} />
@@ -180,6 +231,13 @@ export function AnswerCard() {
           <Label size={14} color={colors.muted}>
             About {mission.minutes} min
           </Label>
+          {current && !accepted && (
+            <Label size={14} color={colors.muted}>
+              {current.startedAt
+                ? 'Finish the mission you started before taking this one.'
+                : 'This replaces “' + current.title.replace(/\.$/, '') + '”, which goes back in the queue.'}
+            </Label>
+          )}
           {caseFailure?.id === mission.memberId && (
             <Label accessibilityRole="alert" size={14} color={colors.gold}>
               {caseFailure.text}
@@ -201,8 +259,15 @@ export function AnswerCard() {
       )}
       <FollowUp />
       <Label size={13} color={colors.muted}>
-        Nothing was logged. To report your day, send a note from HQ.
+        Nothing was logged.
       </Label>
+      {!!asked && !answer.flagged && (
+        <Button disabled={pending} style={center} onPress={() => reportInstead(asked)}>
+          <Label weight="bold" color={colors.blue}>
+            Did it happen today? Report it too
+          </Label>
+        </Button>
+      )}
     </View>
   );
 }

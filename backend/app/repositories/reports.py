@@ -54,6 +54,20 @@ def get_by_idempotency_key(conn: Connection, user_id: UUID, key: str) -> dict | 
     ).fetchone()
 
 
+def count(
+    conn: Connection, report_id: UUID, *, response_type: str, ai_reply: str, safety_flag: bool
+) -> dict:
+    """Turn a message that was read as a question into a normal report."""
+    return conn.execute(
+        """
+        update reports
+        set counts_as_day = true, response_type = %s, ai_reply = %s, safety_flag = %s
+        where id = %s returning *
+        """,
+        (response_type, ai_reply, safety_flag, report_id),
+    ).fetchone()
+
+
 def save_result(conn: Connection, report_id: UUID, result: dict) -> None:
     """Keep the full POST /reports answer, so a retry with the same key can replay it."""
     conn.execute(
@@ -72,14 +86,16 @@ def list_for_user(conn: Connection, user_id: UUID, limit: int, offset: int) -> l
     ).fetchall()
 
 
-def recent_for_ai(conn: Connection, user_id: UUID, limit: int = 7) -> list[dict]:
+def recent_for_ai(
+    conn: Connection, user_id: UUID, limit: int = 7, exclude: UUID | None = None
+) -> list[dict]:
     return conn.execute(
         """
         select report_date, mood, text from reports
-        where user_id = %s and not safety_flag
+        where user_id = %s and not safety_flag and id is distinct from %s
         order by created_at desc limit %s
         """,
-        (user_id, limit),
+        (user_id, exclude, limit),
     ).fetchall()
 
 

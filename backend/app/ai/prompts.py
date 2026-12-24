@@ -31,6 +31,8 @@ Set it to true for everything else: something that happened and was not reported
 plans, ordinary days and short notes like "I'm bored". It is also true when a message mentions an
 old report and then adds something new, like "I told you Friday, and I did it again last night".
 Then take habits only from the new part.
+If today_report.confirmed is true, the user has said that this is a report about that day. Always
+set is_report to true then, and take habits from the whole text.
 
 HABITS
 - Take habits only from today_report. recent_reports are background and are already counted.
