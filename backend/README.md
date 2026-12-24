@@ -44,6 +44,36 @@ Any OpenAI-compatible API works. We use xkiro with `qwen/qwen3.7-max:free`:
 - `uv run python -m scripts.eval_ai` sends 14 made-up reports to the real model and scores the
   habits, quotes, missions and safety flag. Run it after changing a prompt or the model.
 
+### Ask Bean
+
+Authenticated `POST /reports/ask` accepts `{text, mode, answers, history?, context?, style?}` and returns `{reply, question, choices, goal, minutes}`. The web client includes up to six recent exchanges and up to eight approved summaries.
+It uses the configured provider without filing a report, reading stored history or updating cases.
+An empty goal means there is no mission suggestion. Regular reports still go to `POST /reports`.
+
+Apply `20261223000000_optional_mood.sql` before accepting unrated reports. Omitted and null moods stay null. Zero remains a valid rating.
+
+### Approved mission plans
+
+Apply `20261223010000_approved_missions.sql` after the optional mood migration.
+The chat endpoint stays read-only. It can suggest up to six steps. Only an explicit
+approval submits `POST /missions` with a per-draft `Idempotency-Key` and a body like
+
+```json
+{"text":"Pack the bag","minutes":3,"start":false,"plan":{"people":[],"steps":["Pack books","Add charger"]}}
+```
+
+Use the ordered character UUIDs in `people`. All must belong to the caller.
+The first is primary. An empty list creates a personal plan. The transaction
+preserves the single open assignment in the original queue. Approved plans can
+coexist with that assignment. Only an explicitly rated successful result can
+credit the primary. Personal plans never update a character. Reports cannot
+auto-complete an approved plan.
+
+Use the existing start and result endpoints. For an approved plan only, POST to
+`/missions/{id}/control/{action}` with pause, resume or cancel. Cancellation
+ends the attempt with no rating. Schedule and zone are display metadata, not
+server notifications. Start timestamps use the actual clock during playtesting.
+
 ## Demo: "Suspect found!"
 
 After the seed, two habits have evidence on 2 days each.
@@ -91,7 +121,7 @@ and several other images.
 | Day | The user's local day. Send `timezone` (like `Asia/Karachi`) with each report; default UTC. |
 | Ready | Evidence on 3 different days (`READY_THRESHOLD_DAYS`). |
 | Dismissed | Suggested again only after 3 new days of evidence. |
-| Clean day | A day after the habit was last seen, with a report that does not mention it or a mission that worked. Other days do not count. |
+| Clean day | A distinct local day after the last sighting with a mission marked worked for that suspect. Unrelated reports never count. |
 | Missions | Each character starts with about three. One is open at a time, and a result opens the next. After the last one, missions repeat, starting with those that did not fail. |
 | Mission results | `worked` makes the day clean for a suspect and counts as practice for a recruit, once per day. `partly` and `didnt` are only recorded. |
 | Suspect | 3 clean days: contained. 7: closed. Seen again after either: jailbreak. |
@@ -106,9 +136,12 @@ and several other images.
 | Method and path | What it does |
 |---|---|
 | `GET /health` | Server check, no login needed |
-| `POST /reports` | Send a report: `{text, mood, timezone?}`, optional `Idempotency-Key` header |
+| `POST /reports` | Send a report: `{text, mood?, timezone?}`, optional `Idempotency-Key` header |
 | `GET /reports` | Report history, newest first |
 | `GET /leads?status=ready` | Habits being tracked; `status` is optional |
+| `POST /characters/suggest` | Preview an AI name and portrait without saving |
+| `POST /characters` | Open a file without inventing evidence or practice |
+| `POST /characters/{id}/archive` or `restore` | Toggle roster visibility. Department responses include archived files for history and restoration. Progress rules stay active. |
 | `POST /leads/{id}/promote` | Create the character |
 | `POST /leads/{id}/dismiss` | Dismiss the lead |
 | `GET /jail`, `GET /academy` | Suspects, recruits |

@@ -6,7 +6,22 @@ import { demo } from '../src/services/demo.ts';
 import { userToken } from '../src/services/auth.ts';
 import { mapResult } from '../src/services/wire.ts';
 import storage from '@react-native-async-storage/async-storage';
-import { defaults, loadPreferences, savePreferences } from '../src/services/preferences.ts';
+import { defaults, loadPreferences, savePreferences, readChat, writeChat } from '../src/services/preferences.ts';
+
+test('chat snapshots exclude attachments, stay scoped and can be deleted', async (t) => {
+  const saved = new Map();
+  const original = { getItem: storage.getItem, setItem: storage.setItem, removeItem: storage.removeItem };
+  storage.getItem = async key => saved.get(key);
+  storage.setItem = async (key, value) => saved.set(key, value);
+  storage.removeItem = async key => saved.delete(key);
+  t.after(() => Object.assign(storage, original));
+  const turn = { note: 'hello', answer: { reply: 'Hi!', minutes: 0, goal: '' } };
+  await writeChat('first', [{...turn, context:['private']}]);
+  assert.deepEqual(await readChat('first'), [turn]);
+  assert.equal(await readChat('second'), undefined);
+  await writeChat('first');
+  assert.equal(await readChat('first'), undefined);
+});
 
 test('older preferences migrate per detective without persisting unrelated fields', async (t) => {
   const saved = new Map([
@@ -23,11 +38,19 @@ test('older preferences migrate per detective without persisting unrelated field
   const first = await loadPreferences('first');
   assert.deepEqual(first, {
     name: 'Inspector', still: true, suggestions: false, humor: 'Moderate', guidance: 'Balanced',
+    effects: 60, musicVolume: 35,
   });
   savePreferences('first', { ...first, guidance: 'Quick', humor: 'Off' });
   assert.equal((await loadPreferences('first')).guidance, 'Quick');
   assert.equal((await loadPreferences('first')).humor, 'Off');
   assert.deepEqual(await loadPreferences('second'), defaults);
+  saved.set('habit-police:preferences:legacy', JSON.stringify({ effects: 'Off', musicVolume: 'Full' }));
+  const legacy = await loadPreferences('legacy');
+  assert.equal(legacy.effects, 0);
+  assert.equal(legacy.musicVolume, 100);
+  savePreferences('legacy', { ...legacy, effects: 72, musicVolume: 0 });
+  assert.equal((await loadPreferences('legacy')).effects, 72);
+  assert.equal((await loadPreferences('legacy')).musicVolume, 0);
   assert.deepEqual(await loadPreferences('guest'), defaults);
 });
 
@@ -151,6 +174,12 @@ test('wire fields stay out of the view and rank survives a broken streak', async
   assert.equal(receipt.response.updates[0].member.id, memberId);
   assert.equal(receipt.reports[0].createdAt, stamp);
   assert.equal(receipt.reports[0].mood, 0);
+});
+test('an unrated report stays unrated after the history refresh', async () => {
+  const { service, writes } = fixture(() => Response.json(result), () => [{ ...row, mood: null }]);
+  const receipt = await service.submit({ ...input, mood: null }, []);
+  assert.equal(writes[0].mood, null);
+  assert.equal(receipt.reports[0].mood, null);
 });
 test('ready lead preserves ID and distinct days independently from evidence count', () => {
   const response = mapResult({

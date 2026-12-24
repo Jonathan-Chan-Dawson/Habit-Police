@@ -1,1 +1,1 @@
-export { default } from '@/features/headquarters';
+export { default } from '@/features/hq/headquarters';

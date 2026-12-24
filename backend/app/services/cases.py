@@ -1,5 +1,6 @@
 """What the user decides about a lead."""
 
+from typing import get_args
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -8,6 +9,50 @@ from psycopg import Connection
 from app.ai.client import HabitAI
 from app.db import lock_user, transaction
 from app.repositories import characters, events, leads, missions
+from app.schemas import ManualCharacter, RecruitPortrait, SuspectPortrait
+from app.services.reports import normalize_key
+
+
+def create_manual(user_id: UUID, body: ManualCharacter) -> dict:
+    suspect = body.kind == "suspect"
+    kind = "bad" if suspect else "good"
+    key = normalize_key(body.habit)
+    options = get_args(SuspectPortrait if suspect else RecruitPortrait)
+    if not key or (body.portrait_key and body.portrait_key not in options):
+        raise HTTPException(422, "Check the habit and portrait.")
+    with transaction() as conn:
+        lock_user(conn, user_id)
+        # Reuse a matching lead, retaining any genuine evidence. The habit key
+        # also makes retries safe, without another character or opening event.
+        lead = next(
+            (
+                candidate
+                for candidate in leads.list_for_user(conn, user_id)
+                if candidate["kind"] == kind
+                and (candidate["habit_key"] == key or normalize_key(candidate["label"]) == key)
+            ),
+            None,
+        )
+        if lead is None:
+            lead = leads.insert(conn, user_id, habit_key=key, label=body.habit, kind=kind, day=None)
+        elif lead["status"] == "promoted":
+            return _existing(conn, user_id, lead["id"])
+        character = characters.insert(
+            conn,
+            user_id,
+            lead,
+            manual=True,
+            name=body.name
+            or ("The " + body.habit + " Bandit" if suspect else "Rookie " + body.habit),
+            description="Catch me at the first cue."
+            if suspect
+            else "One small practice at a time.",
+            portrait_key=body.portrait_key or options[0],
+            triggers=[],
+        )
+        leads.set_status(conn, lead["id"], "promoted")
+        events.insert(conn, user_id, character["id"], "opened")
+        return _detail(conn, character)
 
 
 def promote(user_id: UUID, lead_id: UUID, ai: HabitAI) -> dict:

@@ -1,5 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { z } from 'zod';
+import { guidanceSchema } from './wire.ts';
+import type { BeanTurn } from './precinct';
+
+// Preserve saved mute and volume choices from the original three-position controls.
+function volume(initial: number) {
+  return z.preprocess(
+    (v) => v === 'Off' ? 0 : v === 'Soft' ? initial : v === 'Full' ? 100 : v,
+    z.number().min(0).max(100).catch(initial),
+  );
+}
 
 // Kept on this device only. Reports and drafts are never stored here.
 const schema = z.object({
@@ -7,6 +17,8 @@ const schema = z.object({
   still: z.boolean().catch(false),
   humor: z.enum(['Off', 'Moderate', 'High']).catch('Moderate'),
   guidance: z.enum(['Quick', 'Balanced', 'Guided']).catch('Balanced'),
+  effects: volume(60),
+  musicVolume: volume(35),
   suggestions: z.boolean().catch(true),
 });
 export type Preferences = z.infer<typeof schema>;
@@ -25,4 +37,26 @@ export async function loadPreferences(owner: string): Promise<Preferences> {
 }
 export function savePreferences(owner: string, value: Preferences) {
   AsyncStorage.setItem(key(owner), JSON.stringify(value)).catch(() => {});
+}
+
+// A single opt-in snapshot, separate from drafts and never restored into a request automatically.
+const chatSchema = z
+  .array(
+    z.object({
+      mode: z.enum(['General', 'Mission', 'Listen', 'Advice', 'Investigate']).optional(),
+      note: z.string().max(5000),
+      answer: guidanceSchema,
+    }),
+  )
+  .min(1)
+  .max(6);
+const chatKey = (owner: string) => 'habit-police:bean-chat:' + owner;
+export async function readChat(owner: string) {
+  const raw = await AsyncStorage.getItem(chatKey(owner));
+  return raw ? chatSchema.parse(JSON.parse(raw)) : undefined;
+}
+export function writeChat(owner: string, turns?: BeanTurn[]) {
+  return turns
+    ? AsyncStorage.setItem(chatKey(owner), JSON.stringify(chatSchema.parse(turns)))
+    : AsyncStorage.removeItem(chatKey(owner));
 }

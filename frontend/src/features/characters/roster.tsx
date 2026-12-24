@@ -1,24 +1,24 @@
 import { linked } from '@/services/attempt';
-import { MissionLibrary } from './missions/mission-card';
-import { AskAbout } from '@/features/composer';
-import { Identity } from './cases/identity';
+import { MissionLibrary } from '../missions/mission-card';
+import { AskAbout } from '@/features/hq/composer';
+import { CasePortrait, Identity } from './identity';
 import { Portrait } from '@/components/art/portrait';
 import { Icon, Insignia } from '@/components/art/symbols';
-import { Button, Label, Screen, Segments, center, row } from '@/components/ui';
+import { Button, ConfirmDialog, Label, Screen, Segments, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import type { Member, Recruit } from '@/services/precinct';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { AddHabit } from './academy/add-habit';
+import { AddHabit } from './add-habit';
 
-import { currentLevel, useDemoRevision, useDemoProgress } from './academy/demo-progress';
-import { EmptyAcademy, RankLine, InsigniaPatch, demoRank } from './academy/rank';
-import { RecruitDetails } from './academy/recruit-details';
-import { LeadCard } from './cases/lead-card';
-import { LiveCaseFile, RecruitFile } from './cases/dossier';
-import { useSession } from './session';
-import { CaseFile } from './jail/case-file';
+import { currentLevel, useDemoRevision, useDemoProgress } from '../academy/demo-progress';
+import { RankLine, InsigniaPatch, demoRank } from '../academy/rank';
+import { RecruitDetails } from '../academy/recruit-details';
+import { LeadCard } from './lead-card';
+import { LiveCaseFile, RecruitFile } from './dossier';
+import { useSession } from '../session';
+import { CaseFile } from '../jail/case-file';
 import {
   academyPortraitChoices,
   chooseAcademyPortrait,
@@ -28,7 +28,7 @@ import {
   getJailCaseStage,
   getJailPortrait,
   useJailMissionRevision,
-} from './jail/mission-state';
+} from '../jail/mission-state';
 
 function DemoLevel({ member: m }: { member: Extract<Recruit, { source: 'demo' }> }) {
   const { level, xp } = useDemoProgress(m.id, m);
@@ -98,11 +98,11 @@ export function MemberLink({
   stage?: string;
   portrait?: Member['portrait'];
 }) {
-  const { pins, setPins } = useSession();
+  const { pins, setPins, cue } = useSession();
   const pinned = pins.includes(m.id);
   const pin = (
     <Button
-      accessibilityLabel={(pinned ? 'Unpin ' : 'Pin ') + m.name}
+      accessibilityLabel={pinned ? 'Remove ' + m.name + ' from Watchlist' : 'Watch ' + m.name}
       accessibilityHint="Keep at the top for this session"
       accessibilityState={{ selected: pinned }}
       style={[
@@ -113,22 +113,33 @@ export function MemberLink({
           top: 6,
           width: 44,
           borderRadius: 22,
-          backgroundColor: pinned ? '#ffcd5d26' : 'transparent',
+          backgroundColor: pinned
+            ? m.kind === 'jail' && m.leadId
+              ? colors.ink
+              : '#ffcd5d26'
+            : 'transparent',
         },
       ]}
-      onPress={() => setPins((old) => (pinned ? old.filter((id) => id !== m.id) : [...old, m.id]))}
+      onPress={() => {
+        cue(pinned ? 'tick' : 'watch');
+        setPins((old) => (pinned ? old.filter((id) => id !== m.id) : [...old, m.id]));
+      }}
     >
       <Icon
-        name="pin"
+        name="watch"
         size={19}
         color={pinned ? colors.gold : m.kind === 'jail' && m.leadId ? colors.ink : colors.muted}
       />
     </Button>
   );
+  function openFile() {
+    cue('file');
+    router.push({ pathname: '/character', params: { id: m.id } });
+  }
   if (m.kind === 'jail' && m.leadId)
     return (
-      <View>
-        <Button onPress={() => router.push({ pathname: '/character', params: { id: m.id } })}>
+      <View style={pinned && { borderRadius: 20, borderColor: colors.gold, borderWidth: 1 }}>
+        <Button onPress={openFile}>
           <Identity member={m} compact />
         </Button>
         {pin}
@@ -138,7 +149,7 @@ export function MemberLink({
   return (
     <View>
       <Button
-        onPress={() => router.push({ pathname: '/character', params: { id: m.id } })}
+        onPress={openFile}
         style={[
           row,
           {
@@ -147,7 +158,7 @@ export function MemberLink({
             borderRadius: 20,
             backgroundColor: theme.panel,
             borderWidth: 1,
-            borderColor: colors.line,
+            borderColor: pinned ? '#ffcd5db0' : colors.line,
             gap: 12,
           },
         ]}
@@ -195,12 +206,87 @@ export function MemberLink({
   );
 }
 export function Roster({ kind }: { kind: Member['kind'] }) {
-  const { data, connected, roster, active, pins } = useSession();
+  const { data, connected, roster, active, pins, archiveMember, busy, caseFailure } = useSession();
   useJailMissionRevision();
   useDemoRevision();
   const jail = kind === 'jail';
   const [filter, select] = useState('All');
-  const members = roster.filter((m) => m.kind === kind);
+  const [managing, manage] = useState(false);
+  const [target, confirm] = useState<Member>();
+  const department = roster.filter((m) => m.kind === kind);
+  const members = department.filter((m) => !m.archived);
+  const archived = department.filter((m) => m.archived);
+  const leads = data?.leads.filter((lead) => (lead.kind === 'bad') === jail) ?? [];
+  const title = jail ? 'Jail' : 'Academy';
+  const tabs = (
+    <Segments
+      current={filter}
+      items={
+        jail
+          ? ['All', 'At large', 'Contained', 'Closed']
+          : connected
+            ? ['All', 'Ready to train', 'On a streak']
+            : ['All', 'Level 1–3', 'Level 4+']
+      }
+      area={kind}
+      onChange={select}
+    />
+  );
+  if (!members.length && !leads.length && !managing) {
+    const accent = palette[kind].accent;
+    return (
+      <Screen title={title} area={kind}>
+        <AddHabit kind={kind} />
+        {tabs}
+        {!!archived.length && (
+          <Button style={[center]} onPress={() => manage(true)}>
+            <Label color={accent} weight="bold">
+              Manage archived files · {archived.length}
+            </Label>
+          </Button>
+        )}
+        <View style={[center, { flexGrow: 1, gap: 12, paddingVertical: 24 }]}>
+          <View
+            style={[
+              center,
+              { width: 112, height: 112, borderRadius: 56, backgroundColor: accent + '15' },
+            ]}
+          >
+            <Insignia kind={kind} size={76} />
+          </View>
+          <Label weight="heavy" size={24} style={{ textAlign: 'center' }}>
+            {filter === 'All'
+              ? jail
+                ? 'All quiet in Jail'
+                : archived.length
+                  ? 'Academy off duty'
+                  : 'Your first recruit awaits'
+              : filter.startsWith('Level')
+                ? 'No recruits at this level'
+                : (jail ? 'No suspects ' : 'No recruits ') + filter.toLowerCase()}
+          </Label>
+          <Label style={{ textAlign: 'center', maxWidth: 270 }} color={colors.muted}>
+            {jail
+              ? 'Report a habit you want to break. Bean will look for a pattern.'
+              : 'Tell Bean what you practiced. Repeat reports help recruit a new officer.'}
+          </Label>
+          <Button
+            style={[
+              row,
+              center,
+              { backgroundColor: accent, paddingHorizontal: 22, marginTop: 8, borderRadius: 16 },
+            ]}
+            onPress={() => router.navigate('/')}
+          >
+            <Icon name="right" color={colors.ink} size={18} />
+            <Label weight="heavy" color={colors.ink}>
+              Report at HQ
+            </Label>
+          </Button>
+        </View>
+      </Screen>
+    );
+  }
   // Chosen portraits and mission-based stages belong to the demo. Real ones come from the server.
   members.forEach((member) => {
     if (!connected && member.kind === 'academy') ensureAcademyPortrait(member.id, member.portrait);
@@ -225,7 +311,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
           : filter === (currentLevel(m.id, m.level) >= 4 ? 'Level 4+' : 'Level 1–3')),
   );
   return (
-    <Screen title={jail ? 'Jail' : 'Academy'} area={kind} contentContainerStyle={{ gap: 11 }}>
+    <Screen title={title} area={kind} contentContainerStyle={{ gap: 11 }}>
       <View style={[row, { paddingVertical: 8 }]}>
         <Insignia kind={kind} size={50} />
         <View style={{ flex: 1 }}>
@@ -242,57 +328,137 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
             {members.length === 1 ? '' : 's'}
           </Label>
         </View>
+        {!!department.length && (
+          <Button
+            style={[center, { paddingHorizontal: 8 }]}
+            onPress={() => {
+              manage(!managing);
+              select('All');
+            }}
+          >
+            <Label weight="bold" color={palette[kind].accent}>
+              {managing ? 'Done' : 'Manage'}
+            </Label>
+          </Button>
+        )}
       </View>
-      {members.some((m) => pins.includes(m.id)) && (
-        <Label size={13} color={colors.gold}>
-          Pinned first · This session
-        </Label>
-      )}
-      {kind === 'academy' && !connected && <AddHabit />}
-      {data?.leads
-        .filter((lead) => (lead.kind === 'bad') === jail)
-        .map((lead) => (
-          <LeadCard key={lead.id} lead={lead} />
-        ))}
-      {!!members.length && (
-        <Segments
-          current={filter}
-          items={
-            jail
-              ? connected
-                ? ['All', 'At large', 'Contained', 'Closed']
-                : ['All', 'At large', 'Contained', 'Closed']
-              : connected
-                ? ['All', 'Ready to train', 'On a streak']
-                : ['All', 'Level 1–3', 'Level 4+']
-          }
-          area={kind}
-          onChange={select}
-        />
-      )}
-      {visible.map((m) => (
-        <MemberLink
-          key={m.id}
-          member={m}
-          stage={m.kind === 'jail' ? stageOf(m) : undefined}
-          portrait={
-            connected
-              ? m.portrait
-              : m.kind === 'jail'
-                ? getJailPortrait(m.id, m.portrait)
-                : getAcademyPortrait(m.id, m.portrait)
-          }
-        />
-      ))}
-      {!members.length &&
-      data?.leads.some((l) => (l.kind === 'bad') === jail) ? null : !members.length ? (
-        jail ? (
-          <Label>No suspects yet. You can keep reporting at HQ.</Label>
-        ) : (
-          <EmptyAcademy />
-        )
+      <AddHabit kind={kind} />
+      {managing ? (
+        <>
+          {caseFailure?.id === 'roster-' + kind && (
+            <Label color="#ffaaa6">{caseFailure.text}</Label>
+          )}
+          {[members, archived].map(
+            (list, index) =>
+              list.length > 0 && (
+                <View key={index} style={{ gap: 6 }}>
+                  <Label color={colors.muted} size={12} weight="heavy">
+                    {index ? 'ARCHIVED' : 'ON ROSTER'} · {list.length}
+                  </Label>
+                  {list.map((m) => (
+                    <View
+                      key={m.id}
+                      style={[
+                        row,
+                        { padding: 9, backgroundColor: palette[kind].panel, borderRadius: 16 },
+                      ]}
+                    >
+                      <CasePortrait member={m} size={48} />
+                      <View style={{ flex: 1 }}>
+                        <Label weight="heavy">{m.name}</Label>
+                        <Label color={colors.muted} size={13}>
+                          {m.habit}
+                        </Label>
+                      </View>
+                      <Button
+                        disabled={!!busy}
+                        accessibilityLabel={(m.archived ? 'Restore ' : 'Archive ') + m.name}
+                        style={[center, { paddingHorizontal: 5 }]}
+                        onPress={() => (m.archived ? archiveMember(m, false) : confirm(m))}
+                      >
+                        <Label
+                          size={14}
+                          weight="bold"
+                          color={m.archived ? palette[kind].accent : '#ffaaa6'}
+                        >
+                          {m.archived ? 'Restore' : 'Archive'}
+                        </Label>
+                      </Button>
+                    </View>
+                  ))}
+                </View>
+              ),
+          )}
+          {target && (
+            <ConfirmDialog
+              title={'Archive ' + target.name + '?'}
+              icon="history"
+              action="Archive file"
+              cancel="Keep on roster"
+              disabled={!!busy}
+              detail={
+                'Removes this file from ' +
+                title +
+                ' and your Watchlist. ' +
+                (jail
+                  ? 'Case status stays on file. A confirmed recurrence can still trigger a jailbreak.'
+                  : 'Training history stays on file. Practice still counts.') +
+                ' Missions stay active. Restore anytime in Manage.'
+              }
+              onCancel={() => confirm(undefined)}
+              onConfirm={() => {
+                confirm(undefined);
+                void archiveMember(target, true);
+              }}
+            />
+          )}
+        </>
       ) : (
-        !visible.length && <Label>No matches in this group.</Label>
+        <>
+          {leads.map((lead) => (
+            <LeadCard key={lead.id} lead={lead} />
+          ))}
+          {tabs}
+          {[true, false].map((watched) => {
+            const group = visible.filter((m) => pins.includes(m.id) === watched);
+            if (!group.length) return null;
+            return (
+              <View key={String(watched)} style={{ gap: 10 }}>
+                {(watched || group.length !== visible.length) && (
+                  <View style={[row, { gap: 6, marginTop: 3 }]}>
+                    {watched && <Icon name="watch" size={16} color={colors.gold} />}
+                    <Label
+                      accessibilityRole="header"
+                      size={12}
+                      weight="heavy"
+                      style={{ letterSpacing: 1.2 }}
+                      color={watched ? colors.gold : colors.muted}
+                    >
+                      {watched ? 'WATCHLIST' : jail ? 'OTHER SUSPECTS' : 'OTHER RECRUITS'} ·{' '}
+                      {group.length}
+                    </Label>
+                    <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
+                  </View>
+                )}
+                {group.map((m) => (
+                  <MemberLink
+                    key={m.id}
+                    member={m}
+                    stage={m.kind === 'jail' ? stageOf(m) : undefined}
+                    portrait={
+                      connected
+                        ? m.portrait
+                        : m.kind === 'jail'
+                          ? getJailPortrait(m.id, m.portrait)
+                          : getAcademyPortrait(m.id, m.portrait)
+                    }
+                  />
+                ))}
+              </View>
+            );
+          })}
+          {!!members.length && !visible.length && <Label>No matches in this group.</Label>}
+        </>
       )}
     </Screen>
   );
@@ -300,7 +466,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
 
 export function CharacterProfile() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
-  const { connected, roster } = useSession();
+  const { connected, roster, cue } = useSession();
   useJailMissionRevision();
   const [section, choose] = useState<'Overview' | 'Service Record' | 'Training'>(
     tab === 'missions' || tab === 'training'
@@ -415,7 +581,10 @@ export function CharacterProfile() {
           </Label>
           <Button
             style={[center, { backgroundColor: theme.accent, borderRadius: 15, minHeight: 50 }]}
-            onPress={() => choose('Training')}
+            onPress={() => {
+              cue('tick');
+              choose('Training');
+            }}
           >
             <Label weight="heavy" color={colors.ink}>
               Deploy · View training

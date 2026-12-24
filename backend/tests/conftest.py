@@ -18,6 +18,7 @@ from app import db
 from app.ai.client import HabitAI, get_ai
 from app.ai.models import (
     DetectedHabit,
+    Guidance,
     PlannedMission,
     RecruitProfile,
     ReportAnalysis,
@@ -51,7 +52,7 @@ class FakeModel:
             self.calls.append((schema, messages))
             if self.error:
                 raise self.error
-            if schema is ReportAnalysis:
+            if schema in (ReportAnalysis, Guidance):
                 return self.analysis
             if schema is SuspectProfile:
                 return SuspectProfile(

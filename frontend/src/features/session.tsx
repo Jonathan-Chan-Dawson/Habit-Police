@@ -1,27 +1,33 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { progressCue, usePrecinctAudio } from '@/services/audio';
 import { AccessibilityInfo } from 'react-native';
 import { available, savePlan, changeAttempt, type Change } from '@/services/attempt';
 import { getJailCaseStage, completeJailMission, useJailEvents } from './jail/mission-state';
-import { useCustomRecruits } from './academy/custom-recruits';
+import { useCustomMembers } from './characters/custom-members';
 import { configuredService } from '@/services/config';
 import type { Account } from '@/services/auth';
-import { explain, Unconfirmed } from '@/services/connected';
+import { explain, Unconfirmed, newKey } from '@/services/connected';
 import { visitorReport, VisitorError } from '@/services/visitor';
 import {
   defaults,
   loadPreferences,
+  readChat,
+  writeChat,
   savePreferences,
   type Preferences,
 } from '@/services/preferences';
 import type {
+  ManualCharacter,
   Member,
   CaseEvent,
   Suspect,
   Mission,
   Plan,
   Intent,
+  BeanTurn,
   DraftReference,
   MissionResult,
+  MissionControl,
   Mood,
   OfficerResponse,
   PrecinctService,
@@ -36,12 +42,15 @@ export type Panel =
   | (typeof sections)[number]
   | 'Mission editor'
   | 'Menu'
+  | 'Dev tools'
   | 'Discovery'
   | 'Reaction'
   | 'Demo & AI'
   | 'Ask Bean'
+  | 'Officer Hotline'
   | 'Jail'
   | 'Academy'
+  | 'Bean chat'
   | 'Context'
   | 'Conversation'
   | 'Review send';
@@ -58,11 +67,41 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [historyFilter, filterHistory] = useState<'All' | 'Missions' | 'Cases'>('All');
   const [selectedEvent, selectEvent] = useState<string>();
   const [expanded, setExpanded] = useState(false);
+  const [testDays, setTestDays] = useState(0);
   const [panel, setPanel] = useState<Panel>();
   const [preferences, setPreferences] = useState(defaults);
   const { still, suggestions } = preferences;
   const [systemStill, setSystemStill] = useState(true);
   const [draft, setDraft] = useState('');
+  const { cue, track, playTrack, withClick } = usePrecinctAudio(preferences);
+  const chatOwner = service.mode + ':' + owner;
+  const [savedChat, setSavedChat] = useState<BeanTurn[]>();
+  const [chatError, setChatError] = useState('');
+  useEffect(() => {
+    if (!service.ask) return;
+    let current = true;
+    readChat(chatOwner).then(
+      (turns) => {
+        if (current) setSavedChat(turns);
+      },
+      () => {
+        if (current) setChatError('Could not load the saved chat.');
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [chatOwner, service]);
+  async function saveChat(turns?: BeanTurn[]) {
+    try {
+      await writeChat(chatOwner, turns);
+      setSavedChat(turns);
+      setChatError('');
+    } catch {
+      setChatError('Could not update the saved chat. Check device storage.');
+    }
+  }
+  const [thread, setThread] = useState<BeanTurn[]>([]);
   const [intent, setIntent] = useState<Intent>();
   const [orders, setOrders] = useState<Record<string, string>>({});
   const [reviews, setReviews] = useState<Record<string, { status: string; correction?: string }>>(
@@ -70,7 +109,8 @@ function useSessionState(service: PrecinctService, owner: string) {
   );
   const [references, setReferences] = useState<DraftReference[]>([]);
   const [origin, setOrigin] = useState<{ id: string; tab: string; name: string }>();
-  function clearDraft() {
+  function clearDraft(keepChat = false) {
+    if (!keepChat) setThread([]);
     setDraft('');
     setReferences([]);
     setIntent(undefined);
@@ -91,10 +131,12 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [discard, setDiscard] = useState(false);
   const [picking, setPicking] = useState(false);
   const [now, tick] = useState(Date.now);
+  const missions = [...plans, ...(data?.missions ?? [])];
   const nextDue = Math.min(
-    ...plans
-      .filter((m) => m.active && m.local?.plan.when)
-      .map((m) => Date.parse(m.local!.plan.when.replace(' ', 'T')))
+    ...missions
+      .filter((m) => m.active)
+      .map((m) => m.plan?.when || m.local?.plan.when || '')
+      .map((when) => Date.parse(when.replace(' ', 'T')))
       .filter((time) => time > now),
   );
   useEffect(() => {
@@ -105,10 +147,12 @@ function useSessionState(service: PrecinctService, owner: string) {
     );
     return () => clearTimeout(timer);
   }, [nextDue, now]);
-  const missions = [...plans, ...(data?.missions ?? [])];
   const active = missions.filter((m) => available(m));
-  const running = active.find((m) => m.minutes && m.startedAt && !m.local?.pausedAt);
+  const running = active.find((m) => m.minutes && m.startedAt && !m.pausedAt && !m.local?.pausedAt);
+  const approval = useRef('');
   function editPlan(draft: Plan) {
+    approval.current = newKey();
+    setCaseFailure(undefined);
     setExpanded(true);
     setEditor(draft);
     setDiscard(false);
@@ -118,7 +162,26 @@ function useSessionState(service: PrecinctService, owner: string) {
   function storePlan(plan: Plan, start: boolean) {
     if (!plan.objective.trim() || locked.current || uncertain || (start && plan.minutes && running))
       return;
+    if (cases?.approve && !plan.id) {
+      const save = cases.approve;
+      const key = approval.current;
+      return act('approve', async () => {
+        const mission = await save(plan, start, key);
+        cue(start ? 'start' : 'tick');
+        setData(
+          (old) =>
+            old && {
+              ...old,
+              missions: [mission, ...old.missions.filter((m) => m.id !== mission.id)],
+            },
+        );
+        setEditor(undefined);
+        setPanel('Missions');
+        setOutcome(undefined);
+      });
+    }
     const id = plan.id ?? 'local-' + ++serial.current;
+    cue(start ? 'start' : 'tick');
     const saved = savePlan(plan, id, start, new Date().toISOString());
     updatePlans((old) => [saved, ...old.filter((m) => m.id !== id)]);
     setEditor(undefined);
@@ -129,9 +192,12 @@ function useSessionState(service: PrecinctService, owner: string) {
     if (!m.local || !m.active || locked.current || uncertain) return;
     if ((change.action === 'start' || change.action === 'resume') && m.minutes && running) return;
     const updated = changeAttempt(m, change, new Date().toISOString());
+    if (updated === m) return;
     updatePlans((old) => old.map((item) => (item.id === m.id && item.active ? updated : item)));
     if (change.action === 'finish' && !updated.active) {
-      if (!connected && m.local.plan.daily)
+      let sound: 'tick' | 'worked' | 'lock' | 'badge' = change.result === 'worked' ? 'worked' : 'tick';
+      if (!connected && m.local.plan.daily) {
+        const suspect = roster.find((member) => member.id === m.memberId);
         completeJailMission(m.memberId, m.id, {
           title: m.title,
           date: 'Today',
@@ -139,6 +205,12 @@ function useSessionState(service: PrecinctService, owner: string) {
           difficulty: change.difficulty ?? 0,
           better: change.result ?? 'Unrated',
         });
+        if (suspect?.kind === 'jail') {
+          const stage = getJailCaseStage(suspect.id, suspect.stage);
+          if (stage !== suspect.stage) sound = stage === 'Closed' ? 'badge' : 'lock';
+        }
+      }
+      cue(sound);
       if (change.result)
         setOutcome({
           id: m.id,
@@ -147,19 +219,22 @@ function useSessionState(service: PrecinctService, owner: string) {
           result: change.result,
           updates: [],
         });
+    } else {
+      cue(change.action === 'pause' || change.action === 'cancel' ? 'pause' : 'start');
     }
   }
   const dailyLog = useJailEvents();
-  const custom = useCustomRecruits();
+  const custom = useCustomMembers();
   const connected = service.mode !== 'demo';
   const visitorAvailable = !connected && process.env.EXPO_PUBLIC_VISITOR_AI === '1';
   // Keep the key out of context, persisted storage, URLs and report history.
-  const visitorKey = useRef('');
-  const [visitorActive, setVisitorActive] = useState(false);
-  function changeVisitorKey(key: string) {
+  const visitorKey = useRef<string | null>('');
+  const [visitorMode, setVisitorMode] = useState<'demo' | 'configured' | 'personal'>('demo');
+  const visitorActive = visitorMode !== 'demo';
+  function changeVisitorKey(key: string | null) {
     if (!visitorAvailable || locked.current) return;
     visitorKey.current = key;
-    setVisitorActive(Boolean(key));
+    setVisitorMode(key === null ? 'configured' : key ? 'personal' : 'demo');
     setFailure('');
   }
   useEffect(() => {
@@ -238,6 +313,27 @@ function useSessionState(service: PrecinctService, owner: string) {
     }
   }
   const { cases } = service;
+  async function createCharacter(body: ManualCharacter) {
+    let saved = false;
+    await act('create-character', async () => {
+      if (!cases?.createCharacter) return;
+      const member = await cases.createCharacter(body);
+      setData(
+        (old) =>
+          old && {
+            ...old,
+            members: [member, ...old.members.filter((m) => m.id !== member.id)],
+            leads: old.leads.filter((l) => l.id !== member.leadId),
+          },
+      );
+      setReply((old) => old && { ...old, leads: old.leads.filter((l) => l.id !== member.leadId) });
+      saved = true;
+      cue('badge');
+      setReveal(member);
+      setPanel('Discovery');
+    });
+    return saved;
+  }
   const promote = (leadId: string) =>
     act(leadId, async () => {
       if (!cases) return;
@@ -255,6 +351,7 @@ function useSessionState(service: PrecinctService, owner: string) {
           ...(data?.missions ?? []).filter((m) => m.memberId !== member.id),
         ],
       });
+      cue('badge');
       setDiscovered((old) => ({ ...old, [leadId]: member }));
       if (panel !== 'Reaction') {
         setReveal(member);
@@ -275,12 +372,22 @@ function useSessionState(service: PrecinctService, owner: string) {
           },
       );
     });
+  const controlMission = (id: string, action: MissionControl) =>
+    act(id, async () => {
+      if (!cases?.control) return;
+      const updated = await cases.control(id, action);
+      cue(action === 'resume' ? 'start' : 'pause');
+      setData(
+        (old) => old && { ...old, missions: old.missions.map((m) => (m.id === id ? updated : m)) },
+      );
+    });
   const startMission = (id: string) =>
     act(id, async () => {
       if (!cases) return;
       if (running && data?.missions.find((m) => m.id === id)?.minutes)
         throw new Error('Timer in progress');
       const started = await cases.start(id);
+      cue('start');
       setOutcome(undefined);
       setData(
         (old) => old && { ...old, missions: old.missions.map((m) => (m.id === id ? started : m)) },
@@ -302,6 +409,7 @@ function useSessionState(service: PrecinctService, owner: string) {
           ...(data?.missions.map((m) => (m.id === id ? { ...m, active: false, result } : m)) ?? []),
         ],
       });
+      cue(progressCue(updates) ?? (result === 'worked' ? 'worked' : 'tick'));
       setOutcome({ id, title: mission.title, memberId: mission.memberId, result, updates });
     });
 
@@ -326,13 +434,15 @@ function useSessionState(service: PrecinctService, owner: string) {
         },
     );
     setOutcome(undefined);
+    if (!response.flagged)
+      cue(progressCue(response.updates) ?? (response.leads.length ? 'clue' : 'reply'));
     setReply(response);
     setUncertain(undefined);
-    clearDraft();
+    clearDraft(true);
     setPanel('Reaction');
   }
   async function submit() {
-    if (!data || !draft.trim() || mood === undefined || locked.current) return;
+    if (!data || !draft.trim() || locked.current) return;
     // A ref closes the gap before React disables the button on the next render.
     locked.current = true;
     setPending(true);
@@ -352,9 +462,10 @@ function useSessionState(service: PrecinctService, owner: string) {
         return;
       }
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      const input = { text: draft.trim(), mood, timezone };
+      cue('file');
+      const input = { text: draft.trim(), mood: mood ?? null, timezone };
       receive(
-        visitorKey.current
+        visitorKey.current !== ''
           ? await visitorReport(visitorKey.current, input, data.reports)
           : await service.submit(input, data.reports),
       );
@@ -378,9 +489,30 @@ function useSessionState(service: PrecinctService, owner: string) {
   // Explicit demo transitions are separate from server-authoritative case updates.
   const [transitions, recordTransition] = useState<CaseEvent[]>([]);
   const [pins, setPins] = useState<string[]>([]);
+  // Keep archived files resolvable for history, active missions and case updates.
+  const [demoArchive, setDemoArchive] = useState<string[]>([]);
+  async function archiveMember(member: Member, archived: boolean) {
+    await act('roster-' + member.kind, async () => {
+      if (connected) {
+        if (!cases?.archiveCharacter) throw new Error('Archive unavailable');
+        const updated = await cases.archiveCharacter(member.id, archived);
+        setData(
+          (old) =>
+            old && { ...old, members: old.members.map((m) => (m.id === updated.id ? updated : m)) },
+        );
+      } else {
+        setDemoArchive((old) =>
+          archived ? [...old, member.id] : old.filter((id) => id !== member.id),
+        );
+      }
+      if (archived) setPins((old) => old.filter((id) => id !== member.id));
+      cue('tick');
+    });
+  }
   const roster: Member[] = connected
     ? [...(data?.members ?? [])]
     : [...(data?.members ?? []), ...custom].map((m) => {
+        if (demoArchive.includes(m.id)) m = { ...m, archived: true };
         if (m.kind !== 'jail') return m;
         const last = transitions.find((e) => e.memberId === m.id);
         const stage = last?.stage ?? m.stage;
@@ -418,6 +550,7 @@ function useSessionState(service: PrecinctService, owner: string) {
         ? 'Contained again · Recovery confirmed'
         : 'Jailbreak · New incident confirmed',
     };
+    cue(missionId ? 'lock' : 'return');
     recordTransition((old) => {
       const current = old.find((e) => e.memberId === suspect.id);
       if (missionId ? current?.stage !== 'Jailbreak' : current?.stage === 'Jailbreak') return old;
@@ -440,6 +573,10 @@ function useSessionState(service: PrecinctService, owner: string) {
     ...(data?.history ?? []),
   ];
   return {
+    cue,
+    withClick,
+    track,
+    playTrack,
     expanded,
     setExpanded,
     historyFilter,
@@ -464,6 +601,8 @@ function useSessionState(service: PrecinctService, owner: string) {
       (b.at ?? '').localeCompare(a.at ?? ''),
     ),
     roster,
+    onDuty: roster.filter((m) => !m.archived),
+    archiveMember,
     pins,
     setPins,
     transitions,
@@ -477,8 +616,10 @@ function useSessionState(service: PrecinctService, owner: string) {
     reveal,
     outcome,
     clearOutcome: () => setOutcome(undefined),
+    createCharacter,
     promote,
     dismiss,
+    controlMission,
     startMission,
     finishMission,
     detective: preferences.name || data?.detective || 'Detective',
@@ -490,6 +631,9 @@ function useSessionState(service: PrecinctService, owner: string) {
       retry((n) => n + 1);
     },
     panel,
+    testDays,
+    setTestDays,
+    playtest: __DEV__ && service.mode === 'local' && process.env.EXPO_PUBLIC_PLAYTEST === '1',
     setPanel,
     still,
     setStill: (value: boolean) => prefer({ still: value }),
@@ -498,6 +642,11 @@ function useSessionState(service: PrecinctService, owner: string) {
     setSuggestions: (value: boolean) => prefer({ suggestions: value }),
     preferences,
     prefer,
+    thread,
+    savedChat,
+    saveChat,
+    chatError,
+    setThread,
     intent,
     setIntent,
     orders,
@@ -522,10 +671,17 @@ function useSessionState(service: PrecinctService, owner: string) {
     submit,
     failure,
     connected,
+    mockAI: service.mode === 'test',
+    askBean: service.ask,
     visitorAvailable,
     visitorActive,
+    configuredAI: visitorMode === 'configured',
     changeVisitorKey,
-    modeLabel: visitorActive ? 'xKiro AI · Session only' : labels[service.mode],
+    modeLabel: visitorActive
+      ? 'xKiro AI · Session only'
+      : testDays
+        ? 'Test date · +' + testDays + (testDays === 1 ? ' day' : ' days')
+        : labels[service.mode],
   };
 }
 const Session = createContext<ReturnType<typeof useSessionState> | null>(null);

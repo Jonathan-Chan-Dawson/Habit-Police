@@ -17,6 +17,23 @@ RecruitPortrait = Literal["focus", "books", "riff", "strong"]
 CaseEventKind = Literal["opened", "contained", "closed", "jailbreak", "rank_up", "mission_done"]
 
 
+class Exchange(BaseModel):
+    note: str = Field(max_length=5000)
+    reply: str = Field(max_length=700)
+    question: str = Field(default="", max_length=240)
+
+
+class BeanQuestion(BaseModel):
+    history: list[Exchange] = Field(default_factory=list, max_length=6)
+    context: list[Annotated[str, Field(max_length=1200)]] = Field(
+        default_factory=list, max_length=8
+    )
+    style: str = Field(default="", max_length=100)
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
+    mode: Literal["General", "Advice", "Listen", "Investigate", "Backup", "Mission"]
+    answers: list[Annotated[str, StringConstraints(max_length=5000)]] = Field(max_length=2)
+
+
 class _LocalDay(BaseModel):
     timezone: str = Field(default="UTC", description="IANA name, such as Asia/Karachi")
 
@@ -32,7 +49,7 @@ class _LocalDay(BaseModel):
 
 class ReportCreate(_LocalDay):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
-    mood: int = Field(ge=0, le=5)
+    mood: int | None = Field(default=None, strict=True, ge=0, le=5)
 
     @field_validator("text")
     @classmethod
@@ -45,7 +62,7 @@ class ReportCreate(_LocalDay):
 class Report(BaseModel):
     id: UUID
     text: str
-    mood: int
+    mood: int | None
     response_type: ResponseType
     ai_reply: str
     report_date: date
@@ -60,8 +77,8 @@ class Lead(BaseModel):
     kind: HabitKind
     evidence_count: int
     distinct_days: int
-    first_seen: date
-    last_seen: date
+    first_seen: date | None
+    last_seen: date | None
     status: LeadStatus
 
 
@@ -78,7 +95,22 @@ class HabitFound(BaseModel):
     confidence: float
 
 
+class ManualCharacter(BaseModel):
+    kind: Literal["suspect", "recruit"]
+    habit: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+    name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=30)] = ""
+    portrait_key: SuspectPortrait | RecruitPortrait | None = None
+
+    @field_validator("habit", "name")
+    @classmethod
+    def valid_text(cls, value: str) -> str:
+        if "\x00" in value:
+            raise ValueError("Invalid character")
+        return value
+
+
 class Character(BaseModel):
+    archived: bool = False
     id: UUID
     lead_id: UUID
     kind: Literal["suspect", "recruit"]
@@ -101,9 +133,46 @@ class CharacterUpdate(BaseModel):
     character: Character
 
 
+class PlanDetails(BaseModel):
+    name: str = Field(default="", max_length=400)
+    purpose: Literal["Personal", "Countermeasure", "Training"] = "Personal"
+    effort: Literal["Easy", "Standard", "Stretch"] = "Standard"
+    steps: list[Annotated[str, StringConstraints(max_length=400)]] = Field(
+        default_factory=list, max_length=40
+    )
+    people: list[UUID] = Field(default_factory=list, max_length=40)
+    resource: str = Field(default="", max_length=400)
+    when: str = Field(default="", max_length=16)
+    zone: str = Field(default="UTC", max_length=80)
+
+    @field_validator("people")
+    @classmethod
+    def unique_people(cls, people: list[UUID]) -> list[UUID]:
+        if len(set(people)) != len(people):
+            raise ValueError("Duplicate character")
+        return people
+
+    @field_validator("when")
+    @classmethod
+    def valid_schedule(cls, value: str) -> str:
+        if value:
+            datetime.strptime(value, "%Y-%m-%d %H:%M")
+        return value
+
+
+class MissionCreate(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
+    minutes: int = Field(ge=0, le=240, strict=True)
+    plan: PlanDetails
+    start: bool = False
+
+
 class Mission(BaseModel):
+    plan: PlanDetails | None = None
+    paused_at: datetime | None = None
+    cancelled: bool = False
     id: UUID
-    character_id: UUID
+    character_id: UUID | None
     text: str
     status: MissionStatus
     result: MissionResult | None

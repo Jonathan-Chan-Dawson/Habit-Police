@@ -25,15 +25,16 @@ Paths below are relative to `src/`. Follow the
 
 | Change | Start here |
 | --- | --- |
-| HQ layout and Officer Bean | `features/headquarters.tsx`, `components/art/officer.tsx` |
-| Dialogue, waiting and reactions | `features/thinking.tsx`, `features/headquarters.tsx` |
-| Composer, Ask Bean, references and profile entry | `features/composer.tsx` |
-| Officer preferences and Advanced | `features/personal.tsx`, `services/preferences.ts` |
+| HQ layout and Officer Bean | `features/hq/headquarters.tsx`, `components/art/officer.tsx` |
+| Dialogue, waiting and reactions | `features/hq/thinking.tsx`, `features/hq/headquarters.tsx` |
+| Composer, Ask Bean, references and profile entry | `features/hq/composer.tsx`, `features/hq/conversation.tsx` |
+| Officer preferences and Advanced | `features/settings/personal.tsx`, `services/preferences.ts` |
 | Mood labels, colors and expressions | `components/mood.tsx` |
-| Reply and history | `features/reports.tsx` |
-| Roster and promotion animation | `features/roster.tsx`, `features/academy/rank.tsx` |
+| Reply and history | `features/dispatch/reports.tsx`, `features/dispatch/dispatch.tsx` |
+| Sound effects and music | `services/audio.ts`, `assets/audio/`, `features/settings/personal.tsx` |
+| Roster and promotion animation | `features/characters/roster.tsx`, `features/academy/rank.tsx` |
 | Draft, submit lock, recovery and account reset | `features/session.tsx` |
-| Discovery, evidence and live case files | `features/cases/` |
+| Discovery, evidence and live case files | `features/characters/` |
 | Mission briefing, runner and timer | `features/missions/`, `services/attempt.ts`, `services/timer.ts` |
 | HTTP, validation and reconciliation | `services/api.ts`, `services/wire.ts`, `services/connected.ts` |
 | Mode selection and account identity | `services/config.ts`, `services/auth.ts` |
@@ -99,6 +100,15 @@ npx expo start --web --localhost
 Check `GET /health` and `GET /reports` on that server before sending a note.
 Loopback on a physical device refers to the device itself.
 
+**Optional day skipping for local testing.** Use a disposable local database
+with `DEV_MODE=true` and the exact web origin in `CORS_ORIGINS`. From
+`backend`, run `python -m scripts.playtest` in place of the normal server.
+Set `$env:EXPO_PUBLIC_PLAYTEST = '1'` before starting Expo in local mode above.
+Open Menu → Dev tools. The test date is shared by tabs on that server.
+Advancing it grants no credit. Complete a connected mission for the suspect
+and choose “It worked” on each of three different days after a recurrence.
+Resetting the date or restarting the server leaves recorded progress intact.
+
 For shared use, the auth owner needs to pass an `account` prop to
 `SessionProvider` in `src/app/_layout.tsx`. Supply the signed-in user's
 `userId` and `getSession: () => supabase.auth.getSession()`. Update the prop on
@@ -138,7 +148,7 @@ access. This branch does not include a sign-in screen.
 - Portraits come from the server's `portrait_key`. An unknown key, or one that
   belongs to the other department, falls back to the name-based guess. XP
   remains demo-only.
-- Discovery, missions, timers and case files are live. `features/cases/` holds
+- Discovery, missions, timers and case files are live. `features/characters/` holds
   them, and `cases` in `services/connected.ts` holds the actions. The demo keeps
   its own sample case files and mission rules in `features/jail/`.
 - The original demo cases use 5 and 7 completed missions. Connected cases
@@ -153,11 +163,21 @@ See [backend schemas](../backend/app/schemas.py) for field definitions.
 
 ## HQ handoff
 
-Ask Bean uses local rules for questions, listening and editable mission proposals. A reference stays beside the draft
-until removal, confirmed submission or session reset. The review sheet
-requires a deliberate send without it. The regular report endpoint may
-record evidence. Visitor AI gets the typed note and mood with the visitor's
-key and returns a reply only. Hotline is a silent visual preview.
+File a report is the HQ default. Mood is optional. An unrated check-in sends null.
+Attachments stay out of reports. Demo and visitor chat use the local guide.
+Visitor AI still accepts a single note with optional mood for a reply only.
+
+In connected mode, Ask Bean uses the read-only /reports/ask endpoint. Adaptive adjusts to the
+message. Specific modes guide tone and suggestions. The client keeps the last six exchanges
+in session memory, sends them with the next question and lets users review selected context
+before sharing. New chat clears the active conversation.
+Save chat explicitly stores one snapshot on this device, scoped by mode and account.
+It excludes attachment records but replies may mention their details. Use the picker to
+restore or delete the copy. Never use a shared device for sensitive notes. Draft report copies the user's words for
+review without submitting. Suggested missions open for review. Connected plans save only after approval.
+Live failures offer retry or local guidance. Hotline is a silent visual preview.
+
+An optional loopback visitor adapter can advertise `GET /api/preview-status` with `{ready:true}` and handle `POST /api/preview-reply` with a server-side key. Require the preview host, exact same origin and `X-Habit-Preview: 1`. Keep these development routes off shared deployments.
 
 Proposed read-only exchange for Tayyab (fixture only, no endpoint enabled)
 
@@ -195,7 +215,7 @@ forward. No additional database migration or backend route is required beyond PR
 
 ### Integration boundaries
 
-- [Identity](src/features/cases/identity.tsx) displays the connected and guided
+- [Identity](src/features/characters/identity.tsx) displays the connected and guided
   case artwork. Each image sheet uses later, snooze, cloud and scroll in
   reading order. Keep portrait keys stable when updating sheets. The existing
   picker and recruit illustrations stay with the roster components.
@@ -235,8 +255,8 @@ The measured HQ viewport excludes that space.
 
 ### Pass 2 · Records
 
-The shared Clues and Timeline views in `features/cases/dossier.tsx` use
-`features/cases/evidence.ts` to count distinct source reports and dates
+The shared Clues and Timeline views in `features/characters/dossier.tsx` use
+`features/characters/evidence.ts` to count distinct source reports and dates
 within one character and clue. Wire evidence keeps the source ID, report
 date, timestamp and timezone when available. Missing reports stay explicitly
 unavailable. Demo group labels are fixture annotations. Live evidence has no
@@ -246,15 +266,29 @@ IDs, status and revision. Server clean-day qualification needs review before
 claiming unrelated dates prove improvement. Rank thresholds match rules.py.
 
 ### V3 · Missions
-Create in Dispatch or review a profile suggestion. Opening a tab does not start an attempt. Local plans, timers, steps, notes, group roles and due dates clear on reload. Only the unchanged daily Jail assignment counts for demo case progress. Practice XP remains separate. Connected missions use existing single-member start/result calls. Remix and Replay create independent session drafts. A connected result requires an explicit rating.
+Review an AI suggestion or create a plan from Dispatch. In connected mode Save and Start
+submit the approved plan once, including ordered characters, checklist, duration,
+schedule, effort and resource. The primary character receives progression. Personal
+plans save without case credit. Remix and Replay open new drafts. The original
+assignment queue continues independently. The server persists pause, resume, cancel
+and results. Checkmarks, unapproved drafts and standing orders remain session-only.
+Demo attempts stay local. The daily demo Jail assignment retains its own rules.
 
-For persistence, agree with Tayyab on a versioned plan snapshot, ordered authorized participants, one attempt ID per replay, due instant and zone, pause intervals, checklist and terminal state independent of rating. Require revision checks and a replay-safe result write before enabling sync or automatic retries.
+A regular check-in can lead to an optional investigation. Failed or partial attempts
+offer Adjust with Bean. Approve the context before sending. No second AI call runs
+just because a report or result was saved.
+
+### Sound & music
+
+Audio uses expo-audio for playback only. The original cues and loops live in
+`assets/audio`. Effects default to 60% and music to 35%. Music starts off each session and stops
+in the background. Settings persist effect and music volume choices locally.
 
 ### V3 · Dispatch
 Expand Missions to see all assignments or history. Police Report counts distinct nonvisitor entries over the last seven local calendar days in the loaded page. Helpful means worked divided by rated attempts. Partly and negative results stay in the denominator. Cancellations are excluded. Standing orders clear on reload. Forget removes only the order. Case History follows source IDs and marks missing sources. Connected lists need server pagination beyond 50 records.
 
 ### Return and recovery
-In demo, file “I daydreamed during class today.” Confirm a new occurrence only if it happened. A contained or closed demo profile also offers manual confirmation. Review the recovery suggestion, try it, rate it helpful and explicitly confirm containment. Case History preserves the earlier milestones and the linked attempt. Pins and demo transitions clear on reload. Demo badges use levels 3, 5 and 7 for cosmetic rank bands. Connected badges use the exact returned rank.
+In demo, file “I daydreamed during class today.” Confirm a new occurrence only if it happened. A contained or closed demo profile also offers manual confirmation. Review the recovery suggestion, try it, rate it helpful and explicitly confirm containment. Case History preserves the earlier milestones and the linked attempt. Watchlist selections, custom suspects and recruits, and demo transitions clear on reload. Connected rosters support discovery and manual creation. Manage archives or restores files across sessions. Archiving hides roster shortcuts while keeping evidence, missions and progression active. Demo changes reset on reload. Demo badges use levels 3, 5 and 7 for cosmetic rank bands. Connected badges use the exact returned rank.
 
 Connected transitions still rely on server analysis. Tayyab should gate recurrence on an owned, confirmed current incident, reject historical mentions, and avoid treating unrelated notes as clean days. Persist a recovery link to the incident and allow one confirmation per cycle. No frontend-only event changes a server case.
 
@@ -266,17 +300,34 @@ Start from `habit-police-v3` on Node 24. Run `npm ci`, set `EXPO_PUBLIC_REPORT_M
 
 - **Public web · hold for review.** Jonathan and Hnhle should check physical phone keyboard, Back, text scaling, safe areas, screen reader focus and signed-out access on the approved URL. After review, repeat type, lint, tests and the all-platform export described above on the chosen commit.
 - **Connected demo · blocked.** Tayyab should verify HTTPS, allowed origin, DEV_MODE off, two actual accounts, a revoked reference, one consented provider reply, restart and read-back. Verify a lost acknowledgement by reconciliation before retrying. Keep visitor replies separate.
-- **Progression · high priority.** In `backend/app/repositories/reports.py`, `count_clean_days` unions all unflagged user report dates with helpful case mission dates. Reproduce by promoting a suspect and filing unrelated reports on three later days. Today they can cause containment. The existing tests explicitly encode this behavior. Agree on a case-specific affirmative check-in or worked attempt, de-duplicate local days, and update the tests with the backend owner. Test third-person, historical, negated, hypothetical and sensitive notes against a previously closed case. Confirm recurrence only from a new first-person incident, then verify recontainment and preserved events.
+- **Progression.** Only distinct days with a successful server mission for that suspect after its last sighting count toward containment. Previously earned statuses and history remain intact. Test mixed and negated reports against the configured provider.
 - **Recording and submission · hold.** Jonathan and Trinh should confirm track, credits, asset rights, event dates, team list, judge access to the exact source and an independently verified AI segment. Keep a backup recording with synthetic data and a public video under three minutes. Check signed-out playback and the final receipt. No submission or deployment is part of this review.
 
 ### Two-minute walkthrough
 
-1. First 15 seconds — Show how losing focus can derail a study session. Identify the preloaded fictional history.
+1. First 15 seconds — At HQ, say “Even our detective gets distracted.” Tap Bean at a brisk pace for 6–8 seconds. Watch the counter appear at 15, then stop at 25 for the fake mustache and “Bean? Never heard of him.” Let Bean reset for 2.8 seconds while introducing the study problem and fictional history. Use Moderate or High humor with an empty draft and no mood or references selected.
+
+   **Optional encore** — Keep tapping through 40 (sleepy), 50 (gold), 60 (badge joke), 75 (gold sunglasses) and 90 (crown joke). Stop at 100 and give the audience a few seconds to see the crown. It stays still for 8 seconds after the last tap. Extra taps advance the gold counter and restart the hold. All earlier reactions reset after 2.8 seconds.
 2. Through 35 seconds — In demo, send “I kept scrolling” and explicitly open the case. This is a scripted discovery. Use a third distinct day only if a prepared connected fixture actually contains two earlier days.
 3. Through 55 seconds — Open Snooze Bandit, inspect Slow mornings and correct an interpretation. The original entries remain intact.
 4. Through 80 seconds — Review the alarm plan, add Captain Focus, preview Make smaller and approve the draft. Show the session label.
 5. Through 100 seconds — Start, pause and resume from Training, then finish in Dispatch. Disclose any cut and record only a genuine trial.
 6. Through 125 seconds — Open Why this and Case History. Show the outcome and an approved standing order. Do not imply session memory survives reload. For a recovery variation, follow Return and recovery above.
+
+### Sound check for the demo
+
+In Settings → Sound & music, start with **Sound effects 60%** and **Music volume 35%**. Pick Stakeout or Lamplight, then tap **Preview effect** to hear the clue over the music. For narration, try music at 20%. Both sliders save independently on this device. Zero mutes that channel. HQ radio starts Off each session.
+
+- **Buttons and navigation** — Tap Jail, HQ and Academy. Shared buttons, tabs and saves use a quiet, dry click. A specific cue takes its place for actions such as opening a file. Clicks less than 300 ms apart play at 75% of their usual gain. Rapid taps do not affect rewards. Level-ups use a softer snap and badges play at a lower volume.
+- **Modes and Hotline** — Switch Report → Ask Bean, open Adaptive and choose Just listen. Open the handset for a radio chirp, then close for a soft release click. It’s a preview with no live call. The paperclip uses the file sound. Menu, Dispatch and Expand use a quieter header click. Back, Close and Compact use a distinct release click.
+- **Bean** — Tap once for a pop. Listen for the reply at 3, clue at 5, radio at 10, success at 15, shades at 20 and undercover chirp at 25. Stop there for the short demo. For the encore, listen for the pause at 40, promotion snap at 50, shades again at 75 and badge at 100. The jokes at 60 and 90, taps between reactions and taps past 100 use the same light click. Extra taps extend the 8-second hold without replaying the reward or bounce.
+- **Academy** — Open Captain Focus → Training → Log practice today. In a fresh demo, 75 XP plus 25 triggers the level-up snap. Try Inspector Bookworm for regular practice. Training everyone earns a badge unless the final practice also levels up. Connected promotions use the snap when the server confirms a rank change.
+- **Jail** — Open Captain Cloudhead → Report a return → Confirm recurrence in the fictional demo. Listen for the jailbreak cue. Start the recovery, finish it, choose It worked and record the result. Close Dispatch and confirm containment to hear the bolt. All suspects share the same cues. New files and closed cases earn a badge, inspecting a stage ticks and changing a portrait uses the button click.
+- **Dispatch** — Switch Missions → Police Report → Case History. File a report, listen for a reply or clue, then confirm discovery. Start, pause, resume, check a step and submit feedback. Progress takes priority over the normal completion cue.
+
+**Mute check** — Leave a track playing and set effects to 0%. Tap Bean, then restore effects to 60%. Turn music down to 0% and preview the effect alone. Return music to 35% and select Off to stop the radio.
+
+**For contributors** — Audio lives in `frontend/assets/audio/`. Use `ui/` for buttons and files, `hq/` for Bean and Hotline, `cases/` for clues and Jail, `missions/` for attempts, `rewards/` for milestones and `music/` for loops. Use lowercase names with hyphens. Register each asset and its maximum gain in `frontend/src/services/audio.ts`. Reuse cues by action across characters. Older Off, Soft and Full choices migrate to zero, the channel default and 100% respectively.
 
 ### Devpost working copy
 

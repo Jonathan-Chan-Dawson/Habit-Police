@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Animated, Image, Platform, View } from 'react-native';
+import { Animated, Platform, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 import { Insignia } from '@/components/art/symbols';
-import { Label, center, row } from '@/components/ui';
+import { Label, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import type { Rank, Recruit } from '@/services/precinct';
 
@@ -98,23 +98,5 @@ export function Promotion({
         </Label>
       </View>
     </Animated.View>
-  );
-}
-export function EmptyAcademy() {
-  return (
-    <View style={[center, { paddingVertical: 34, gap: 12 }]}>
-      <Image
-        accessibilityLabel="Academy officer"
-        source={require('@/assets/images/officer.png')}
-        resizeMode="contain"
-        style={{ width: 106, height: 144 }}
-      />
-      <Label weight="heavy" size={22}>
-        Ready for the first recruit
-      </Label>
-      <Label style={{ textAlign: 'center', maxWidth: 290 }} color={colors.muted}>
-        Report the habits you’re practicing at HQ. Recruits will appear here as they join.
-      </Label>
-    </View>
   );
 }

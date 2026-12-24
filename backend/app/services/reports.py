@@ -88,6 +88,7 @@ def _ai_payload(conn: Connection, user_id: UUID, body: ReportCreate, today: date
         "open_missions": [
             {"id": m["id"], "character_id": m["character_id"], "text": m["text"]}
             for m in missions.list_for_user(conn, user_id, "open")
+            if m["plan"] is None
         ],
         "recent_reports": reports.recent_for_ai(conn, user_id),
     }
@@ -153,6 +154,10 @@ def _save_analyzed(
     updates = []
     for character in cast:
         seen = character["lead_id"] in found
+        # Silence about a suspect is neither a setback nor a successful check-in.
+        # A reported mission result is processed separately below.
+        if character["kind"] == "suspect" and not seen:
+            continue
         update = progress.advance(
             conn,
             user_id,
@@ -204,9 +209,13 @@ def _resolve_habits(
         quote = find_quote(text, habit.quote)
         if habit.confidence < settings.min_confidence or not key or quote is None:
             continue
-        lead = by_id.get((habit.matches_existing_id or "").strip().lower())
-        if lead is None or lead["kind"] != habit.kind:
-            lead = by_key.get((key, habit.kind))
+        # A model can repeat the first ID for two different actions. An exact known
+        # key wins over that ID. Keep ID matching for paraphrases of a known habit.
+        lead = by_key.get((key, habit.kind))
+        if lead is None:
+            matched = by_id.get((habit.matches_existing_id or "").strip().lower())
+            if matched and matched["kind"] == habit.kind:
+                lead = matched
         if lead is None:
             lead = leads.insert(
                 conn, user_id, habit_key=key, label=habit.label, kind=habit.kind, day=today
@@ -239,7 +248,8 @@ def _finish_missions(
     done, updates = [], []
     for outcome in outcomes:
         mission = open_missions.pop(outcome.mission_id.strip().lower(), None)
-        if mission is None:
+        # Custom missions require explicit feedback, never inferred credit.
+        if mission is None or mission["plan"] is not None:
             continue
         finished, changed = mission_service.finish(
             conn, user_id, mission, outcome.result, today, settings, report_id

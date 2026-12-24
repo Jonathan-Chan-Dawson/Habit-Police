@@ -55,6 +55,26 @@ const seed: Snapshot = {
       tip: 'Keep a scrap of paper nearby to park a stray idea.',
     },
     {
+      id: 'midnight',
+      portrait: 'mugshot-cat',
+      kind: 'jail',
+      name: 'The Midnight Prowler',
+      habit: 'Staying up late',
+      stage: 'Investigating',
+      quote: 'The night shift needs me.',
+      tip: 'Set a wind-down alarm and dim the lights when it rings.',
+    },
+    {
+      id: 'cart',
+      portrait: 'mugshot-rabbit',
+      kind: 'jail',
+      name: 'The Cart Hopper',
+      habit: 'Impulse buying',
+      stage: 'Closed',
+      quote: 'Free shipping is my alibi.',
+      tip: 'Park the item on a wish list until tomorrow.',
+    },
+    {
       id: 'focus',
       portrait: 'focus',
       kind: 'academy',
@@ -105,6 +125,32 @@ const seed: Snapshot = {
       quote: 'Every step counts.',
       ability: 'Warm Up',
       tip: 'Take a short walk while your tea brews.',
+    },
+    {
+      id: 'tidy',
+      portrait: 'academy-raccoon',
+      kind: 'academy',
+      name: 'Cadet Tidy',
+      habit: 'Clearing the desk',
+      source: 'demo',
+      level: 1,
+      xp: 8,
+      quote: 'Every pen accounted for.',
+      ability: 'Clean Sweep',
+      tip: 'Return three things to their homes after work.',
+    },
+    {
+      id: 'fresh',
+      portrait: 'academy-sloth',
+      kind: 'academy',
+      name: 'Chief Evergreen',
+      habit: 'Morning walks',
+      source: 'demo',
+      level: 8,
+      xp: 84,
+      quote: 'Slow patrol. Sharp eyes.',
+      ability: 'Foot Patrol',
+      tip: 'Put your shoes by the door before bed. Walk one block after breakfast.',
     },
   ],
 };
@@ -201,9 +247,9 @@ export function createDemo(): PrecinctService {
     async submit({ text, mood }, previous) {
       const id = String(++nextId);
       const flagged=sensitive(text);const reply = flagged?support:
-        mood <= 1
+        mood !== null && mood <= 1
           ? 'Thanks for checking in. Take things at your own pace today.'
-          : mood >= 4
+          : mood !== null && mood >= 4
             ? 'Glad to hear from you, Detective. I’ve saved your note.'
             : 'Got it, Detective. Your note is in the session log.';
       const report = { id, text, mood, reply, flagged, createdAt: new Date().toISOString() };

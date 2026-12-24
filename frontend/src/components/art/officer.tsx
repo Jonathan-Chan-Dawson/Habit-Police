@@ -7,8 +7,10 @@ export function Officer({
   size,
   happy,
   motion,
+  reaction,
   thinking = false,
 }: {
+  reaction?: 'wink' | 'laugh' | 'startled' | 'dizzy' | 'shades' | 'stars' | 'disguise' | 'sleepy' | 'gold' | 'vip' | 'crown';
   thinking?: boolean;
   size: number;
   happy: boolean;
@@ -24,22 +26,40 @@ export function Officer({
     return () => clearTimeout(id);
   }, [motion, blink]);
   const ink = '#17253d';
+  const startled = reaction === 'startled';
+  const dizzy = reaction === 'dizzy';
+  const shades = reaction === 'shades' || reaction === 'disguise' || reaction === 'vip';
+  const gold = reaction === 'gold' || reaction === 'vip' || reaction === 'crown';
   return (
     <View
       accessible
       accessibilityLabel={
-        thinking
-          ? 'Officer Bean thinking'
-          : happy
-            ? 'Officer Bean grinning'
-            : 'Officer Bean smiling'
+        reaction
+          ? 'Officer Bean ' + {
+              wink: 'winking',
+              laugh: 'laughing',
+              startled: 'surprised',
+              dizzy: 'dizzy',
+              shades: 'wearing sunglasses',
+              stars: 'starry-eyed',
+              disguise: 'in disguise',
+              sleepy: 'dozing off',
+              gold: 'wearing a golden uniform',
+              vip: 'wearing gold sunglasses',
+              crown: 'wearing a crown',
+            }[reaction]
+          : thinking
+            ? 'Officer Bean thinking'
+            : happy
+              ? 'Officer Bean grinning'
+              : 'Officer Bean smiling'
       }
     >
       <Svg width={size} height={size} viewBox="0 0 280 280">
         <Defs>
           <LinearGradient id={'hat' + id} x1="0%" y1="0%" x2="0%" y2="100%">
-            <Stop stopColor="#528ef7" />
-            <Stop offset="1" stopColor="#2451b2" />
+            <Stop stopColor={gold ? '#fff59d' : '#528ef7'} />
+            <Stop offset="1" stopColor={gold ? '#ed8b0c' : '#2451b2'} />
           </LinearGradient>
           <LinearGradient id={'skin' + id} x1="0%" y1="0%" x2="0%" y2="100%">
             <Stop stopColor="#ffddaa" />
@@ -86,18 +106,47 @@ export function Officer({
           <G key={String(flip)} transform={flip ? 'translate(280 0) scale(-1 1)' : undefined}>
             <Path
               d={
-                thinking && flip
-                  ? 'M81 130Q92 115 106 125'
-                  : happy
-                    ? 'M81 134Q92 122 106 128'
-                    : 'M81 137Q91 127 105 132'
+                startled
+                  ? 'M80 128Q92 114 106 125'
+                  : thinking && flip
+                    ? 'M81 130Q92 115 106 125'
+                    : happy
+                      ? 'M81 134Q92 122 106 128'
+                      : 'M81 137Q91 127 105 132'
               }
               stroke="#583736"
               strokeWidth="6"
               strokeLinecap="round"
               fill="none"
             />
-            {motion && blink ? (
+            {reaction === 'sleepy' ? (
+              <Path d="M79 161Q94 176 109 161" stroke={ink} strokeWidth="6" strokeLinecap="round" fill="none" />
+            ) : reaction === 'stars' || gold ? (
+              <>
+                <Circle cx="94" cy="163" r="21" fill={ink} />
+                <Star x={94} y={163} size={17} color="#ffcc46" />
+                <Star x={94} y={162} size={10} color="#fff5bb" />
+                <Star x={26} y={137} size={9} color="#ffcc46" />
+                <Star x={38} y={122} size={5} color="#fff5bb" />
+              </>
+            ) : shades ? (
+              <>
+                <Path d="M44 147L59 151M121 154Q131 148 141 151" stroke={ink} strokeWidth="7" />
+                <Path d="M56 144Q90 138 127 144L124 165Q122 185 94 185Q65 185 61 168Z" fill="#121c33" stroke={gold ? '#e79919' : ink} strokeWidth="5" />
+                <Path d="M73 166L90 149M86 170L107 149" stroke={gold ? '#ffe087' : '#769fd7'} strokeWidth="5" strokeLinecap="round" />
+              </>
+            ) : dizzy ? (
+              <>
+                <Circle cx="94" cy="163" r="21" fill="#fff8e9" />
+                <Path d="M94 163c-3 -4 4 -8 7 -3c6 11 -13 17 -18 5c-7 -18 22 -25 27 -5c5 20 -27 28 -34 5" fill="none" stroke={ink} strokeWidth="4.5" strokeLinecap="round" />
+              </>
+            ) : startled ? (
+              <>
+                <Circle cx="94" cy="163" r="20" fill="#fff" />
+                <Circle cx="94" cy="163" r="10" fill={ink} />
+                <Circle cx="91" cy="159" r="3" fill="#fff" />
+              </>
+            ) : reaction === 'laugh' || (reaction === 'wink' && flip) || (!reaction && motion && blink) ? (
               <Path
                 d="M80 166Q93 154 106 166"
                 stroke={ink}
@@ -121,7 +170,17 @@ export function Officer({
             />
           </G>
         ))}
-        {thinking ? (
+        {reaction === 'disguise' ? (
+          <Path d="M140 189C123 170 111 209 91 187C93 210 122 214 140 200C158 214 187 210 189 187C169 209 157 170 140 189Z" fill="#482934" stroke={ink} strokeWidth="3" />
+        ) : reaction === 'sleepy' ? (
+          <Ellipse cx="140" cy="201" rx="8" ry="6" fill="#532f39" />
+        ) : dizzy ? (
+          <Path d="M121 199q5 -11 12 0t13 0t13 0" stroke={ink} strokeWidth="5" fill="none" strokeLinecap="round" />
+        ) : shades ? (
+          <Path d="M121 197Q143 205 159 190" stroke={ink} strokeWidth="5" fill="none" strokeLinecap="round" />
+        ) : startled ? (
+          <Ellipse cx="140" cy="200" rx="9" ry="12" fill="#532f39" />
+        ) : thinking ? (
           <Ellipse cx="150" cy="193" rx="9" ry="5" fill="#532f30" />
         ) : happy ? (
           <>
@@ -145,7 +204,7 @@ export function Officer({
         />
         <Path
           d="M39 54L129 18Q140 14 151 18L241 54"
-          stroke="#80b5ff"
+          stroke={gold ? '#fffbd8' : '#80b5ff'}
           strokeWidth="5"
           fill="none"
           strokeLinecap="round"
@@ -172,6 +231,26 @@ export function Officer({
         />
         <Star x={140} y={54} color="#b96518" size={19} />
         <Star x={140} y={52} color="#fff3b3" size={16} />
+        {reaction === 'crown' && (
+          <G strokeLinejoin="round">
+            <Path d="M51 23L101 45L140 8L179 45L229 23L212 83Q140 68 68 83Z" fill="#ffcd42" stroke={ink} strokeWidth="5" />
+            <Path d="M69 73Q140 58 211 73" fill="none" stroke="#d78013" strokeWidth="5" />
+            <Path d="M140 26L155 44L140 62L125 44Z" fill="#ec4563" stroke="#fff6b2" strokeWidth="4" />
+            {[52, 140, 228].map((x) => (
+              <Circle key={x} cx={x} cy={x === 140 ? 9 : 23} r={6} fill="#fff4aa" stroke={ink} strokeWidth="3" />
+            ))}
+          </G>
+        )}
+        {reaction === 'sleepy' && (
+          <Path d="M228 109h12l-12 12h12M241 82h16l-16 17h16M248 48h22l-22 22h22" fill="none" stroke="#c4e9ff" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+        )}
+        {gold && [27, 253].map((x) => (
+          <G key={x}>
+            <Star x={x} y={35} color="#ffd447" size={16} />
+            <Star x={x} y={236} color="#fff8b8" size={12} />
+            <Path d={`M${x} 70l6 10m-12 113l8 6`} stroke="#ff8667" strokeWidth="6" strokeLinecap="round" />
+          </G>
+        ))}
         {[
           [17, 109, 9],
           [256, 185, 8],

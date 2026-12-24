@@ -6,8 +6,8 @@ import { Promotion } from '@/features/academy/rank';
 import type { Update } from '@/services/precinct';
 
 const copy = {
-  contained: ['CASE CONTAINED', 'is under control. Keep it up to close the case.', '#e7b45a'],
-  closed: ['CASE CLOSED', 'is back on the shelf. Your case notes are safe.', '#63d7ab'],
+  contained: ['CASE CONTAINED', 'is back in custody.', '#e7b45a'],
+  closed: ['CASE CLOSED', 'is off the board.', '#63d7ab'],
   jailbreak: ['JAILBREAK', 'is back. We know more this time.', '#ff8f78'],
 } as const;
 
@@ -25,8 +25,8 @@ export function UpdateCard({
     ) : null;
   const [title, text, color] = copy[event];
   return (
-    <View style={[row, { padding: 14, borderRadius: 16, backgroundColor: palette.jail.panel }]}>
-      <CasePortrait member={member} size={52} />
+    <View style={[row, { padding: 10, borderRadius: 16, backgroundColor: palette.jail.panel }]}>
+      <CasePortrait member={member} size={42} />
       <View style={{ flex: 1 }}>
         <Label size={12} weight="heavy" color={color}>
           {title}

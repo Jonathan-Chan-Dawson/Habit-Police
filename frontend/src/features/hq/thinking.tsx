@@ -17,14 +17,14 @@ export const dialogue = {
   ],
   tap: ['Yes, Detective?', 'Fingerprint received, Detective.', 'Still here. Hat slightly lower.'],
   repeat: [
-    'Another print for the same tiny file.',
-    "I'm going to need a tiny windshield wiper.",
-    'The forehead has declined further comment.',
+    'That tickles, Detective.',
+    "My hat felt that!",
+    'Easy on the badge!',
     'Fingerprint match. Still you.',
   ],
   Mission: ['How much time can we commandeer?', 'One small assignment. Minimal paperwork.'],
   Listen: ['I’m listening.', 'Take your time.'],
-  Backup: ['One small step?', 'We can start small.'],
+  General: ['What’s on your mind?', 'You talk. I’ll follow the clues.'],
   Advice: ["Let's find the part that feels hardest.", 'Want a practical idea or a minute to talk?'],
   Investigate: ['What happened just before that?', "Let's check my theory against yours."],
   voice: [
@@ -44,13 +44,28 @@ export const dialogue = {
 export function Pondering({
   active,
   motion,
+  taps,
   children,
 }: {
   active: boolean;
   motion: boolean;
+  taps: number;
   children: ReactNode;
 }) {
   const [sway] = useState(() => new Animated.Value(0));
+  const [kick] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!motion || !taps) {
+      kick.setValue(0);
+      return;
+    }
+    kick.setValue((taps % 2 ? 1 : -1) * Math.min(1, 0.4 + taps * 0.12));
+    const bounce = Animated.spring(kick, {
+      toValue: 0, friction: 4, tension: 180, useNativeDriver: native,
+    });
+    bounce.start();
+    return () => bounce.stop();
+  }, [kick, motion, taps]);
   useEffect(() => {
     if (!active || !motion) return;
     const step = (toValue: number) =>
@@ -71,7 +86,11 @@ export function Pondering({
   const between = (low: string, high: string) =>
     sway.interpolate({ inputRange: [-1, 1], outputRange: [low, high] });
   return (
-    <Animated.View style={{ transform: [{ rotate: between('-3deg', '3deg') }] }}>
+    <Animated.View style={{ transform: [
+      { rotate: between('-3deg', '3deg') },
+      { rotateZ: kick.interpolate({ inputRange: [-1, 1], outputRange: ['-9deg', '9deg'] }) },
+      { translateY: kick.interpolate({ inputRange: [-1, 0, 1], outputRange: [-8, 0, -8] }) },
+    ] }}>
       {children}
     </Animated.View>
   );

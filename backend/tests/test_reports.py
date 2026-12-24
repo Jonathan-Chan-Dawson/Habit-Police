@@ -144,3 +144,62 @@ def test_find_quote_returns_the_reports_own_words():
 
 def test_normalize_key():
     assert normalize_key(" Late-Night  Scrolling! ") == "late_night_scrolling"
+
+
+def test_mixed_actions_are_not_merged_by_a_repeated_match_id(world):
+    world.report(
+        habit("scrolling"),
+        habit("daydreaming", quote="daydreaming"),
+        text="scrolling and daydreaming",
+    )
+    first = next(lead for lead in world.leads() if lead["habit_key"] == "scrolling")
+    result = world.report(
+        habit("scrolling", match=first["id"]),
+        habit("daydreaming", quote="daydreaming", match=first["id"]),
+        text="daydreaming and scrolling",
+    )
+    assert {h["habit_key"] for h in result["habits_found"]} == {"scrolling", "daydreaming"}
+    assert [lead["evidence_count"] for lead in world.leads()] == [2, 2]
+
+
+def test_ask_is_read_only(world):
+    from app.ai.models import Guidance
+
+    world.model.analysis = Guidance(reply="Start tiny.", goal="Open your book", minutes=1)
+    question = {"mode": "Advice", "text": "Help me study", "answers": []}
+    response = world.client.post("/reports/ask", json=question)
+    assert response.status_code == 200
+    assert response.json()["minutes"] == 1
+    assert json.loads(world.model.calls[-1][1][1].content) == question
+    assert world.client.get("/reports").json() == []
+    assert world.leads() == []
+    assert (
+        world.client.post("/reports/ask", json={**question, "mode": "unknown"}).status_code == 422
+    )
+
+
+def test_optional_mood_and_chat_context(world):
+    from app.ai.models import Guidance
+
+    world.analysis(response_type="reply_only")
+    result = world.client.post("/reports", json={"text": "I read today"})
+    assert result.status_code in (200, 201)
+    assert world.client.get("/reports").json()[0]["mood"] is None
+    world.model.analysis = Guidance(
+        reply="A clue!", question="When?", choices=["Morning"], goal="", minutes=0
+    )
+    body = {
+        "text": "What happened?",
+        "mode": "General",
+        "answers": [],
+        "context": ["Reading"],
+        "history": [{"note": "Hi", "reply": "Hello"}],
+    }
+    response = world.client.post("/reports/ask", json=body)
+    assert response.json()["choices"] == ["Morning"]
+    assert json.loads(world.model.calls[-1][1][1].content) == body
+    assert len(world.client.get("/reports").json()) == 1
+    assert (
+        world.client.post("/reports/ask", json={**body, "history": body["history"] * 7}).status_code
+        == 422
+    )

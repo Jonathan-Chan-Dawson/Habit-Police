@@ -121,6 +121,9 @@ export function Identity({ member, compact = false }: { member: Member; compact?
         </Label>
         <Label color="#614936" size={14}>
           {member.habit}
+          {member.kind === 'jail' &&
+            !!member.cleanDays &&
+            ' · ' + member.cleanDays + (member.cleanDays === 1 ? ' clean day' : ' clean days')}
         </Label>
       </View>
     </View>

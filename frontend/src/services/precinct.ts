@@ -16,6 +16,7 @@ export type Portrait =
   | 'academy-cat'
   | 'academy-rabbit';
 type Character = {
+  archived?: boolean;
   leadId?: string;
   id: string;
   portrait: Portrait;
@@ -60,7 +61,14 @@ export type LocalAttempt = {
   note?: string;
   difficulty?: number;
 };
+export type ApprovedPlan = Omit<
+  Plan,
+  'id' | 'revision' | 'daily' | 'recovery' | 'people' | 'objective' | 'minutes'
+> & { people: string[] };
 export type Mission = {
+  plan?: ApprovedPlan;
+  cancelled?: boolean;
+  pausedAt?: string;
   local?: LocalAttempt;
   id: string;
   memberId: string;
@@ -108,7 +116,7 @@ export type CaseEvent = {
   summary: string;
 };
 export type Mood = 0 | 1 | 2 | 3 | 4 | 5;
-export type Intent = 'Listen' | 'Backup' | 'Mission' | 'Advice' | 'Investigate';
+export type Intent = 'Listen' | 'General' | 'Mission' | 'Advice' | 'Investigate';
 // Display only. Never mix historical context into a new report.
 export type DraftReference = {
   kind: 'suspect' | 'recruit' | 'mission' | 'report';
@@ -122,13 +130,13 @@ export function addReference(items: DraftReference[], item: DraftReference) {
   return items.some((r) => referenceKey(r) === referenceKey(item)) ? items : [...items, item];
 }
 
-export type ReportInput = { text: string; mood: Mood; timezone: string };
+export type ReportInput = { text: string; mood: Mood | null; timezone: string };
 export type Report = {
   visitor?: boolean;
   day?: string;
   id: string;
   text: string;
-  mood: Mood;
+  mood: Mood | null;
   createdAt: string;
   reply: string;
   flagged: boolean;
@@ -177,7 +185,21 @@ export type PendingWrite = {
   response?: OfficerResponse;
 };
 // What the user can do with a case. The guided demo uses the same contract. All are safe to repeat.
+export type MissionControl = 'pause' | 'resume' | 'cancel';
+export type ManualCharacter = {
+  kind: 'suspect' | 'recruit';
+  habit: string;
+  name: string;
+  portrait_key: Portrait;
+};
 export interface CaseActions {
+  archiveCharacter?(id: string, archived: boolean): Promise<Member>;
+  createCharacter?(body: ManualCharacter): Promise<Member>;
+  suggestCharacter?(
+    body: Pick<ManualCharacter, 'kind' | 'habit'>,
+  ): Promise<{ name: string; portrait_key: Portrait }>;
+  approve?(plan: Plan, start: boolean, key: string): Promise<Mission>;
+  control?(id: string, action: MissionControl): Promise<Mission>;
   dossier(memberId: string): Promise<Dossier>;
   promote(leadId: string): Promise<Refresh & { member: Member; assigned?: Mission[] }>;
   dismiss(leadId: string): Promise<Refresh>;
@@ -187,7 +209,25 @@ export interface CaseActions {
     result: MissionResult,
   ): Promise<Refresh & { next?: Mission; updates: Update[] }>;
 }
+export type BeanTurn = { mode?: Intent; note: string; answer: Guidance };
+export type BeanQuestion = {
+  text: string;
+  mode: Intent;
+  answers: string[];
+  style?: string;
+  context?: string[];
+  history?: { note: string; reply: string; question?: string }[];
+};
+export type Guidance = {
+  steps?: string[];
+  question?: string;
+  choices?: string[];
+  reply: string;
+  goal: string;
+  minutes: number;
+};
 export interface PrecinctService {
+  ask?: (question: BeanQuestion, signal: AbortSignal) => Promise<Guidance>;
   cases?: CaseActions;
   mode: 'demo' | 'local' | 'shared' | 'test';
   load(): Promise<Snapshot>;

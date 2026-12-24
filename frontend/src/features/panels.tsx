@@ -1,6 +1,6 @@
-import { DepartmentPreview } from './headquarters';
-import { ContextPicker, ComposerPanel } from './composer';
-import { CasePortrait } from './cases/identity';
+import { Hotline, DepartmentPreview } from './hq/headquarters';
+import { ContextPicker, ComposerPanel } from './hq/composer';
+import { Dispatch } from './dispatch/dispatch';
 import { router } from 'expo-router';
 import {
   useWindowDimensions,
@@ -13,169 +13,74 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/art/symbols';
-import { Original, Conversation, Reply, ReportHistory } from './reports';
+import { Conversation } from './hq/conversation';
+import { Reply } from './dispatch/reports';
 import { Button, Label, ListLink, Segments, row, center } from '@/components/ui';
 import { colors, column } from '@/constants/precinct';
 import { sections, useSession } from './session';
-import { VisitorAccess } from './visitor-access';
-import { Action, wrap, MissionEditor } from './missions/mission-editor';
-import { LeadCard, Reveal } from './cases/lead-card';
-import { MissionCard, MissionLibrary, MissionOutcome } from './missions/mission-card';
+import { VisitorAccess } from './settings/visitor-access';
+import { MissionEditor } from './missions/mission-editor';
+import { Reveal } from './characters/lead-card';
 
-function Dispatch() {
-  const { panel, setPanel, data, expanded } = useSession();
-  if (!data) return <Label>Reconnect to load reports.</Label>;
-  if (!panel) return null;
-  return (
-    <View style={{ gap: 16 }}>
-      {panel === 'Missions' && <MissionOutcome />}
-      {panel === 'Missions' &&
-        data.leads.map((lead) => (
-          <LeadCard key={lead.id} lead={lead} onOpen={() => setPanel(undefined)} />
-        ))}
-      {panel === 'Missions' && <MissionLibrary compact={!expanded} />}
-      {panel === 'Police Report' && <ReportHistory />}
-      {panel === 'Case History' && <CaseHistory />}
-    </View>
-  );
-}
-function CaseHistory() {
-  const {
-    caseLog,
-    roster,
-    missions,
-    setPanel,
-    connected,
-    data,
-    historyFilter,
-    filterHistory,
-    selectedEvent,
-    selectEvent,
-  } = useSession();
-  const events = caseLog.filter(
-    (e) => historyFilter === 'All' || (historyFilter === 'Missions' ? e.mission : !e.mission),
-  );
-  const day = (at?: string) =>
-    at
-      ? new Date(at).toLocaleDateString(undefined, {
-          weekday: 'short',
-          month: 'short',
-          day: 'numeric',
-          year: 'numeric',
-        })
-      : 'Earlier sample events';
-  return (
-    <View style={{ gap: 10 }}>
-      <View style={wrap}>
-        {(['All', 'Cases', 'Missions'] as const).map((v) => (
-          <Action
-            title={v}
-            key={v}
-            primary={historyFilter === v}
-            onPress={() => filterHistory(v)}
-          />
-        ))}
-      </View>
-      <Label size={13} color={colors.muted}>
-        {connected
-          ? 'Latest 50 events plus session activity'
-          : 'Demo · This session and sample events'}
-      </Label>
-      {!events.length && <Label>No events here yet. Completed attempts will appear here.</Label>}
-      {events.map((event, i) => {
-        const person = roster.find((m) => m.id === event.memberId);
-        const mission = missions.find((m) => m.id === event.missionId);
-        const report = data?.reports.find((r) => r.id === event.reportId);
-        const open = selectedEvent === event.id;
-        return (
-          <View key={event.id} style={{ gap: 8 }}>
-            {(!i || day(events[i - 1].at) !== day(event.at)) && (
-              <Label size={14} style={{ marginTop: 12 }} weight="heavy" color={colors.gold}>
-                {day(event.at)}
-              </Label>
-            )}
-            <Button
-              style={[row, { paddingVertical: 8, borderBottomWidth: 1, borderColor: colors.line }]}
-              accessibilityState={{ expanded: open }}
-              onPress={() => selectEvent(open ? undefined : event.id)}
-            >
-              {person ? (
-                <CasePortrait member={person} size={46} />
-              ) : (
-                <Icon name={event.mission ? 'missions' : 'history'} color={colors.blue} />
-              )}
-              <View style={{ flex: 1, gap: 4 }}>
-                <Label weight="heavy">
-                  {person?.name ?? (event.memberId ? 'Archived character' : 'Personal mission')}
-                </Label>
-                <Label color={colors.muted} size={14}>
-                  {event.summary}
-                </Label>
-              </View>
-              <Icon name={open ? 'up' : 'down'} size={17} />
-            </Button>
-            {open && (
-              <>
-                {mission ? (
-                  <MissionCard mission={mission} showMember={false} />
-                ) : event.missionId ? (
-                  <Label>Attempt unavailable.</Label>
-                ) : null}
-                {report ? (
-                  <Original report={report} />
-                ) : event.reportId ? (
-                  <Label>Source outside the loaded archive.</Label>
-                ) : null}
-                {person && (
-                  <Action
-                    title={'Open ' + person.name}
-                    onPress={() => {
-                      setPanel(undefined);
-                      router.push({
-                        pathname: '/character',
-                        params: {
-                          id: person.id,
-                          tab: event.mission ? 'missions' : 'overview',
-                          fromHistory: '1',
-                        },
-                      });
-                    }}
-                  />
-                )}
-              </>
-            )}
-          </View>
-        );
-      })}
-    </View>
-  );
-}
 export function Panels() {
   const {
     panel,
+    cue,
     setPanel,
     expanded,
     setExpanded,
     picking,
     setPicking,
+    editor,
+    setEditor,
     setDiscard,
     motion,
     visitorAvailable,
+    playtest,
     reveal,
   } = useSession();
+  // Keep the local-only component out of release bundles.
+  const DevTools =
+    __DEV__ && process.env.EXPO_PUBLIC_PLAYTEST === '1' && playtest
+      ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+        (require('./settings/dev-tools') as typeof import('./settings/dev-tools')).DevTools
+      : null;
   const { bottom, top } = useSafeAreaInsets();
   const editing = panel === 'Mission editor';
-  const close = () =>
-    editing ? (picking ? setPicking(false) : setDiscard(true)) : setPanel(undefined);
+  function close() {
+    cue('exit');
+    if (!editing) return setPanel(undefined);
+    if (picking) return setPicking(false);
+    if (
+      editor &&
+      !editor.id &&
+      !editor.objective.trim() &&
+      !editor.people.length &&
+      !editor.steps.length &&
+      !editor.name &&
+      !editor.resource &&
+      !editor.when &&
+      !editor.minutes &&
+      editor.effort === 'Standard' &&
+      editor.purpose === 'Personal'
+    ) {
+      setEditor(undefined);
+      setPanel('Missions');
+      return;
+    }
+    setDiscard(true);
+  }
   const { width, height } = useWindowDimensions();
   const wide = width >= 680;
   if (!panel) return null;
+  const picker = panel === 'Ask Bean';
   const composer = panel === 'Ask Bean' || panel === 'Review send';
   const menu = panel === 'Menu',
     reaction = panel === 'Reaction' || panel === 'Discovery';
   const dispatch = panel === 'Missions' || panel === 'Case History' || panel === 'Police Report';
-  const title =
-    panel === 'Conversation'
+  const title = picker
+    ? 'Chat style'
+    : panel === 'Conversation' || panel === 'Bean chat'
       ? 'Officer Bean'
       : dispatch
         ? 'Dispatch'
@@ -194,9 +99,10 @@ export function Panels() {
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{
           flex: 1,
-          justifyContent: wide ? 'center' : 'flex-end',
+          justifyContent: wide || picker ? 'center' : 'flex-end',
           paddingTop: top + 12,
-          paddingBottom: wide ? 12 : 0,
+          paddingBottom: picker ? bottom + 12 : wide ? 12 : 0,
+          paddingHorizontal: picker ? 14 : 0,
           backgroundColor: '#060d1bc9',
         }}
       >
@@ -214,39 +120,50 @@ export function Panels() {
               backgroundColor: '#1d2c44',
               borderWidth: 1,
               borderColor: '#344962',
-              maxWidth: wide ? (full ? 590 : 440) : '100%',
-              borderRadius: wide ? 26 : 0,
+              maxWidth: picker ? 410 : wide ? (full ? 590 : 440) : '100%',
+              borderRadius: wide || picker ? 26 : 0,
               height: full ? Math.min(height - top - 24, wide ? 710 : height * 0.9) : undefined,
               borderTopLeftRadius: 26,
               borderTopRightRadius: 26,
               maxHeight: compact ? '85%' : '100%',
-              paddingHorizontal: 18,
+              paddingHorizontal: picker ? 12 : 18,
               paddingTop: 14,
-              paddingBottom: bottom + 16,
+              paddingBottom: picker ? 12 : bottom + 16,
             },
           ]}
         >
-          <View style={[row, { justifyContent: 'space-between', marginBottom: 12 }]}>
+          <View
+            style={[
+              row,
+              {
+                justifyContent: 'space-between',
+                marginBottom: picker ? 6 : 12,
+                paddingLeft: picker ? 8 : 0,
+              },
+            ]}
+          >
             <View style={[row, { flex: 1 }]}>
               <Icon
                 name={
-                  dispatch
-                    ? 'missions'
-                    : panel === 'Context'
-                      ? 'clip'
-                      : panel === 'Jail'
-                        ? 'jail'
-                        : panel === 'Academy'
-                          ? 'academy'
-                          : menu
-                            ? 'hq'
-                            : panel === 'Demo & AI'
-                              ? 'info'
-                              : 'ask'
+                  panel === 'Dev tools'
+                    ? 'calendar'
+                    : dispatch || editing
+                      ? 'missions'
+                      : panel === 'Context'
+                        ? 'clip'
+                        : panel === 'Jail'
+                          ? 'jail'
+                          : panel === 'Academy'
+                            ? 'academy'
+                            : panel === 'Officer Hotline'
+                              ? 'phone'
+                              : menu
+                                ? 'hq'
+                                : panel === 'Demo & AI'
+                                  ? 'info'
+                                  : 'ask'
                 }
-                color={
-                  panel === 'Jail' ? colors.gold : panel === 'Academy' ? '#76e2bc' : colors.blue
-                }
+                color={colors.blue}
               />
               <Label weight="heavy" size={21} style={{ flex: 1 }}>
                 {title}
@@ -255,7 +172,10 @@ export function Panels() {
             {panel === 'Missions' && (
               <Button
                 style={[row, { paddingHorizontal: 10, gap: 4 }]}
-                onPress={() => setExpanded(!expanded)}
+                onPress={() => {
+                  cue(expanded ? 'exit' : 'header');
+                  setExpanded(!expanded);
+                }}
               >
                 <Icon name={expanded ? 'down' : 'up'} color={colors.blue} size={17} />
                 <Label size={14} weight="bold" color={colors.blue}>
@@ -278,18 +198,29 @@ export function Panels() {
           )}
           {panel === 'Context' || (editing && picking) ? (
             <ContextPicker />
+          ) : editing ? (
+            <MissionEditor />
           ) : (
             <ScrollView key={panel} keyboardShouldPersistTaps="handled">
-              {panel === 'Conversation' ? (
+              {panel === 'Conversation' || panel === 'Bean chat' ? (
                 <Conversation />
-              ) : editing ? (
-                <MissionEditor />
               ) : panel === 'Jail' || panel === 'Academy' ? (
                 <DepartmentPreview kind={panel === 'Jail' ? 'jail' : 'academy'} />
+              ) : panel === 'Officer Hotline' ? (
+                <Hotline />
               ) : composer ? (
                 <ComposerPanel />
+              ) : DevTools && panel === 'Dev tools' ? (
+                <DevTools />
               ) : menu ? (
                 <>
+                  {DevTools && (
+                    <ListLink
+                      icon={<Icon name="calendar" color={colors.gold} />}
+                      title="Dev tools"
+                      onPress={() => setPanel('Dev tools')}
+                    />
+                  )}
                   {visitorAvailable && (
                     <ListLink
                       icon={<Icon name="info" color={colors.blue} />}

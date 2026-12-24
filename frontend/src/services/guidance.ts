@@ -51,3 +51,24 @@ export function suggestion(text: string, previous?: Mission, tip?: string) {
     return 'Set out one thing you’ll need when you have more energy.';
   return tip || 'Write down the smallest action you could take in two minutes.';
 }
+
+// Only extract an explicit timed goal. Never infer a checklist from prose.
+export function missionDraft(text: string) {
+  const [first, ...lines] = text
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const match = first
+    ?.replace(/^I want (?:a small mission )?to\s+/i, '')
+    .match(
+      /^((?:study|read|write|practice|walk|run|stretch|clean|review|work on|finish|organize|draw|exercise|meditate|revise|focus on|learn|do|tidy)\b[^.!?]*)\s+for\s+(\d{1,3})\s*min(?:ute)?s?[.!]?$/i,
+    );
+  if (!match || match[1].length > 400 || +match[2] < 1 || +match[2] > 240) return;
+  if (lines.some((line) => !/^[-*•]\s+\S/.test(line) || line.length > 402)) return;
+  return {
+    objective: match[1].trim(),
+    minutes: Number(match[2]),
+    steps: lines.map((line) => line.slice(1).trim()),
+  };
+}

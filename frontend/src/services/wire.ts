@@ -13,6 +13,14 @@ import type {
 } from './precinct';
 
 // Only this boundary knows the server's field names. Unrecognized extra fields are safe to ignore.
+export const guidanceSchema = z.object({
+  steps: z.array(z.string().max(180)).max(6).optional(),
+  reply: z.string().trim().min(1).max(700),
+  question: z.string().max(240).optional(),
+  choices: z.array(z.string().max(48)).max(3).optional(),
+  goal: z.string().max(400),
+  minutes: z.number().int().min(0).max(240),
+});
 const id = z.uuid();
 const day = z.iso.date();
 const timestamp = z.iso.datetime({ offset: true });
@@ -26,14 +34,9 @@ export const inputSchema = z.object({
     .min(1)
     .max(5000)
     .refine((value) => !value.includes('\0')),
-  mood: z.union([
-    z.literal(0),
-    z.literal(1),
-    z.literal(2),
-    z.literal(3),
-    z.literal(4),
-    z.literal(5),
-  ]),
+  mood: z
+    .union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])
+    .nullable(),
   timezone: z.string().refine((zone) => {
     try {
       new Intl.DateTimeFormat('en', { timeZone: zone });
@@ -67,6 +70,7 @@ export const characterSchema = z
     streak: count,
     clean_days: count,
     created_at: timestamp,
+    archived: z.boolean().optional(),
     portrait_key: z.string().optional(),
   })
   .refine((c) =>
@@ -89,11 +93,25 @@ const updateSchema = z.object({
 });
 export const missionSchema = z.object({
   id,
-  character_id: id,
+  character_id: id.nullable(),
+  plan: z
+    .object({
+      name: z.string(),
+      purpose: z.enum(['Personal', 'Training', 'Countermeasure']),
+      effort: z.enum(['Easy', 'Standard', 'Stretch']),
+      steps: z.array(z.string()),
+      people: z.array(id),
+      when: z.string(),
+      zone: z.string(),
+      resource: z.string(),
+    })
+    .nullish(),
+  paused_at: timestamp.nullish(),
+  cancelled: z.boolean().optional(),
   text: z.string(),
   status: z.enum(['open', 'done']),
   result: z.enum(['worked', 'partly', 'didnt']).nullable(),
-  minutes: z.number().int().positive(),
+  minutes: z.number().int().min(0).max(240),
   started_at: timestamp.nullable(),
   created_at: timestamp,
 });
@@ -197,6 +215,7 @@ export function mapMember(c: ApiCharacter): Member {
     leadId: c.lead_id,
     name: c.name,
     habit: c.title,
+    archived: c.archived,
     portrait: portrait(c),
     quote: c.description,
     tip: '',
@@ -210,7 +229,10 @@ export function mapMember(c: ApiCharacter): Member {
 export function mapMission(m: ApiMission): Mission {
   return {
     id: m.id,
-    memberId: m.character_id,
+    memberId: m.character_id ?? '',
+    ...(m.plan && { plan: m.plan }),
+    ...(m.paused_at && { pausedAt: m.paused_at }),
+    ...(m.cancelled && { cancelled: true }),
     title: m.text,
     active: m.status === 'open',
     minutes: m.minutes,
@@ -266,6 +288,7 @@ export function mapEvent(e: ApiCaseEvent): CaseEvent {
   };
   return {
     id: e.id,
+    ...(e.event === 'jailbreak' ? { stage: 'Jailbreak' as const } : {}),
     at: e.created_at,
     missionId: e.mission_id ?? undefined,
     reportId: e.report_id ?? undefined,

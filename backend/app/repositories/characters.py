@@ -12,6 +12,7 @@ def insert(
     description: str,
     triggers: list[str],
     portrait_key: str,
+    manual: bool = False,
 ) -> dict:
     is_suspect = lead["kind"] == "bad"
     return conn.execute(
@@ -31,7 +32,7 @@ def insert(
             triggers,
             "investigating" if is_suspect else "active",
             None if is_suspect else "recruit",
-            0 if is_suspect else 1,
+            0 if is_suspect or manual else 1,
             portrait_key,
         ),
     ).fetchone()
@@ -83,4 +84,13 @@ def update_progress(
         where id = %s returning *
         """,
         (status, rank, streak, clean_days, character_id),
+    ).fetchone()
+
+
+def set_archived(
+    conn: Connection, user_id: UUID, character_id: UUID, archived: bool
+) -> dict | None:
+    return conn.execute(
+        "update characters set archived = %s where user_id = %s and id = %s returning *",
+        (archived, user_id, character_id),
     ).fetchone()

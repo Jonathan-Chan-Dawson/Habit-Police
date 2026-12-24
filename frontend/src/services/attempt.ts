@@ -26,9 +26,11 @@ export function scheduleTime(value: string) {
     : NaN;
 }
 export function available(m: Mission, now = Date.now()) {
-  return m.active && (!m.local?.plan.when || scheduleTime(m.local.plan.when) <= now);
+  const when = m.plan?.when ?? m.local?.plan.when;
+  return m.active && (!when || scheduleTime(when) <= now);
 }
 export function linked(m: Mission, id: string) {
+  if (m.plan) return m.plan.people.includes(id);
   return m.local ? m.local.plan.people.some((p) => p.id === id) : m.memberId === id;
 }
 export function savePlan(plan: Plan, id: string, start: boolean, at: string): Mission {
@@ -82,7 +84,7 @@ export function changeAttempt(m: Mission, change: Change, at: string): Mission {
 
 export function tally(missions: Mission[]) {
   const done = [...new Map(missions.map((m) => [m.id, m])).values()].filter(
-    (m) => !m.active && !m.local?.cancelled,
+    (m) => !m.active && !m.cancelled && !m.local?.cancelled,
   );
   const worked = done.filter((m) => m.result === 'worked').length;
   const partly = done.filter((m) => m.result === 'partly').length;

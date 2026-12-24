@@ -1,11 +1,21 @@
+import { Slider } from '@expo/ui/community/slider';
 import { useState } from 'react';
 import { Switch, TextInput, View } from 'react-native';
 import { Officer } from '@/components/art/officer';
 import { Icon } from '@/components/art/symbols';
-import { Button, Segments, Label, ListLink, Screen, center, row } from '@/components/ui';
+import {
+  ConfirmDialog,
+  Button,
+  Segments,
+  Label,
+  ListLink,
+  Screen,
+  center,
+  row,
+} from '@/components/ui';
 import { colors, palette, typeface } from '@/constants/precinct';
-import { getJailCaseStage, useJailMissionRevision } from './jail/mission-state';
-import { useSession } from './session';
+import { getJailCaseStage, useJailMissionRevision } from '../jail/mission-state';
+import { useSession } from '../session';
 
 function NameField() {
   const { name, setName, detective } = useSession();
@@ -100,9 +110,39 @@ export function Profile() {
     </Screen>
   );
 }
+function Volume({ label, value, change, color }: {
+  label: string;
+  value: number;
+  change: (level: number) => void;
+  color: string;
+}) {
+  return (
+    <View>
+      <View style={[row, { justifyContent: 'space-between' }]}>
+        <Label weight="bold">{label}</Label>
+        <Label weight="heavy" color={color}>{value ? value + '%' : 'Muted'}</Label>
+      </View>
+      <Slider
+        accessibilityLabel={label}
+        value={value}
+        maximumValue={100}
+        step={1}
+        minimumTrackTintColor={color}
+        thumbTintColor={color}
+        maximumTrackTintColor={colors.line}
+        style={{ width: '100%', height: 44 }}
+        onValueChange={(level) => change(Math.round(level))}
+      />
+    </View>
+  );
+}
+
 export function Settings() {
   const {
     connected,
+    cue,
+    track,
+    playTrack,
     motion,
     still,
     setStill,
@@ -142,7 +182,7 @@ export function Settings() {
             Officer & AI
           </Label>
           <Label color={colors.muted} size={14}>
-            Personalize Bean on this device. Generated replies stay the same.
+            Personalize Bean on this device. Live chats use your guidance and humor preferences.
           </Label>
         </View>
       </View>
@@ -164,7 +204,7 @@ export function Settings() {
             ? 'Direct ideas without report starters.'
             : preferences.guidance === 'Balanced'
               ? 'Suggestions step aside when you type.'
-              : 'Try up to two optional questions with Bean.'}
+              : 'Let Bean walk you through follow-up questions.'}
         </Label>
         <View style={[row, { minHeight: 44 }]}>
           <Label style={{ flex: 1 }}>Show report suggestions</Label>
@@ -174,6 +214,39 @@ export function Settings() {
             onValueChange={setSuggestions}
           />
         </View>
+      </View>
+      <View style={card}>
+        <Label weight="heavy" color={colors.blue}>
+          Sound & music
+        </Label>
+        <Volume
+          label="Sound effects"
+          color={colors.gold}
+          value={preferences.effects}
+          change={(effects) => prefer({ effects })}
+        />
+        <Button
+          disabled={!preferences.effects}
+          onPress={() => cue('clue')}
+          style={[center, { backgroundColor: '#131e31', borderRadius: 12 }]}
+        >
+          <Label weight="bold" color={preferences.effects ? colors.gold : colors.muted}>
+            Preview effect
+          </Label>
+        </Button>
+        <Volume
+          label="Music volume"
+          color={colors.blue}
+          value={preferences.musicVolume}
+          change={(musicVolume) => prefer({ musicVolume })}
+        />
+        <Label weight="bold">HQ radio</Label>
+        <Segments
+          silent
+          items={['Off', 'Stakeout', 'Lamplight'] as const}
+          current={track}
+          onChange={playTrack}
+        />
       </View>
       <View style={card}>
         <Label weight="heavy" color={colors.blue}>
@@ -205,14 +278,14 @@ export function Settings() {
           </Label>
           <Label>
             {connected
-              ? 'The server receives your note, mood and time zone. Reports and case progress survive reload.'
+              ? 'Reports save your note, optional mood and date. Live chat sends your message, the last six exchanges, guidance style and approved context to AI. Chats clear on reload unless you save a copy on this device.'
               : visitorActive
                 ? 'Your note, mood and key go through Vercel to xKiro for a reply only. No history is sent. Reload clears your key.'
                 : 'Sample replies run on this device. Nothing is sent.'}
           </Label>
           <Label color={colors.muted} size={14}>
-            Your name and preferences stay on this device. Reload clears drafts, references,
-            checklist ticks
+            Your display name stays on this device. Reload clears drafts, references, checklist
+            ticks
             {connected ? ' and temporary selections.' : ', demo progress and session history.'}
           </Label>
           {visitorAvailable && (
@@ -222,50 +295,42 @@ export function Settings() {
               onPress={() => setPanel('Demo & AI')}
             />
           )}
-          {reset ? (
-            <View style={{ gap: 8 }}>
-              <Label>
-                {reset === 'draft'
-                  ? 'Discard this draft, mood and attachments?'
-                  : 'Restore defaults and clear your local detective name? Reports stay intact.'}
-              </Label>
-              <View style={row}>
-                <Button onPress={() => confirm(undefined)} style={[center, { flex: 1 }]}>
-                  <Label>Cancel</Label>
-                </Button>
-                <Button
-                  disabled={reset === 'draft' && (pending || !!uncertain)}
-                  style={[center, { flex: 1, backgroundColor: colors.gold, borderRadius: 14 }]}
-                  onPress={() => {
-                    if (reset === 'draft') clearDraft();
-                    else resetPreferences();
-                    confirm(undefined);
-                  }}
-                >
-                  <Label color={colors.ink} weight="heavy">
-                    Confirm
-                  </Label>
-                </Button>
-              </View>
-            </View>
-          ) : (
-            <>
-              <ListLink
-                title="Reset local preferences"
-                icon={<Icon name="settings" />}
-                onPress={() => confirm('preferences')}
-              />
-              {!pending &&
-                !uncertain &&
-                !!(draft || mood !== undefined || references.length || intent) && (
-                  <ListLink
-                    title="Discard HQ draft"
-                    icon={<Icon name="close" />}
-                    onPress={() => confirm('draft')}
-                  />
-                )}
-            </>
+          {reset && (
+            <ConfirmDialog
+              title={reset === 'draft' ? 'Discard HQ draft?' : 'Reset preferences?'}
+              detail={
+                reset === 'draft'
+                  ? 'Your unsent note, mood and attachments will be removed.'
+                  : 'Your local name and preferences will reset. Reports stay intact.'
+              }
+              icon={reset === 'draft' ? 'trash' : 'settings'}
+              action={reset === 'draft' ? 'Discard' : 'Reset'}
+              onCancel={() => confirm(undefined)}
+              disabled={reset === 'draft' && (pending || !!uncertain)}
+              onConfirm={() => {
+                if (reset === 'draft') clearDraft();
+                else {
+                  playTrack('Off');
+                  resetPreferences();
+                }
+                confirm(undefined);
+              }}
+            />
           )}
+          <ListLink
+            title="Reset local preferences"
+            icon={<Icon name="settings" />}
+            onPress={() => confirm('preferences')}
+          />
+          {!pending &&
+            !uncertain &&
+            !!(draft || mood !== undefined || references.length || intent) && (
+              <ListLink
+                title="Discard HQ draft"
+                icon={<Icon name="close" />}
+                onPress={() => confirm('draft')}
+              />
+            )}
         </View>
       )}
     </Screen>

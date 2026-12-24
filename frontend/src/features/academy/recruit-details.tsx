@@ -4,7 +4,7 @@ import { Animated, View } from 'react-native';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { CelebrationModal, type Celebration } from '@/features/academy/celebration-modal';
-import { useCustomRecruits } from '@/features/academy/custom-recruits';
+import { useCustomMembers } from '@/features/characters/custom-members';
 import {
   allPracticedToday,
   saveDemoProgress,
@@ -63,8 +63,8 @@ function RankProgress({ member }: { member: ServerRecruit }) {
 }
 
 function DemoPractice({ member }: { member: DemoRecruit }) {
-  const { motion, data } = useSession();
-  const custom = useCustomRecruits();
+  const { motion, data, cue } = useSession();
+  const custom = useCustomMembers();
   const theme = palette.academy;
   // Level and XP live in a shared store so the Academy list shows the same numbers.
   const { level, xp, day } = useDemoProgress(member.id, member);
@@ -104,7 +104,7 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
       ...(data?.members
         .filter((m) => m.kind === 'academy' && m.source === 'demo')
         .map((m) => m.id) ?? []),
-      ...custom.map((m) => m.id),
+      ...custom.filter((m) => m.kind === 'academy').map((m) => m.id),
     ];
     if (allPracticedToday(rosterIds, today)) {
       wins.push({
@@ -113,6 +113,7 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
       });
     }
 
+    cue(nextLevel > level ? 'promotion' : wins.length ? 'badge' : 'worked');
     if (wins.length > 0) setCelebrations((current) => [...current, ...wins]);
   }
 

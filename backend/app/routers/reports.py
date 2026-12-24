@@ -4,12 +4,13 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, Header, Query, Response
 
 from app.ai.client import HabitAI, get_ai
+from app.ai.models import Guidance
 from app.auth import UserId
 from app.clock import get_now
 from app.config import Settings, get_settings
 from app.db import transaction
 from app.repositories import reports
-from app.schemas import Report, ReportCreate, ReportResult
+from app.schemas import BeanQuestion, Report, ReportCreate, ReportResult
 from app.services.reports import submit_report
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -48,3 +49,11 @@ def list_reports(
 ):
     with transaction() as conn:
         return reports.list_for_user(conn, user_id, limit, offset)
+
+
+@router.post("/ask")
+def ask_bean(
+    body: BeanQuestion, user_id: UserId, ai: Annotated[HabitAI, Depends(get_ai)]
+) -> Guidance:
+    """Read-only guidance. No report history, evidence, or mission writes."""
+    return ai.ask(body.model_dump(exclude_unset=True))

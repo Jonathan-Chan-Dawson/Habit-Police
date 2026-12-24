@@ -1,6 +1,6 @@
 import { Icon } from '@/components/art/symbols';
 import { groupClues } from './evidence';
-import { AskAbout } from '@/features/composer';
+import { AskAbout } from '@/features/hq/composer';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, TextInput, View } from 'react-native';
 import { Identity, usePhase } from './identity';
@@ -316,6 +316,7 @@ const steps = [
   ['Closed', 'Earlier evidence and strategies remain on file.'],
 ] as const;
 export function CaseTrail({ suspect }: { suspect: Suspect }) {
+  const { cue } = useSession();
   const phase = usePhase(suspect);
   const current = phase === 'Jailbreak' ? 1 : steps.findIndex(([name]) => name === phase);
   const [focus, inspect] = useState<number>();
@@ -328,7 +329,10 @@ export function CaseTrail({ suspect }: { suspect: Suspect }) {
             accessibilityLabel={
               name + ', ' + (i < current ? 'completed' : i === current ? 'current' : 'upcoming')
             }
-            onPress={() => inspect(focus === i ? undefined : i)}
+            onPress={() => {
+              cue('tick');
+              inspect(focus === i ? undefined : i);
+            }}
             style={{ flex: 1, alignItems: 'center', gap: 5 }}
           >
             <View
@@ -405,7 +409,7 @@ export function LiveCaseFile({
         <Status failure={failure} reload={reload} />
       ) : tab === 'Overview' ? (
         <View style={{ gap: 12 }}>
-          <Recovery suspect={suspect} />
+          <Recovery suspect={suspect} compact />
           <CaseTrail suspect={suspect} />
           <Finding member={suspect} rows={dossier.evidence} view={() => setTab('Evidence')} />
           {!!dossier.triggers.length && (

@@ -177,7 +177,7 @@ test('the timer follows the start time and never leaves its range', () => {
 });
 
 test('clues count distinct report IDs, days and counterexamples separately', async () => {
-  const { groupClues } = await import('../src/features/cases/evidence.ts');
+  const { groupClues } = await import('../src/features/characters/evidence.ts');
   const row = { id:'1', reportId:'a', day:'2026-12-20', quote:'A late start', clue:'Late start' };
   const groups = groupClues([row, {...row,id:'2'}, {...row,id:'3',reportId:'b',clue:'late start'},
     {...row,id:'4',reportId:'c',day:'2026-12-21',clue:'Started early',quote:'I began early.'},
@@ -213,7 +213,7 @@ test('future plans stay off badge and cannot start early',()=>{
  assert.equal(available(scheduled,scheduleTime(scheduled.local.plan.when)),true)
 })
 
-import {suggestion,observations,sensitive,support} from '../src/services/guidance.ts';
+import {missionDraft,suggestion,observations,sensitive,support} from '../src/services/guidance.ts';
 test('local suggestions respond to outcomes, corrections and safety',()=>{
  const prior={title:'Put phone away.'}
  const replies=[undefined,'worked','partly','didnt'].map(result=>suggestion('study',{...prior,result}))
@@ -243,3 +243,27 @@ test('the demo offers recurrence review only for current first-person sightings'
  for(const text of ["I daydreamed yesterday.","My friend daydreamed.","I didn't daydream.","I remember when I daydreamed.","I studied."])assert.ok(!observations(text).includes('Daydreaming'))
  assert.ok(observations('I daydreamed today.').includes('Daydreaming'))
 })
+
+test('timed goals preserve explicit steps and reject ambiguous reports',()=>{
+  assert.deepEqual(missionDraft('I want a small mission to Study calculus for 15 minutes\n- Open notes\n- Solve one problem'),{objective:'Study calculus',minutes:15,steps:['Open notes','Solve one problem']});
+  for(const note of ['I studied for 10 minutes','Read for 241 minutes','Read for 0 min','Read for 20 min\nActually never mind'])assert.equal(missionDraft(note),undefined);
+});
+
+test('connected Ask Bean uses authenticated read-only guidance and validates the reply', async () => {
+  const question = {text:'Help me start',mode:'Advice',answers:[]};
+  const controller = new AbortController();
+  let minutes = 2;
+  const service = connectedService({
+    mode:'shared', development:false, baseUrl:'https://example.test',
+    getAccessToken:async()=> 'test-only',
+    transport:async(url,init)=>{
+      assert.equal(url,'https://example.test/reports/ask');
+      assert.equal(init.headers.get('Authorization'),'Bearer test-only');
+      assert.deepEqual(JSON.parse(init.body),question);
+      return Response.json({reply:'Try a page.',goal:'Read one page',minutes});
+    }
+  });
+  assert.equal((await service.ask(question,controller.signal)).minutes,2);
+  minutes=999;
+  await assert.rejects(service.ask(question,controller.signal));
+});

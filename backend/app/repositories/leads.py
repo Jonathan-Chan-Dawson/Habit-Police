@@ -22,7 +22,7 @@ def get(conn: Connection, user_id: UUID, lead_id: UUID) -> dict | None:
 
 
 def insert(
-    conn: Connection, user_id: UUID, *, habit_key: str, label: str, kind: str, day: date
+    conn: Connection, user_id: UUID, *, habit_key: str, label: str, kind: str, day: date | None
 ) -> dict:
     return conn.execute(
         """

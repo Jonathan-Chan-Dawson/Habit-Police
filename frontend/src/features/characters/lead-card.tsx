@@ -3,14 +3,15 @@ import { useRevealScale } from '../academy/rank';
 import { ActivityIndicator, Animated, View } from 'react-native';
 import { Identity } from './identity';
 import { useState } from 'react';
-import { Insignia } from '@/components/art/symbols';
-import { Button, Label, center, row } from '@/components/ui';
+import { Icon, Insignia } from '@/components/art/symbols';
+import { ConfirmDialog, Button, Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { useSession } from '@/features/session';
 import type { Lead, Member } from '@/services/precinct';
 
 /** A habit with enough evidence. The user decides whether it becomes a character. */
 export function LeadCard({ lead, onOpen }: { lead: Lead; onOpen?: () => void }) {
+  const [expanded, expand] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const { busy, promote, dismiss, discovered, caseFailure, reply, panel } = useSession();
   const kind = lead.kind === 'bad' ? 'jail' : 'academy';
@@ -25,28 +26,40 @@ export function LeadCard({ lead, onOpen }: { lead: Lead; onOpen?: () => void }) 
     <View
       style={{
         backgroundColor: theme.panel,
-        borderColor: theme.accent,
-        borderWidth: 1.5,
+        borderColor: theme.accent + '45',
+        borderWidth: 1,
         borderRadius: 18,
-        padding: 16,
-        gap: 12,
+        padding: 12,
+        gap: 8,
       }}
     >
       <View style={row}>
         <Insignia kind={kind} size={42} />
         <View style={{ flex: 1 }}>
-          <Label weight="heavy" size={18} color={theme.accent}>
-            {lead.announcement}
+          <Label weight="heavy" size={12} style={{ letterSpacing: 1 }} color={theme.accent}>
+            {lead.announcement.replace('!', '').toUpperCase()}
           </Label>
-          <Label weight="bold">{lead.label}</Label>
+          <Label weight="heavy" size={17}>
+            {lead.label}
+          </Label>
           <Label size={13} color={colors.muted}>
             {lead.count} {lead.count === 1 ? 'clue' : 'clues'} · {lead.days}{' '}
             {lead.days === 1 ? 'day' : 'days'}
           </Label>
         </View>
+        {clue && (
+          <Button
+            accessibilityLabel="Show evidence"
+            accessibilityState={{ expanded }}
+            style={[center, { width: 44 }]}
+            onPress={() => expand(!expanded)}
+          >
+            <Icon name={expanded ? 'up' : 'down'} size={18} color={colors.muted} />
+          </Button>
+        )}
       </View>
-      {clue && (
-        <Label numberOfLines={3} color={colors.muted}>
+      {expanded && clue && (
+        <Label size={14} color={colors.muted}>
           “{clue}”
         </Label>
       )}
@@ -64,28 +77,42 @@ export function LeadCard({ lead, onOpen }: { lead: Lead; onOpen?: () => void }) 
           {failure}
         </Label>
       )}
-      {confirm && <Label>Dismiss this lead? New evidence can bring it back.</Label>}
+      {confirm && (
+        <ConfirmDialog
+          title="Dismiss this lead?"
+          detail="New evidence can bring it back."
+          action="Dismiss"
+          icon="close"
+          disabled={!!busy}
+          onCancel={() => setConfirm(false)}
+          onConfirm={() => {
+            setConfirm(false);
+            dismiss(lead.id);
+          }}
+        />
+      )}
       {!loading && (
         <View style={row}>
           <Button
             disabled={!!busy}
-            onPress={() => (confirm ? dismiss(lead.id) : promote(lead.id))}
+            onPress={() => promote(lead.id)}
             style={[
               center,
               { flex: 1, borderRadius: 14, backgroundColor: theme.accent, opacity: busy ? 0.5 : 1 },
             ]}
           >
             <Label weight="heavy" color={colors.ink}>
-              {confirm ? 'Dismiss' : kind === 'jail' ? 'Open the case' : 'Recruit them'}
+              {kind === 'jail' ? 'Open the case' : 'Recruit them'}
             </Label>
           </Button>
           <Button
             disabled={!!busy}
+            accessibilityLabel="Dismiss lead"
             onPress={() => setConfirm(!confirm)}
             style={[center, { paddingHorizontal: 14 }]}
           >
             <Label weight="bold" size={14} color={colors.muted}>
-              {confirm ? 'Cancel' : 'Dismiss lead'}
+              Dismiss
             </Label>
           </Button>
         </View>

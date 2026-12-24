@@ -17,7 +17,7 @@ app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=
 
 class Note(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
-    mood: int = Field(strict=True, ge=0, le=5)
+    mood: int | None = Field(default=None, strict=True, ge=0, le=5)
 
 
 def reply(status: int, **body):

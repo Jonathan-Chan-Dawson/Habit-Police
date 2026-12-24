@@ -1,8 +1,10 @@
+import { z } from 'zod';
 import { ApiError, createApi, NetworkError, type Options } from './api.ts';
 import {
   characterSchema,
   eventSchema,
   inputSchema,
+  guidanceSchema,
   leadSchema,
   mapDetail,
   mapEvent,
@@ -123,7 +125,7 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
     const { input, knownIds, key } = pending;
     let { response } = pending;
     let reports = await history();
-    const saved = (r: { id: string; text: string; mood: number }) =>
+    const saved = (r: { id: string; text: string; mood: number | null }) =>
       response
         ? r.id === response.id
         : !knownIds.includes(r.id) && r.text === input.text && r.mood === input.mood;
@@ -157,6 +159,9 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
   }
   return {
     mode,
+    async ask(question, signal) {
+      return guidanceSchema.parse(await api.ask(question, signal));
+    },
     async load(): Promise<Snapshot> {
       const health = await api.health();
       if (health?.status !== 'ok') throw new Error('Health check failed');
@@ -194,6 +199,25 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
     reconcile,
     cases: {
       dossier: async (id) => mapDetail(await api.character(id)),
+      archiveCharacter: async (id, archived) =>
+        mapMember(characterSchema.parse(await api.archiveCharacter(id, archived))),
+      createCharacter: async (body) => mapDetail(await api.createCharacter(body)).member,
+      suggestCharacter: async (body) =>
+        z
+          .object({
+            name: z.string().trim().min(1).max(30),
+            portrait_key: z.enum([
+              'later',
+              'snooze',
+              'scroll',
+              'cloud',
+              'focus',
+              'books',
+              'riff',
+              'strong',
+            ]),
+          })
+          .parse(await api.suggestCharacter(body)),
       async promote(id) {
         const { member, missions: assigned } = mapDetail(await api.promote(id));
         return { ...(await extras()), member, assigned };
@@ -202,6 +226,10 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
         await api.dismiss(id);
         return extras();
       },
+      approve: async (plan, start, key) =>
+        mapMission(missionSchema.parse(await api.approveMission(plan, start, key))),
+      control: async (id, action) =>
+        mapMission(missionSchema.parse(await api.controlMission(id, action))),
       start: async (id) => mapMission(missionSchema.parse(await api.startMission(id))),
       async finish(id, result) {
         const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
@@ -216,7 +244,7 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
   };
 }
 
-function newKey() {
+export function newKey() {
   const random = globalThis.crypto?.randomUUID?.();
   if (random) return random;
   // Hermes may lack randomUUID. The key only has to be unique among one user's reports.

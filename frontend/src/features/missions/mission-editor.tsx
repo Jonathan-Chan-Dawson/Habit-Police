@@ -1,11 +1,13 @@
 import { Icon } from '@/components/art/symbols';
-import { useState } from 'react';
-import { TextInput, View } from 'react-native';
-import { Button, Label, row, center } from '@/components/ui';
+import { useEffect, useState } from 'react';
+import { CasePortrait } from '../characters/identity';
+import { TextInput, View, ScrollView, Platform, useWindowDimensions } from 'react-native';
+import { ConfirmDialog, Button, Label, row, center } from '@/components/ui';
 import { colors, typeface } from '@/constants/precinct';
 import { useSession } from '../session';
 import { scheduleTime } from '@/services/attempt';
-import type { Plan } from '@/services/precinct';
+import { sensitive } from '@/services/guidance';
+import type { Plan, Guidance } from '@/services/precinct';
 
 export function Action({
   title,
@@ -49,29 +51,15 @@ export const fieldStyle = {
   minHeight: 46,
 };
 
-function Section({
-  icon,
-  title,
-}: {
-  icon: 'target' | 'academy' | 'history' | 'missions' | 'profile';
-  title: string;
-}) {
-  return (
-    <View
-      style={[row, { borderTopWidth: 1, borderColor: colors.line, paddingTop: 16, marginTop: 6 }]}
-    >
-      <Icon name={icon} color={colors.blue} size={19} />
-      <Label weight="heavy" size={17}>
-        {title}
-      </Label>
-    </View>
-  );
-}
 export function MissionEditor() {
   const {
     editor: p,
+    askBean,
+    roster,
     setEditor,
     storePlan,
+    connected,
+    caseFailure,
     setPicking,
     discard,
     setDiscard,
@@ -80,47 +68,93 @@ export function MissionEditor() {
     busy,
     uncertain,
   } = useSession();
-  const [opened] = useState(Date.now);
-  const [more, expand] = useState(!!p?.steps.length || !!p?.when);
+  const { width, fontScale } = useWindowDimensions();
+  const [opened, setOpened] = useState(Date.now);
+  const [open, setOpen] = useState('');
   const [preview, show] = useState(false);
+  const [advanced, expand] = useState(false);
+  const [instructions, instruct] = useState('');
+  const [proposal, propose] = useState<Guidance>();
+  const [reviewing, review] = useState(false);
+  const [problem, fail] = useState('');
+  const [request, setRequest] = useState<AbortController>();
+  useEffect(() => () => request?.abort(), [request]);
   if (!p) return null;
+  async function revise() {
+    if (!askBean || !p || reviewing || !p.objective.trim()) return;
+    const text = [
+      'Draft or revise this mission. Leave it untimed unless I requested a duration.',
+      p.objective,
+      'Timer: ' + p.minutes + ' min',
+      ...p.steps,
+      instructions,
+    ].join('\n');
+    if (text.length > 5000 || sensitive(text)) {
+      fail('Keep this plan manual, or shorten the checklist.');
+      return;
+    }
+    const controller = new AbortController();
+    setRequest(controller);
+    fail('');
+    review(true);
+    propose(undefined);
+    try {
+      const next = await askBean({ text, mode: 'Mission', answers: [] }, controller.signal);
+      if (controller.signal.aborted) return;
+      if (next.goal) propose(next);
+      else fail(next.reply);
+    } catch {
+      if (!controller.signal.aborted) fail('Bean couldn’t connect. Retry or edit directly.');
+    } finally {
+      if (!controller.signal.aborted) review(false);
+    }
+  }
   function update(patch: Partial<Plan>) {
+    request?.abort();
+    review(false);
+    fail('');
+    propose(undefined);
     show(false);
     setEditor((old) => old && { ...old, ...patch, daily: false });
   }
-  if (discard)
-    return (
-      <View style={{ gap: 12 }}>
-        <Label weight="heavy" size={20}>
-          Discard this draft?
-        </Label>
-        <Label>Saved missions won’t change.</Label>
-        <Action primary title="Keep editing" onPress={() => setDiscard(false)} />
-        <Action
-          title="Discard"
-          onPress={() => {
-            setEditor(undefined);
-            setDiscard(false);
-            setPanel('Missions');
-          }}
-        />
-      </View>
-    );
+  const goalColumns = Math.max(18, Math.floor((Math.min(width, 590) - 68) / (8.5 * fontScale)));
+  const goalLines = p.objective
+    .split('\n')
+    .reduce((n, line) => n + Math.max(1, Math.ceil(line.length / goalColumns)), 0);
+  const goalHeight = 24 + 22 * fontScale * Math.min(6, Math.max(2, goalLines));
   const input = (label: string, value: string, change: (text: string) => void, multi = false) => (
     <TextInput
       accessibilityLabel={label}
-      placeholder={label}
+      placeholder={label === 'Mission objective' ? 'e.g. Read one page before bed' : label}
       placeholderTextColor={colors.muted}
       value={value}
       onChangeText={change}
-      style={fieldStyle}
+      style={[
+        fieldStyle,
+        multi && {
+          height: label.startsWith('Step ') ? 50 : label === 'Mission objective' ? goalHeight : 80,
+        },
+        label === 'Mission objective' && {
+          fontFamily: typeface.heavy,
+          fontSize: 18,
+          lineHeight: 23,
+          height: goalHeight + 12,
+        },
+      ]}
       multiline={multi}
       maxLength={400}
     />
   );
   const scheduled = !!p.when.trim();
   const invalid = scheduled && !(scheduleTime(p.when) > opened);
-  const blocked = !p.objective.trim() || invalid || !!busy || !!uncertain || p.minutes > 240;
+  const blocked =
+    reviewing ||
+    !!proposal ||
+    !p.objective.trim() ||
+    invalid ||
+    !!busy ||
+    !!uncertain ||
+    p.minutes > 240;
   const first = p.steps.find((x) => x.trim()) || p.objective.split(/[.!?\n]/)[0] || p.objective;
   const smaller = {
     objective: 'Take one small step — ' + first.replace(/^Take one small step — /, ''),
@@ -128,177 +162,507 @@ export function MissionEditor() {
     effort: 'Easy',
     steps: [first],
   } as const;
-  return (
-    <View style={{ gap: 12, paddingBottom: 24 }}>
-      <Label color={colors.gold} size={13} weight="heavy">
-        SESSION ONLY · CLEARS ON RELOAD
-      </Label>
-      <Label weight="heavy" size={20}>
-        What’s the move?
-      </Label>
-      <Label size={14} color={colors.muted}>
-        Start with one action. Everything else is optional.
-      </Label>
-      {input('One concrete goal', p.objective, (objective) => update({ objective }), true)}
-      <Section icon="profile" title="Who’s involved?" />
-      <Action
-        title={'Choose people · ' + p.people.length}
+  const due = scheduled ? new Date(scheduleTime(p.when)) : new Date(opened + 3600000);
+  const validDate = Number.isFinite(due.getTime());
+  const format = (date: Date) =>
+    new Date(date.getTime() - date.getTimezoneOffset() * 60000)
+      .toISOString()
+      .slice(0, 16)
+      .replace('T', ' ');
+  function shift(days: number, minutes: number) {
+    const date = validDate && scheduled ? new Date(due) : new Date();
+    date.setDate(date.getDate() + days);
+    date.setMinutes(date.getMinutes() + minutes);
+    update({ when: format(date) });
+  }
+  function move(i: number, by: number) {
+    if (!p) return;
+    const steps = p.steps.slice();
+    const [step] = steps.splice(i, 1);
+    steps.splice(i + by, 0, step);
+    update({ steps });
+  }
+  const section = (
+    title: string,
+    icon: React.ComponentProps<typeof Icon>['name'],
+    value: string,
+    children: React.ReactNode,
+  ) => (
+    <View style={{ borderTopWidth: 1, borderColor: colors.line }}>
+      <Button
+        accessibilityState={{ expanded: open === title }}
+        accessibilityLabel={title}
         onPress={() => {
-          show(false);
-          setPicking(true);
+          if (!reviewing && !proposal) setOpen(open === title ? '' : title);
         }}
-      />
-      {p.people.map((r, i) => (
-        <Button
-          key={r.kind + r.id}
-          style={row}
-          onPress={() => update({ people: [r, ...p.people.filter((x) => x !== r)] })}
-        >
-          <Label color={i ? colors.muted : colors.gold} size={13}>
-            {!i ? '★ Primary' : r.kind === 'recruit' ? 'Support' : 'Related'}
-          </Label>
-          <Label style={{ flex: 1 }} weight="bold">
-            {r.title}
-          </Label>
-        </Button>
-      ))}
-      {p.people.length > 1 && (
-        <Label size={13}>Tap a name to make it primary. Linking earns no credit.</Label>
-      )}
-      <Section icon="academy" title="Effort" />
-      <View style={wrap}>
-        {(['Easy', 'Standard', 'Stretch'] as const).map((e) => (
-          <Action
-            key={e}
-            title={e}
-            primary={e === p.effort}
-            onPress={() => update({ effort: e })}
-          />
-        ))}
-      </View>
-      <Label size={14} color={colors.muted}>
-        {p.effort === 'Easy'
-          ? 'Try the first step.'
-          : p.effort === 'Standard'
-            ? 'Aim for one full round.'
-            : 'Try a second round and explain what worked.'}
-      </Label>
-      <Section icon="history" title="Focus timer" />
-      <View style={wrap}>
-        {[0, 2, 5, 15].map((n) => (
-          <Action
-            key={n}
-            title={n ? n + ' min' : 'Untimed'}
-            primary={p.minutes === n}
-            onPress={() => update({ minutes: n })}
-          />
-        ))}
-      </View>
-      {p.objective.trim() && !preview ? (
-        <Action title="Make smaller" onPress={() => show(true)} />
-      ) : null}
-      {preview && (
-        <View style={{ padding: 12, borderRadius: 14, backgroundColor: '#0003', gap: 8 }}>
-          <Label weight="heavy">Local preview · Same people</Label>
-          <Label>
-            {p.objective} → {smaller.objective}
-          </Label>
-          <Label>
-            {p.steps.length} steps → 1 · {p.minutes} → {smaller.minutes} min · Easy
-          </Label>
-          <View style={wrap}>
-            <Action title="Apply" primary onPress={() => update({ ...smaller, steps: [first] })} />
-            <Action title="Keep original" onPress={() => show(false)} />
-          </View>
-        </View>
-      )}
-      <Action
-        title={more ? 'Hide details' : 'Steps, schedule & details'}
-        onPress={() => expand(!more)}
-      />
-      {more && (
-        <>
-          <Section icon="target" title="Name & purpose" />
-          {input('Operation name', p.name, (name) => update({ name }))}
-          <View style={wrap}>
-            {(['Personal', 'Countermeasure', 'Training'] as const).map((v) => (
-              <Action
-                key={v}
-                title={v}
-                primary={p.purpose === v}
-                onPress={() => update({ purpose: v })}
-              />
-            ))}
-          </View>
-          <Section icon="missions" title="Checklist" />
-          {p.steps.map((step, i) => (
-            <View key={i} style={row}>
-              <View style={{ flex: 1 }}>
-                {input(
-                  'Step ' + (i + 1),
-                  step,
-                  (text) => update({ steps: p.steps.map((s, j) => (j === i ? text : s)) }),
-                  true,
-                )}
-              </View>
-              {!!i && (
-                <Button
-                  accessibilityLabel={'Move step ' + (i + 1) + ' up'}
-                  style={{ width: 44 }}
-                  onPress={() => {
-                    const steps = p.steps.slice();
-                    steps.splice(i - 1, 0, ...steps.splice(i, 1));
-                    update({ steps });
-                  }}
-                >
-                  <Label size={22}>↑</Label>
-                </Button>
-              )}
-              <Button
-                style={{ width: 44 }}
-                accessibilityLabel={'Remove step ' + (i + 1)}
-                onPress={() => update({ steps: p.steps.filter((_, j) => i !== j) })}
-              >
-                <Label size={22}>×</Label>
-              </Button>
-            </View>
-          ))}
-          <Action title="+ Add step" onPress={() => update({ steps: [...p.steps, ''] })} />
-          {input('Resource or note', p.resource, (resource) => update({ resource }), true)}
-          <Label>Custom minutes · 0–240</Label>
-          {input('Minutes', String(p.minutes || ''), (v) =>
-            update({ minutes: Number(v.replace(/\D/g, '').slice(0, 3)) }),
-          )}
-          <Label>Due in {p.zone} · No reminders</Label>
-          {input('YYYY-MM-DD HH:mm', p.when, (when) => update({ when }))}
-        </>
-      )}
-      {invalid && (
-        <Label color={colors.gold}>Choose a future date and time or clear the schedule.</Label>
-      )}
-      {p.daily && (
-        <Label color={colors.gold}>
-          Original daily assignment · Editing makes a practice copy.
+        style={[row, { minHeight: 51, gap: 8 }]}
+      >
+        <Icon name={icon} color={colors.blue} size={19} />
+        <Label weight="heavy" size={16}>
+          {title}
         </Label>
-      )}
-      {!!running && !!p.minutes && (
-        <Label>Another timer is running. Save this for later or pause the other timer first.</Label>
-      )}
-      {(busy || uncertain) && <Label>Resolve the pending request before saving.</Label>}
-      {!scheduled && (
-        <Action
-          primary
-          title="Start now"
-          disabled={blocked || (!!running && !!p.minutes)}
-          onPress={() => storePlan(p, true)}
+        <Label
+          style={{ flex: 1, textAlign: 'right' }}
+          numberOfLines={1}
+          size={14}
+          color={invalid && title === 'Schedule' ? colors.gold : colors.muted}
+        >
+          {value}
+        </Label>
+        <Icon name={open === title ? 'up' : 'down'} size={15} color={colors.muted} />
+      </Button>
+      {open === title && <View style={{ gap: 9, paddingBottom: 14 }}>{children}</View>}
+    </View>
+  );
+  return (
+    <View style={{ flex: 1 }}>
+      {discard && (
+        <ConfirmDialog
+          title="Discard this draft?"
+          detail="Your unsaved edits will be lost. Saved missions stay intact."
+          cancel="Keep editing"
+          action="Discard"
+          onCancel={() => setDiscard(false)}
+          onConfirm={() => {
+            setEditor(undefined);
+            setDiscard(false);
+            setPanel('Missions');
+          }}
         />
       )}
-      <Action
-        primary={scheduled}
-        title={scheduled ? 'Schedule' : p.id ? 'Save changes' : 'Save for later'}
-        disabled={blocked}
-        onPress={() => storePlan(p, false)}
-      />
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 12 }}>
+        <View style={[row, { justifyContent: 'space-between', minHeight: 44 }]}>
+          <Label weight="heavy" style={{ flexShrink: 1 }} color={colors.paper} size={18}>
+            Your objective
+          </Label>
+          {!!p.objective.trim() && !proposal && !reviewing && (
+            <Button onPress={() => show(!preview)}>
+              <Label weight="bold" size={14} color={colors.blue}>
+                {preview ? 'Keep original' : 'Make smaller'}
+              </Label>
+            </Button>
+          )}
+        </View>
+        {input('Mission objective', p.objective, (objective) => update({ objective }), true)}
+        {!connected && (
+          <Label size={13} color={colors.gold}>
+            Demo · Session only
+          </Label>
+        )}
+        {askBean &&
+          section(
+            'Plan with Bean',
+            'ask',
+            'AI',
+            <>
+              {input(
+                'e.g. Two short steps, no timer',
+                instructions,
+                (t) => {
+                  request?.abort();
+                  review(false);
+                  instruct(t);
+                  propose(undefined);
+                  fail('');
+                },
+                true,
+              )}
+              <Label size={13} color={colors.muted}>
+                Shares the objective, timer, checklist and instructions with AI.
+              </Label>
+              {!!problem && (
+                <Label accessibilityRole="alert" color={colors.gold}>
+                  {problem}
+                </Label>
+              )}
+              {proposal ? (
+                <View
+                  style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: colors.ink }}
+                >
+                  <Label size={13} weight="heavy" color={colors.gold}>
+                    {proposal.minutes ? proposal.minutes + ' min' : 'Untimed'} · Preview
+                  </Label>
+                  <Label weight="heavy">{proposal.goal}</Label>
+                  {proposal.steps?.map((step, i) => (
+                    <Label key={i} size={14}>
+                      {i + 1}. {step}
+                    </Label>
+                  ))}
+                  <View style={wrap}>
+                    <Action
+                      title="Apply draft"
+                      primary
+                      onPress={() => {
+                        update({
+                          objective: proposal.goal,
+                          minutes: proposal.minutes,
+                          steps: proposal.steps ?? [],
+                        });
+                        instruct('');
+                        setOpen('');
+                      }}
+                    />
+                    <Action title="Keep original" onPress={() => propose(undefined)} />
+                  </View>
+                </View>
+              ) : (
+                <Action
+                  title={reviewing ? 'Bean is planning…' : 'Preview with AI'}
+                  primary
+                  disabled={reviewing || !p.objective.trim()}
+                  onPress={revise}
+                />
+              )}
+            </>,
+          )}
+
+        {preview && (
+          <View style={{ padding: 12, gap: 8 }}>
+            <Label>{smaller.objective}</Label>
+            <Label size={14} color={colors.muted}>
+              Easy · One step · {smaller.minutes ? smaller.minutes + ' min' : 'Untimed'} · Same
+              people
+            </Label>
+            <Action title="Apply" onPress={() => update({ ...smaller, steps: [first] })} />
+          </View>
+        )}
+        <Button
+          style={[row, { minHeight: 60 }]}
+          accessibilityLabel="Choose people"
+          disabled={reviewing || !!proposal}
+          onPress={() => setPicking(true)}
+        >
+          <Icon name="profile" size={19} color={colors.blue} />
+          <Label weight="heavy" style={{ flex: 1 }}>
+            Who’s involved?
+          </Label>
+          {!p.people.length && (
+            <Label color={colors.blue} size={14}>
+              Add
+            </Label>
+          )}
+          {!!p.people.length && (
+            <Label color={colors.blue} size={14}>
+              Edit · {p.people.length}
+            </Label>
+          )}
+          <Icon name="right" size={15} color={colors.blue} />
+        </Button>
+        {connected && (
+          <Label size={13} color={colors.muted} style={{ marginBottom: 8 }}>
+            {!p.people.length
+              ? 'Saves to Dispatch. Add a character to earn progress.'
+              : roster.some(
+                    (m) => m.id === p.people[0].id && m.kind === 'jail' && m.stage === 'Jailbreak',
+                  )
+                ? 'Recovery · One clean day per successful date after the last sighting.'
+                : 'Progress goes to the primary character when it works.'}
+          </Label>
+        )}
+        {p.people.map((r, i) => {
+          const member = roster.find((m) => m.id === r.id);
+          return (
+            <Button
+              key={r.id}
+              accessibilityLabel={'Make ' + r.title + ' primary'}
+              accessibilityState={{ selected: i === 0 }}
+              style={[
+                row,
+                {
+                  backgroundColor: i ? 'transparent' : '#ffcd5d10',
+                  borderRadius: 12,
+                  paddingHorizontal: 8,
+                  marginBottom: 4,
+                },
+              ]}
+              onPress={() => update({ people: [r, ...p.people.filter((x) => x !== r)] })}
+            >
+              {member && <CasePortrait member={member} size={34} />}
+              <Label weight="bold" numberOfLines={2} style={{ flex: 1 }}>
+                {r.title}
+              </Label>
+              <Label size={13} color={i ? colors.muted : colors.gold}>
+                {!i ? '★ Primary' : r.kind === 'recruit' ? 'Support' : 'Related'}
+              </Label>
+            </Button>
+          );
+        })}
+        {p.people.length > 1 && (
+          <Label style={{ marginBottom: 10 }} size={13} color={colors.muted}>
+            Tap a character to make them primary.
+          </Label>
+        )}
+        {section(
+          'Focus timer',
+          'history',
+          p.minutes ? p.minutes + ' min' : 'Untimed',
+          <>
+            <View style={wrap}>
+              {[0, 2, 5, 15, 25].map((n) => (
+                <Action
+                  key={n}
+                  primary={p.minutes === n}
+                  title={n ? n + ' min' : 'Off'}
+                  onPress={() => update({ minutes: n })}
+                />
+              ))}
+            </View>
+            <View style={row}>
+              <Action
+                title="−5"
+                disabled={!p.minutes}
+                onPress={() => update({ minutes: Math.max(0, p.minutes - 5) })}
+              />
+              <TextInput
+                accessibilityLabel="Minutes"
+                placeholder="0"
+                placeholderTextColor={colors.muted}
+                style={[fieldStyle, { flex: 1, textAlign: 'center' }]}
+                keyboardType="number-pad"
+                selectTextOnFocus
+                maxLength={3}
+                value={String(p.minutes || '')}
+                onChangeText={(v) => update({ minutes: Number(v.replace(/\D/g, '')) })}
+              />
+              <Action
+                title="+5"
+                disabled={p.minutes >= 240}
+                onPress={() => update({ minutes: Math.min(240, p.minutes + 5) })}
+              />
+              <Label size={13} color={colors.muted}>
+                min
+              </Label>
+            </View>
+          </>,
+        )}
+        {p.minutes > 240 && <Label color={colors.gold}>Choose 0 to 240 minutes.</Label>}
+        {section(
+          'Checklist',
+          'missions',
+          p.steps.length
+            ? p.steps.length + (p.steps.length === 1 ? ' step' : ' steps')
+            : 'Add steps',
+          <>
+            {p.steps.map((step, i) => (
+              <View key={i} style={[row, { gap: 3 }]}>
+                <Label weight="heavy" color={colors.blue} size={14} style={{ minWidth: 18 }}>
+                  {i + 1}
+                </Label>
+                <View style={{ flex: 1 }}>
+                  {input(
+                    'Step ' + (i + 1),
+                    step,
+                    (text) => update({ steps: p.steps.map((s, j) => (i === j ? text : s)) }),
+                    true,
+                  )}
+                </View>
+                {p.steps.length > 1 &&
+                  [-1, 1].map((by) => {
+                    const disabled = i + by < 0 || i + by >= p.steps.length;
+                    return (
+                      <Button
+                        key={by}
+                        accessibilityLabel={'Move step ' + (i + 1) + (by < 0 ? ' up' : ' down')}
+                        disabled={disabled}
+                        style={[center, { width: 36, opacity: disabled ? 0.22 : 1 }]}
+                        onPress={() => move(i, by)}
+                      >
+                        <Icon name={by < 0 ? 'up' : 'down'} size={17} color={colors.blue} />
+                      </Button>
+                    );
+                  })}
+                <Button
+                  accessibilityLabel={'Remove step ' + (i + 1)}
+                  style={[center, { width: 36 }]}
+                  onPress={() => update({ steps: p.steps.filter((_, j) => j !== i) })}
+                >
+                  <Icon name="close" size={17} color={colors.muted} />
+                </Button>
+              </View>
+            ))}
+            <Action title="+ Add step" onPress={() => update({ steps: [...p.steps, ''] })} />
+          </>,
+        )}
+        <Button
+          accessibilityState={{ expanded: advanced }}
+          style={[row, { minHeight: 52, borderTopWidth: 1, borderColor: colors.line }]}
+          onPress={() => expand(!advanced)}
+        >
+          <Icon name="settings" color={colors.blue} size={19} />
+          <Label weight="bold" style={{ flex: 1 }}>
+            Advanced
+          </Label>
+          <Label size={13} color={colors.muted}>
+            {scheduled ? 'Scheduled' : 'Schedule, effort & more'}
+          </Label>
+          <Icon name={advanced ? 'up' : 'down'} size={15} />
+        </Button>
+        {advanced && (
+          <>
+            {section(
+              'Schedule',
+              'calendar',
+              !scheduled
+                ? 'Anytime'
+                : !validDate
+                  ? 'Check time'
+                  : due.toLocaleString(undefined, {
+                      month: 'short',
+                      day: 'numeric',
+                      hour: 'numeric',
+                      minute: '2-digit',
+                    }),
+              <>
+                <View style={wrap}>
+                  <Action
+                    title="In 1 hour"
+                    onPress={() => update({ when: format(new Date(Date.now() + 3600000)) })}
+                  />
+                  <Action
+                    title="Tomorrow"
+                    onPress={() => {
+                      const d = new Date();
+                      d.setDate(d.getDate() + 1);
+                      d.setHours(9, 0);
+                      update({ when: format(d) });
+                    }}
+                  />
+                  {scheduled && <Action title="Clear" onPress={() => update({ when: '' })} />}
+                </View>
+                {Platform.OS === 'web' ? (
+                  <input
+                    aria-label="Due date and time"
+                    type="datetime-local"
+                    min={format(new Date(opened)).replace(' ', 'T')}
+                    value={p.when.replace(' ', 'T')}
+                    onChange={(e) => update({ when: e.target.value.replace('T', ' ') })}
+                    style={{
+                      background: colors.ink,
+                      color: colors.paper,
+                      colorScheme: 'dark',
+                      padding: 12,
+                      border: 'none',
+                      borderRadius: 12,
+                      fontSize: 16,
+                      minWidth: 0,
+                      width: '100%',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                ) : (
+                  <View style={wrap}>
+                    <Action title="− Day" onPress={() => shift(-1, 0)} />
+                    <Action title="+ Day" onPress={() => shift(1, 0)} />
+                    <Action title="−15 min" onPress={() => shift(0, -15)} />
+                    <Action title="+15 min" onPress={() => shift(0, 15)} />
+                  </View>
+                )}
+                <Label size={13} color={colors.muted}>
+                  {p.zone} · No reminders
+                </Label>
+              </>,
+            )}
+            {section(
+              'Effort',
+              'academy',
+              p.effort,
+              <>
+                <View style={wrap}>
+                  {(['Easy', 'Standard', 'Stretch'] as const).map((e) => (
+                    <Action
+                      key={e}
+                      title={e}
+                      primary={p.effort === e}
+                      onPress={() => update({ effort: e })}
+                    />
+                  ))}
+                </View>
+                <Label size={14} color={colors.muted}>
+                  {p.effort === 'Easy'
+                    ? 'Try the first step.'
+                    : p.effort === 'Standard'
+                      ? 'Aim for one full round.'
+                      : 'Try a second round and explain what worked.'}
+                </Label>
+              </>,
+            )}
+            {section(
+              'Details',
+              'target',
+              p.name || p.purpose,
+              <>
+                {input('Operation name', p.name, (name) => update({ name }))}
+                <View style={wrap}>
+                  {(['Personal', 'Countermeasure', 'Training'] as const).map((v) => (
+                    <Action
+                      key={v}
+                      title={v}
+                      primary={p.purpose === v}
+                      onPress={() => update({ purpose: v })}
+                    />
+                  ))}
+                </View>
+                {input('Resource or note', p.resource, (resource) => update({ resource }), true)}
+              </>,
+            )}
+          </>
+        )}
+        {invalid && (
+          <Label color={colors.gold}>Choose a future date and time or clear the schedule.</Label>
+        )}
+        {p.daily && (
+          <Label color={colors.gold}>
+            Original daily assignment · Editing makes a practice copy.
+          </Label>
+        )}
+        {!!running && !!p.minutes && (
+          <Label>
+            Another timer is running. Save this for later or pause the other timer first.
+          </Label>
+        )}
+        {(busy || uncertain) && <Label>Resolve the pending request before saving.</Label>}
+      </ScrollView>
+      {caseFailure?.id === 'approve' && (
+        <Label accessibilityRole="alert" color={colors.gold}>
+          Couldn’t confirm this save. Check Dispatch or retry the same plan.
+        </Label>
+      )}
+      <View style={[row, { borderTopWidth: 1, borderColor: colors.line, paddingTop: 10 }]}>
+        <View style={{ flex: 1 }}>
+          <Action
+            primary={scheduled}
+            title={
+              busy === 'approve'
+                ? 'Saving…'
+                : scheduled
+                  ? 'Schedule'
+                  : p.id
+                    ? 'Save changes'
+                    : 'Save for later'
+            }
+            disabled={blocked}
+            onPress={() => {
+              if (scheduled && scheduleTime(p.when) <= Date.now()) {
+                setOpened(Date.now());
+                expand(true);
+                setOpen('Schedule');
+                return;
+              }
+              storePlan(p, false);
+            }}
+          />
+        </View>
+        {!scheduled && (
+          <View style={{ flex: 1 }}>
+            <Action
+              primary
+              title="Start now"
+              disabled={blocked || (!!running && !!p.minutes)}
+              onPress={() => storePlan(p, true)}
+            />
+          </View>
+        )}
+      </View>
     </View>
   );
 }

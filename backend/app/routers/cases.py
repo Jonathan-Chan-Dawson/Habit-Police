@@ -1,8 +1,8 @@
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
 from app.ai.client import HabitAI, get_ai
 from app.auth import UserId
@@ -16,7 +16,9 @@ from app.schemas import (
     CharacterDetail,
     Lead,
     LeadStatus,
+    ManualCharacter,
     Mission,
+    MissionCreate,
     MissionDone,
     MissionResultBody,
     MissionStatus,
@@ -55,9 +57,49 @@ def academy(user_id: UserId):
         return characters.list_for_user(conn, user_id, "recruit")
 
 
+@router.post("/characters", response_model=CharacterDetail, tags=["characters"])
+def create_character(body: ManualCharacter, user_id: UserId):
+    return cases.create_manual(user_id, body)
+
+
+@router.post("/characters/suggest", tags=["characters"])
+def suggest_character(
+    body: ManualCharacter, user_id: UserId, ai: Annotated[HabitAI, Depends(get_ai)]
+):
+    """Preview only. No inferred triggers, evidence or missions are stored."""
+    generate = ai.create_suspect if body.kind == "suspect" else ai.create_recruit
+    profile = generate({"habit": {"label": body.habit, "distinct_days": 0}, "evidence": []})
+    return {"name": profile.name[:30], "portrait_key": profile.portrait_key}
+
+
+@router.post("/characters/{character_id}/{action}", response_model=Character, tags=["characters"])
+def change_roster(character_id: UUID, action: Literal["archive", "restore"], user_id: UserId):
+    with transaction() as conn:
+        member = characters.set_archived(conn, user_id, character_id, action == "archive")
+        if not member:
+            raise HTTPException(404, "Character not found")
+        return member
+
+
 @router.get("/characters/{character_id}", response_model=CharacterDetail, tags=["characters"])
 def get_character(character_id: UUID, user_id: UserId):
     return cases.character_detail(user_id, character_id)
+
+
+@router.post("/missions", response_model=Mission, tags=["missions"])
+def approve_mission(
+    user_id: UserId,
+    body: MissionCreate,
+    key: Annotated[str, Header(alias="Idempotency-Key", min_length=1, max_length=100)],
+):
+    return mission_service.approve(user_id, body, key)
+
+
+@router.post("/missions/{mission_id}/control/{action}", response_model=Mission, tags=["missions"])
+def control_mission(
+    user_id: UserId, mission_id: UUID, action: Literal["pause", "resume", "cancel"]
+):
+    return mission_service.control(user_id, mission_id, action)
 
 
 @router.get("/missions", response_model=list[Mission], tags=["missions"])

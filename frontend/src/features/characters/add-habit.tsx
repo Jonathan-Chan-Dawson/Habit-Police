@@ -1,0 +1,233 @@
+import { academyPortraitChoices, jailPortraitChoices } from '../jail/mission-state';
+import { useSession } from '../session';
+import { useState } from 'react';
+import { ScrollView, Modal, TextInput, View } from 'react-native';
+
+import { Portrait } from '@/components/art/portrait';
+import { Button, Label, center, row } from '@/components/ui';
+import { colors, palette, typeface } from '@/constants/precinct';
+import type { Portrait as Face } from '@/services/precinct';
+import { addCustomMember } from './custom-members';
+
+const input = {
+  color: colors.paper,
+  backgroundColor: colors.ink,
+  borderRadius: 14,
+  padding: 14,
+  fontSize: 16,
+  fontFamily: typeface.body,
+};
+
+export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
+  const jail = kind === 'jail';
+  const { motion, roster, connected, cases, createCharacter, busy, uncertain, cue } = useSession();
+  const faces: Face[] = connected
+    ? jail
+      ? ['later', 'snooze', 'cloud', 'scroll']
+      : ['focus', 'books', 'riff', 'strong']
+    : jail
+      ? jailPortraitChoices
+      : academyPortraitChoices;
+  const role = jail ? 'Suspect' : 'Recruit';
+  const ideas = jail ? ['Snacking', 'Nail biting', 'Shopping'] : ['Hydrate', 'Stretch', 'Journal'];
+  const [thinking, think] = useState(false);
+  const [error, fail] = useState('');
+  const blocked = thinking || !!busy || !!uncertain;
+  const theme = palette[kind];
+  const [open, setOpen] = useState(false);
+  const [habit, setHabit] = useState('');
+  const [name, setName] = useState('');
+  const [face, setFace] = useState<Face>(faces[0]);
+  const duplicate = roster.find(
+    (member) => member.kind === kind && member.habit.toLowerCase() === habit.trim().toLowerCase(),
+  );
+  const ready = !duplicate && /[\p{L}\p{N}]/u.test(habit);
+
+  async function suggest() {
+    if (!ready || blocked || !cases?.suggestCharacter) return;
+    think(true);
+    fail('');
+    try {
+      const suggestion = await cases.suggestCharacter({
+        kind: jail ? 'suspect' : 'recruit',
+        habit: habit.trim(),
+      });
+      if (!faces.includes(suggestion.portrait_key)) throw Error();
+      setName(suggestion.name);
+      setFace(suggestion.portrait_key);
+    } catch {
+      fail('Bean is offline. Choose a name or leave it blank.');
+    } finally {
+      think(false);
+    }
+  }
+  async function save() {
+    if (!ready || blocked) return;
+    fail('');
+    if (connected) {
+      if (
+        !(await createCharacter({
+          kind: jail ? 'suspect' : 'recruit',
+          habit: habit.trim(),
+          name: name.trim(),
+          portrait_key: face,
+        }))
+      ) {
+        fail('Couldn’t confirm the save. Check the roster or retry.');
+        return;
+      }
+    } else {
+      addCustomMember({ kind, habit, name, portrait: face });
+      cue('badge');
+    }
+    setHabit('');
+    setName('');
+    setFace(faces[0]);
+    setOpen(false);
+  }
+
+  return (
+    <>
+      <Button
+        onPress={() => {
+          fail('');
+          setOpen(true);
+        }}
+        style={[
+          center,
+          { alignSelf: 'stretch', borderRadius: 14, borderWidth: 1.5, borderColor: theme.accent },
+        ]}
+      >
+        <Label weight="heavy" color={theme.accent}>
+          {jail ? '＋ Add suspect' : '＋ Add recruit'}
+        </Label>
+      </Button>
+      {open && (
+        <Modal
+          visible={open}
+          transparent
+          animationType={motion ? 'fade' : 'none'}
+          onRequestClose={() => {
+            if (!busy && !thinking) setOpen(false);
+          }}
+        >
+          <View style={[center, { flex: 1, backgroundColor: '#0a1420cc', padding: 24 }]}>
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              style={{ flexGrow: 0, width: '100%', maxWidth: 420, borderRadius: 22 }}
+              contentContainerStyle={{
+                width: '100%',
+                maxWidth: 420,
+                padding: 22,
+                borderRadius: 22,
+                backgroundColor: theme.panel,
+                gap: 12,
+              }}
+            >
+              <Label size={22} weight="heavy" color={theme.accent}>
+                New {role.toLowerCase()}
+              </Label>
+              <Label size={14} color={colors.muted}>
+                {connected
+                  ? 'Saved to your roster. No progress is awarded.'
+                  : 'Demo · This character stays in this session.'}
+              </Label>
+              <TextInput
+                accessibilityLabel="Habit"
+                placeholder={jail ? 'Habit to investigate' : 'Habit to practice'}
+                placeholderTextColor={colors.muted}
+                value={habit}
+                onChangeText={setHabit}
+                editable={!blocked}
+                maxLength={40}
+                style={input}
+              />
+              {duplicate && (
+                <Label color={colors.gold}>
+                  {duplicate.archived ? 'Archived. Restore from Manage.' : 'Already on the roster.'}
+                </Label>
+              )}
+              <View style={[row, { flexWrap: 'wrap', gap: 5 }]}>
+                {ideas.map((idea) => (
+                  <Button
+                    key={idea}
+                    style={{
+                      paddingHorizontal: 9,
+                      borderRadius: 14,
+                      backgroundColor: habit === idea ? theme.accent + '26' : '#ffffff0f',
+                    }}
+                    disabled={blocked}
+                    onPress={() => setHabit(idea)}
+                  >
+                    <Label size={13} color={theme.accent} weight="bold">
+                      {idea}
+                    </Label>
+                  </Button>
+                ))}
+              </View>
+              <TextInput
+                accessibilityLabel={role + ' name'}
+                placeholder={role + ' name (optional)'}
+                placeholderTextColor={colors.muted}
+                value={name}
+                onChangeText={setName}
+                editable={!blocked}
+                maxLength={30}
+                style={input}
+              />
+              <Label size={14} weight="bold" color={colors.muted}>
+                Choose a face
+              </Label>
+              <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }]}>
+                {faces.map((f) => (
+                  <Button
+                    key={f}
+                    disabled={blocked}
+                    accessibilityLabel={`Face ${f}`}
+                    accessibilityState={{ selected: face === f }}
+                    onPress={() => setFace(f)}
+                    style={{
+                      borderRadius: 16,
+                      borderWidth: 2,
+                      borderColor: face === f ? theme.accent : 'transparent',
+                      padding: 2,
+                    }}
+                  >
+                    <Portrait face={f} size={46} />
+                  </Button>
+                ))}
+              </View>
+              {cases?.suggestCharacter && (
+                <Button disabled={!ready || blocked} style={center} onPress={suggest}>
+                  <Label size={14} weight="bold" color={ready ? theme.accent : colors.muted}>
+                    {thinking ? 'Checking aliases…' : 'Suggest name & face with AI'}
+                  </Label>
+                </Button>
+              )}
+              {!!error && (
+                <Label accessibilityRole="alert" color={colors.gold}>
+                  {error}
+                </Label>
+              )}
+              <Button
+                onPress={save}
+                disabled={!ready || blocked}
+                style={[
+                  center,
+                  { borderRadius: 14, backgroundColor: ready ? theme.accent : '#2c4d48' },
+                ]}
+              >
+                <Label weight="heavy" color={ready ? colors.ink : colors.muted}>
+                  Add {role.toLowerCase()}
+                </Label>
+              </Button>
+              <Button disabled={!!busy || thinking} onPress={() => setOpen(false)} style={center}>
+                <Label color={colors.muted}>Cancel</Label>
+              </Button>
+            </ScrollView>
+          </View>
+        </Modal>
+      )}
+    </>
+  );
+}

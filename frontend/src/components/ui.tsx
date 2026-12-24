@@ -3,6 +3,7 @@ import { type ReactNode } from 'react';
 import {
   useWindowDimensions,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -35,18 +36,94 @@ export function Label({
 }
 export function Button({
   style,
+  onPress,
+  silent = false,
   ...props
-}: Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle> }) {
+}: Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle>; silent?: boolean }) {
+  const { withClick } = useSession();
   return (
     <Pressable
       accessibilityRole="button"
       {...props}
+      onPress={silent || !onPress ? onPress : (event) => withClick(() => onPress(event))}
       style={({ pressed }) => [
         { minHeight: 44, justifyContent: 'center' },
         style,
         pressed && { opacity: 0.72, transform: [{ scale: 0.97 }] },
       ]}
     />
+  );
+}
+export function ConfirmDialog({
+  title,
+  detail,
+  action,
+  cancel = 'Cancel',
+  icon = 'trash',
+  onCancel,
+  onConfirm,
+  disabled = false,
+}: {
+  title: string;
+  detail: string;
+  action: string;
+  cancel?: string;
+  icon?: 'trash' | 'close' | 'settings' | 'history';
+  onCancel: () => void;
+  onConfirm: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Modal transparent onRequestClose={onCancel}>
+      <View style={[center, { flex: 1, backgroundColor: '#060d1bc9', padding: 20 }]}>
+        <Pressable
+          accessible={false}
+          focusable={false}
+          style={{ position: 'absolute', inset: 0 }}
+          onPress={onCancel}
+        />
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          style={{
+            flexGrow: 0,
+            width: '100%',
+            maxWidth: 370,
+            borderRadius: 22,
+            backgroundColor: '#22334f',
+            borderWidth: 1,
+            borderColor: '#405371',
+          }}
+          contentContainerStyle={{ padding: 20, gap: 14 }}
+        >
+          <Label accessibilityRole="header" size={20} weight="heavy">
+            {title}
+          </Label>
+          <Label color={colors.muted}>{detail}</Label>
+          <Button
+            style={[center, { backgroundColor: colors.blue, borderRadius: 14 }]}
+            onPress={onCancel}
+          >
+            <Label color={colors.ink} weight="heavy">
+              {cancel}
+            </Label>
+          </Button>
+          <Button
+            disabled={disabled}
+            style={[
+              row,
+              center,
+              { backgroundColor: '#ff76651c', borderRadius: 14, opacity: disabled ? 0.5 : 1 },
+            ]}
+            onPress={onConfirm}
+          >
+            <Icon name={icon} size={19} color="#ffaaa6" />
+            <Label color="#ffaaa6" weight="heavy">
+              {action}
+            </Label>
+          </Button>
+        </ScrollView>
+      </View>
+    </Modal>
   );
 }
 export function Screen({
@@ -64,7 +141,7 @@ export function Screen({
   children: ReactNode;
 } & ScrollViewProps) {
   const { fromHistory } = useLocalSearchParams();
-  const { missionCount, setPanel, error, data, reload, motion } = useSession();
+  const { missionCount, setPanel, playtest, testDays, error, data, reload, motion, cue } = useSession();
   const { width, fontScale } = useWindowDimensions();
   // Static web previews have no viewport yet. Keep the loading header identical on first paint.
   const showLabel =
@@ -86,6 +163,7 @@ export function Screen({
           <Button
             accessibilityLabel={back ? 'Back' : 'Open menu'}
             onPress={() => {
+              cue(back ? 'exit' : 'header');
               if (!back) return setPanel('Menu');
               if (router.canGoBack()) router.back();
               else router.replace('/');
@@ -95,6 +173,18 @@ export function Screen({
           >
             <Icon name={back ? 'back' : 'menu'} size={25} />
           </Button>
+          {playtest && back && (
+            <Button
+              accessibilityLabel="Dev tools"
+              style={[center, { width: 44 }]}
+              onPress={() => {
+                cue('header');
+                setPanel('Dev tools');
+              }}
+            >
+              <Icon name="calendar" size={20} color={testDays ? colors.gold : colors.blue} />
+            </Button>
+          )}
           <Label
             accessibilityRole="header"
             size={22}
@@ -102,7 +192,7 @@ export function Screen({
             style={{
               textAlign: 'center',
               flex: 1,
-              marginLeft: showLabel ? (missionCount ? 70 : 56) : 0,
+              marginLeft: showLabel && !(playtest && back) ? (missionCount ? 70 : 56) : 0,
             }}
           >
             {title}
@@ -116,7 +206,10 @@ export function Screen({
             ]}
             disabled={!data}
             accessibilityLabel={`Dispatch, ${missionCount} open mission${missionCount === 1 ? '' : 's'}`}
-            onPress={() => setPanel('Missions')}
+            onPress={() => {
+              cue('header');
+              setPanel('Missions');
+            }}
           >
             <Icon name="missions" size={showLabel ? 18 : 24} color={theme.accent} />
             {showLabel && (
@@ -205,12 +298,14 @@ export function Screen({
 }
 
 export function Segments<T extends string>({
+  silent = false,
   items,
   current,
   onChange,
   area = 'hq',
 }: {
   items: readonly T[];
+  silent?: boolean;
   current: T;
   onChange: (value: T) => void;
   area?: Area;
@@ -222,6 +317,7 @@ export function Segments<T extends string>({
         <Button
           key={item}
           accessibilityState={{ selected: item === current }}
+          silent={silent}
           onPress={() => onChange(item)}
           style={[
             center,

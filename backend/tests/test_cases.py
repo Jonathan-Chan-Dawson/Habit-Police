@@ -70,10 +70,13 @@ def test_dismissed_lead_returns_only_after_three_new_days(world):
 
 def test_suspect_goes_from_contained_to_closed_to_jailbreak(world):
     suspect = world.promoted(BAD)
+    mission = suspect["missions"][0]
     events = {}
     for day in range(1, 8):
         world.next_day()
-        for update in world.report()["character_updates"]:
+        done = world.finish(mission)
+        mission = done["next_mission"]
+        for update in done["character_updates"]:
             events[day] = update["event"]
     assert events == {3: "contained", 7: "closed"}
 
@@ -84,14 +87,14 @@ def test_suspect_goes_from_contained_to_closed_to_jailbreak(world):
     assert len(world.client.get(f"/characters/{suspect['id']}").json()["evidence"]) == 4
 
 
-def test_only_days_with_an_unflagged_report_are_clean(world):
+def test_unrelated_reports_do_not_count_as_clean_days(world):
     world.promoted(BAD)
     world.next_day(10)
-    world.report()
+    world.report_days(7, GOOD)
     world.report()
     world.next_day()
     world.report(safety=True)
-    assert world.client.get("/jail").json()[0]["clean_days"] == 1
+    assert world.client.get("/jail").json()[0]["clean_days"] == 0
 
 
 def test_recruit_rank_goes_up_with_the_streak_and_survives_a_missed_day(world):
@@ -126,7 +129,136 @@ def test_users_cannot_reach_each_others_data(world, make_user):
         assert world.client.get(path).json() == []
     lead, mission = suspect["lead_id"], suspect["missions"][0]["id"]
     assert world.client.get(f"/characters/{suspect['id']}").status_code == 404
+    assert world.client.post(f"/characters/{suspect['id']}/archive").status_code == 404
     assert world.client.post(f"/leads/{lead}/promote").status_code == 404
     assert world.client.post(f"/leads/{lead}/dismiss").status_code == 404
     response = world.client.post(f"/missions/{mission}/result", json={"result": "worked"})
     assert response.status_code == 404
+
+
+def test_mixed_report_reopens_only_the_matching_case_and_recovery_keeps_history(world):
+    suspect = world.promoted(BAD)
+    mission = suspect["missions"][0]
+    for _ in range(3):
+        world.next_day()
+        mission = world.finish(mission)["next_mission"]
+    world.next_day()
+    result = world.report(BAD, GOOD)
+    assert len(result["habits_found"]) == 2
+    assert [update["event"] for update in result["character_updates"]] == ["jailbreak"]
+    world.report(GOOD)
+    assert world.client.get("/jail").json()[0]["clean_days"] == 0
+    for _ in range(3):
+        world.next_day()
+        mission = world.finish(mission)["next_mission"]
+    assert world.client.get("/jail").json()[0]["status"] == "contained"
+    timeline = world.client.get("/events").json()
+    assert [e["event"] for e in timeline if e["event"] != "mission_done"] == [
+        "contained",
+        "jailbreak",
+        "contained",
+        "opened",
+    ]
+
+
+def approve(world, people, key, text="Put the phone away", start=True):
+    return world.client.post(
+        "/missions",
+        json={
+            "text": text,
+            "minutes": 0,
+            "plan": {"people": people, "steps": ["Move phone"]},
+            "start": start,
+        },
+        headers={"Idempotency-Key": key},
+    )
+
+
+def test_approved_plan_recovery_and_queue(world):
+    suspect = world.promoted(BAD)
+    cid = suspect["id"]
+    original = suspect["missions"][0]
+    assert approve(world, [cid, str(uuid4())], "bad").status_code == 404
+    assert approve(world, [cid, cid], "bad").status_code == 422
+    for day in range(3):
+        world.next_day()
+        plan = approve(world, [cid], str(day)).json()
+        assert approve(world, [cid], str(day)).json() == plan
+        assert approve(world, [cid], str(day), "Other").status_code == 409
+        assert world.finish(plan)["next_mission"] is None
+        world.finish(plan)
+        world.finish(approve(world, [cid], "extra" + str(day)).json())
+    assert world.client.get("/jail").json()[0]["status"] == "contained"
+    assert world.client.get("/missions?status=open").json() == [original]
+    world.next_day()
+    assert world.report(BAD)["character_updates"][0]["event"] == "jailbreak"
+    for day in range(3):
+        world.next_day()
+        world.finish(approve(world, [cid], "recover" + str(day)).json())
+    assert world.client.get("/jail").json()[0]["status"] == "contained"
+    assert world.finish(original)["next_mission"]["plan"] is None
+
+
+def test_approved_plan_controls_and_primary_credit(world):
+    suspect = world.promoted(BAD)
+    recruit = world.promoted(GOOD)
+    ids = [recruit["id"], suspect["id"]]
+    for day in range(2):
+        world.next_day()
+        plan = approve(world, ids, str(day)).json()
+        path = "/missions/" + plan["id"]
+        assert world.client.post(path + "/control/pause").json()["paused_at"]
+        assert world.client.post(path + "/result", json={"result": "worked"}).status_code == 409
+        assert world.client.post(path + "/control/resume").json()["paused_at"] is None
+        world.finish(plan)
+    assert world.client.get("/academy").json()[0]["rank"] == "private"
+    assert world.client.get("/jail").json()[0]["clean_days"] == 0
+    personal = approve(world, [], "personal").json()
+    assert world.finish(personal)["character_updates"] == []
+    cancelled = approve(world, ids, "cancel", start=False).json()
+    path = "/missions/" + cancelled["id"]
+    assert world.client.post(path + "/control/cancel").json()["cancelled"]
+    assert world.client.post(path + "/result", json={"result": "worked"}).status_code == 409
+
+
+def test_manual_roster_has_no_made_up_progress(world):
+    for kind, portrait in [("suspect", "later"), ("recruit", "focus")]:
+        body = {"kind": kind, "habit": "Walking", "portrait_key": portrait, "name": "Scout"}
+        client = world.client
+        assert client.post("/characters/suggest", json=body).status_code == 200
+        assert not client.get("/academy" if kind == "recruit" else "/jail").json()
+        c = client.post("/characters", json=body).json()
+        assert c["name"] == "Scout" and c["portrait_key"] == portrait
+        assert not c["evidence"] and not c["missions"] and not c["streak"] and not c["clean_days"]
+        assert client.post("/characters", json=body).json()["id"] == c["id"]
+    assert len(world.leads()) == 2
+    assert all(
+        candidate["last_seen"] is None and not candidate["evidence_count"]
+        for candidate in world.leads()
+    )
+    world.report(GOOD)
+    assert world.client.get("/academy").json()[0]["streak"] == 1
+    assert world.client.get("/jail").json()[0]["clean_days"] == 0
+    assert (
+        world.client.post("/characters", json={**body, "portrait_key": "later"}).status_code == 422
+    )
+
+
+def test_manual_case_preserves_matching_lead(world):
+    world.report(BAD)
+    lead = world.leads()[0]
+    c = world.client.post("/characters", json={"kind": "suspect", "habit": "Scrolling"}).json()
+    assert c["lead_id"] == lead["id"] and len(c["evidence"]) == 1
+    assert (
+        world.client.post("/characters", json={"kind": "suspect", "habit": "  "}).status_code == 422
+    )
+
+
+def test_archive_only_changes_roster_visibility(world):
+    suspect = world.promoted(BAD)
+    path = f"/characters/{suspect['id']}"
+    for action in ("archive", "archive", "restore"):
+        archived = action == "archive"
+        assert world.client.post(f"{path}/{action}").json()["archived"] == archived
+        assert world.client.get("/jail").json()[0]["archived"] == archived
+        assert world.client.get(path).json() == {**suspect, "archived": archived}

@@ -1,1 +1,1 @@
-export { CharacterProfile as default } from '@/features/roster';
+export { CharacterProfile as default } from '@/features/characters/roster';

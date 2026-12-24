@@ -34,7 +34,7 @@ def advance(
             0
             if seen
             else reports.count_clean_days(
-                conn, user_id, character["id"], character["created_at"], character["last_seen"]
+                conn, user_id, character["id"], character["last_seen"] or date.min
             )
         )
         status = rules.next_suspect_status(
@@ -48,7 +48,10 @@ def advance(
             event = status
     else:
         streak = rules.next_streak(
-            streak, last_practice=character["last_practice"], today=today, practiced=practiced
+            streak,
+            last_practice=character["last_practice"] or date.min,
+            today=today,
+            practiced=practiced,
         )
         rank = rules.next_rank(rank, streak)
         if rank != character["rank"]:

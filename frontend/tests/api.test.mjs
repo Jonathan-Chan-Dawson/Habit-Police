@@ -75,3 +75,18 @@ test('a report carries its idempotency key', async () => {
   await api.submit({ text: 'Walk', mood: 3, timezone: 'UTC' }, 'abc');
   assert.equal(key, 'abc');
 });
+
+test('approval sends ordered IDs and checklist without chat or display context', async () => {
+  const api = createApi({baseUrl, transport: async (url, options) => {
+    assert.equal(url,baseUrl+'missions');
+    assert.equal(options.headers.get('Idempotency-Key'),'draft-1');
+    const {plan,minutes,start}=JSON.parse(options.body);
+    assert.equal(minutes,0);
+    assert.equal(start,false);
+    assert.deepEqual(plan.people,['one','two']);
+    assert.deepEqual(plan.steps,['Begin']);
+    assert(!options.body.includes('private'));
+    return Response.json({});
+  }});
+  await api.approveMission({objective:'Read',minutes:0,people:[{id:'one',preview:'private'},{id:'two'}],steps:['  Begin ','']},false,'draft-1');
+});

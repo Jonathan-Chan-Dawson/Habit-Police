@@ -15,7 +15,7 @@ from openai import APIConnectionError, APITimeoutError, InternalServerError, Rat
 from pydantic import BaseModel, ValidationError
 
 from app.ai import prompts
-from app.ai.models import RecruitProfile, ReportAnalysis, SuspectProfile
+from app.ai.models import Guidance, RecruitProfile, ReportAnalysis, SuspectProfile
 from app.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -44,6 +44,9 @@ class HabitAI:
         self._model = model
         self._method = method
         self._retry_within = retry_within
+
+    def ask(self, payload: dict[str, Any]) -> Guidance:
+        return self._call(Guidance, prompts.ASK_BEAN, payload)
 
     def analyze_report(self, payload: dict[str, Any]) -> ReportAnalysis:
         return self._call(ReportAnalysis, prompts.ANALYZE_REPORT, payload)

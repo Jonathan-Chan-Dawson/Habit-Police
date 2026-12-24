@@ -1,19 +1,24 @@
 import { suggestion } from '@/services/guidance';
 import { Action, wrap, fieldStyle } from './mission-editor';
 import { available, linked, planFor } from '@/services/attempt';
-import { memberRef } from '../composer';
+import { memberRef } from '../hq/composer';
 import { Icon } from '@/components/art/symbols';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View, TextInput } from 'react-native';
-import { CasePortrait } from '../cases/identity';
+import { CasePortrait } from '../characters/identity';
 import { router } from 'expo-router';
-import { Button, Label, center, row } from '@/components/ui';
+import { ConfirmDialog, Button, Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { useSession } from '@/features/session';
 import type { Mission, MissionResult, Member, Plan, Suspect } from '@/services/precinct';
 import { clock, secondsLeft } from '@/services/timer';
-import { UpdateCard } from '../cases/update-card';
+import { UpdateCard } from '../characters/update-card';
 
+export const verdict = {
+  worked: { color: '#71e3bd', icon: 'check' },
+  partly: { color: colors.gold, icon: 'target' },
+  didnt: { color: '#ffad95', icon: 'history' },
+} as const;
 const results: { value: MissionResult; label: string }[] = [
   { value: 'worked', label: 'It worked' },
   { value: 'partly', label: 'Partly' },
@@ -76,27 +81,72 @@ export function MissionLibrary({
     .filter((m) => m.active)
     .sort(
       (a, b) =>
-        Number(!!b.startedAt && !b.local?.pausedAt) - Number(!!a.startedAt && !a.local?.pausedAt) ||
+        Number(!!b.startedAt && !b.pausedAt && !b.local?.pausedAt) -
+          Number(!!a.startedAt && !a.pausedAt && !a.local?.pausedAt) ||
         Number(!!b.startedAt) - Number(!!a.startedAt) ||
-        Number(available(b)) - Number(available(a)),
+        Number(available(b)) - Number(available(a)) ||
+        Number(b.memberId === escaped?.id && !b.local) -
+          Number(a.memberId === escaped?.id && !a.local),
     );
   const shown = past ? list.filter((m) => !m.active) : open;
+  // The recovery link lands on the case tab. Keep the real assignment above
+  // practice options so it is immediately actionable even on small screens.
+  const priority =
+    member && escaped && !past
+      ? open.find((m) => !m.local && m.memberId === escaped.id)
+      : undefined;
   const people = member ? [memberRef(member)] : [];
   return (
     <View style={{ gap: 12 }}>
+      {member && <MissionOutcome memberId={member.id} />}
+      {priority && <MissionCard key={priority.id} mission={priority} showMember={false} />}
       {escaped &&
         (!past || compact) &&
         !open.some((m) => m.local?.plan.recovery && m.memberId === escaped.id) && (
-          <Recovery suspect={escaped} />
+          <Recovery suspect={escaped} compact={!!member} />
         )}
-      {member && <MissionOutcome memberId={member.id} />}
-      <Action primary title="+ Create a mission" onPress={() => editPlan(planFor('', people))} />
-      {!compact && (
-        <View style={wrap}>
-          <Action primary={!past} title="All open" onPress={() => toggle(false)} />
-          <Action primary={past} title="History" onPress={() => toggle(true)} />
-        </View>
-      )}
+      <View style={[row, { gap: 6 }]}>
+        {!compact &&
+          (['All open', 'History'] as const).map((label, i) => (
+            <Button
+              key={label}
+              accessibilityState={{ selected: past === !!i }}
+              onPress={() => toggle(!!i)}
+              style={[
+                center,
+                {
+                  flex: 1,
+                  backgroundColor: past === !!i ? '#ffffff15' : 'transparent',
+                  borderRadius: 13,
+                },
+              ]}
+            >
+              <Label size={14} weight="heavy" color={past === !!i ? colors.blue : colors.muted}>
+                {label}
+              </Label>
+            </Button>
+          ))}
+        <Button
+          accessibilityLabel="+ Create a mission"
+          onPress={() => editPlan(planFor('', people))}
+          style={[
+            row,
+            center,
+            {
+              flex: compact ? 1 : undefined,
+              backgroundColor: colors.blue,
+              borderRadius: 13,
+              gap: 4,
+              paddingHorizontal: 12,
+            },
+          ]}
+        >
+          <Icon name="plus" color={colors.ink} size={17} />
+          <Label weight="heavy" color={colors.ink} size={14}>
+            {compact ? 'Create a mission' : 'New'}
+          </Label>
+        </Button>
+      </View>
       {!escaped &&
         !(member?.kind === 'jail' && member.stage === 'Closed') &&
         (!past || compact) &&
@@ -134,9 +184,11 @@ export function MissionLibrary({
       {!compact && past && !shown.length && (
         <Label color={colors.muted}>No attempts filed yet.</Label>
       )}
-      {(compact ? open.slice(0, 1) : shown).map((m) => (
-        <MissionCard key={m.id} mission={m} showMember={!member} />
-      ))}
+      {(compact ? open.slice(0, 1) : shown)
+        .filter((m) => m !== priority)
+        .map((m) => (
+          <MissionCard key={m.id} mission={m} showMember={!member} />
+        ))}
     </View>
   );
 }
@@ -152,6 +204,8 @@ export function MissionCard({
     busy,
     startMission,
     finishMission,
+    cue,
+    controlMission,
     caseFailure,
     setPanel,
     checks,
@@ -162,7 +216,7 @@ export function MissionCard({
     connected,
     uncertain,
   } = useSession();
-  const [phase, setPhase] = useState<'run' | 'cancel' | 'tried' | 'help' | 'notes'>('run');
+  const [phase, setPhase] = useState<'run' | 'cancel' | 'help' | 'notes'>('run');
   const [rating, rate] = useState<MissionResult>();
   const [note, write] = useState('');
   const [difficulty, score] = useState<number>();
@@ -170,11 +224,19 @@ export function MissionCard({
   const members = roster
     .filter((person) => linked(m, person.id))
     .sort((a, b) => Number(b.id === m.memberId) - Number(a.id === m.memberId));
+  const recovery =
+    connected &&
+    !plan &&
+    m.active &&
+    members[0]?.id === m.memberId &&
+    members[0]?.kind === 'jail' &&
+    members[0].stage === 'Jailbreak';
   const theme = palette[members[0]?.kind ?? 'hq'];
-  const paused = !!m.local?.pausedAt;
+  const paused = !!(m.pausedAt || m.local?.pausedAt);
+  const details = plan ?? m.plan;
   const checked = checks[m.id] ?? [];
   const steps =
-    plan?.steps ??
+    details?.steps ??
     m.title
       .replace(/([.!?])\s+/g, '$1\n')
       .split('\n')
@@ -185,6 +247,8 @@ export function MissionCard({
     editPlan({
       ...planFor(m.title, members.map(memberRef), steps),
       minutes: m.minutes,
+      ...m.plan,
+      people: members.map(memberRef),
       ...plan,
       id: undefined,
       daily: false,
@@ -192,8 +256,21 @@ export function MissionCard({
       when: '',
     });
   }
+  const marker = m.result
+    ? verdict[m.result]
+    : !m.active
+      ? { color: colors.muted, icon: 'history' as const }
+      : paused
+        ? { color: colors.gold, icon: 'history' as const }
+        : m.startedAt
+          ? { color: '#73e1c3', icon: 'history' as const }
+          : recovery
+            ? { color: '#ffa78e', icon: 'hq' as const }
+            : !available(m)
+              ? { color: '#cfb1ff', icon: 'calendar' as const }
+              : { color: colors.blue, icon: 'target' as const };
   const status = !m.active
-    ? m.local?.cancelled
+    ? m.cancelled || m.local?.cancelled
       ? 'Cancelled'
       : m.result
         ? resultLabel(m.result)
@@ -208,41 +285,46 @@ export function MissionCard({
   return (
     <View
       style={{
-        padding: 16,
-        gap: 10,
+        padding: 13,
+        gap: 8,
         borderRadius: 18,
         backgroundColor: theme.panel,
-        borderLeftColor: theme.accent,
+        borderLeftColor: marker.color,
         borderLeftWidth: 4,
       }}
     >
-      <View style={row}>
-        <Icon
-          name={
-            plan?.purpose === 'Training'
-              ? 'academy'
-              : plan?.purpose === 'Personal'
-                ? 'target'
-                : 'hq'
-          }
-          color={theme.accent}
-        />
-        <Label weight="heavy" size={13} color={theme.accent} style={{ flex: 1 }}>
-          {status.toUpperCase()} · {plan ? 'Session only' : connected ? 'Connected' : 'Demo'}
+      <View style={[row, { gap: 6 }]}>
+        <Icon name={marker.icon} size={18} color={marker.color} />
+        <Label
+          weight="heavy"
+          size={12}
+          color={marker.color}
+          style={{ flex: 1, letterSpacing: 0.5 }}
+        >
+          {recovery && !m.startedAt ? 'RECOVERY' : status.toUpperCase()}
+        </Label>
+        <Label size={13} color={colors.muted}>
+          {plan
+            ? 'Session'
+            : connected
+              ? m.plan && !m.memberId
+                ? 'Personal'
+                : 'Connected'
+              : 'Demo'}
           {m.minutes ? ' · ' + m.minutes + ' min' : ''}
         </Label>
       </View>
-      {!!plan?.name && <Label color={colors.muted}>{plan.name}</Label>}
-      <Label weight="heavy" size={19}>
+      {!!details?.name && <Label color={colors.muted}>{details.name}</Label>}
+      <Label weight="heavy" size={17}>
         {m.title}
       </Label>
-      {!!plan?.when && (
+      {!!details?.when && (
         <Label>
-          {plan.when} · {plan.zone}
+          {details.when} · {details.zone}
         </Label>
       )}
-      {!!plan?.resource && <Label>{plan.resource}</Label>}
-      {!!members.length && (
+      {!!details?.resource && <Label>{details.resource}</Label>}
+      {!!members.length && (showMember || members.length > 1) && (
         <View style={wrap}>
           {members.map((person) => (
             <Button
@@ -265,8 +347,8 @@ export function MissionCard({
         </View>
       )}
       {m.active &&
-        phase === 'run' &&
-        (plan || steps.length > 1) &&
+        (phase === 'run' || phase === 'cancel') &&
+        (details || steps.length > 1) &&
         steps.map((step, i) => (
           <Button
             key={i}
@@ -274,12 +356,13 @@ export function MissionCard({
             accessibilityRole="checkbox"
             aria-checked={checked.includes(i)}
             style={row}
-            onPress={() =>
+            onPress={() => {
+              cue('tick');
               setChecks((old) => ({
                 ...old,
                 [m.id]: checked.includes(i) ? checked.filter((n) => n !== i) : [...checked, i],
-              }))
-            }
+              }));
+            }}
           >
             <Label color={theme.accent}>{checked.includes(i) ? '✓' : '○'}</Label>
             <Label
@@ -296,31 +379,38 @@ export function MissionCard({
           {!!m.local?.difficulty && <Label>Difficulty {m.local.difficulty}/5</Label>}
           <Action title="Replay" onPress={copy} />
         </>
-      ) : phase === 'cancel' ? (
-        <>
-          <Label>Cancel this attempt without a result?</Label>
-          <Action title="Yes, cancel" onPress={() => changeLocal(m, { action: 'cancel' })} />
-          <Action title="Keep mission" onPress={() => setPhase('run')} />
-        </>
-      ) : phase === 'tried' ? (
-        <>
-          <Label weight="heavy">Did you try it?</Label>
-          <Action title="Yes, I tried" primary onPress={() => setPhase('help')} />
-          <Action title="Not yet" onPress={() => setPhase('run')} />
-        </>
       ) : phase === 'help' ? (
         <>
           <Label weight="heavy">Did it help?</Label>
           <View style={wrap}>
             {results.map((r) => (
-              <Action
+              <Button
                 key={r.value}
-                title={r.label}
+                style={[
+                  row,
+                  center,
+                  {
+                    gap: 5,
+                    borderRadius: 12,
+                    paddingHorizontal: 10,
+                    backgroundColor: verdict[r.value].color + '18',
+                  },
+                ]}
+                disabled={blocked}
                 onPress={() => {
+                  if (!plan) {
+                    void finishMission(m.id, r.value);
+                    return;
+                  }
                   rate(r.value);
                   setPhase('notes');
                 }}
-              />
+              >
+                <Icon size={17} color={verdict[r.value].color} name={verdict[r.value].icon} />
+                <Label weight="heavy" size={14} color={verdict[r.value].color}>
+                  {r.label}
+                </Label>
+              </Button>
             ))}
           </View>
           <Action
@@ -426,14 +516,18 @@ export function MissionCard({
                     primary
                     title="Finish"
                     disabled={blocked}
-                    onPress={() => setPhase('tried')}
+                    onPress={() => setPhase('help')}
                   />
                 )}
-                {plan && (
+                {details && (
                   <Action
                     title={paused ? 'Resume' : 'Pause'}
                     disabled={blocked || (paused && clash)}
-                    onPress={() => changeLocal(m, { action: paused ? 'resume' : 'pause' })}
+                    onPress={() =>
+                      m.plan
+                        ? controlMission(m.id, paused ? 'resume' : 'pause')
+                        : changeLocal(m, { action: paused ? 'resume' : 'pause' })
+                    }
                   />
                 )}
               </>
@@ -443,8 +537,25 @@ export function MissionCard({
             ) : (
               <Action title="Remix" onPress={copy} />
             )}
-            {plan && (
-              <Action title="Cancel" disabled={blocked} onPress={() => setPhase('cancel')} />
+            {details && (
+              <>
+                {phase === 'cancel' && (
+                  <ConfirmDialog
+                    title="Cancel this attempt?"
+                    detail="No result will be recorded."
+                    action="Yes, cancel"
+                    cancel="Keep mission"
+                    icon="close"
+                    onCancel={() => setPhase('run')}
+                    onConfirm={() => {
+                      setPhase('run');
+                      if (m.plan) controlMission(m.id, 'cancel');
+                      else changeLocal(m, { action: 'cancel' });
+                    }}
+                  />
+                )}
+                <Action title="Cancel" disabled={blocked} onPress={() => setPhase('cancel')} />
+              </>
             )}
           </View>
         </>
@@ -454,47 +565,95 @@ export function MissionCard({
     </View>
   );
 }
-const feedback: Record<MissionResult, string> = {
-  worked: 'Nice work, Detective. It’s on the record.',
-  partly: 'Some of it stuck. That’s useful evidence.',
-  didnt: 'Thanks for trying it. That’s useful to know.',
-};
-/** What the last mission result changed. */
 export function MissionOutcome({ memberId }: { memberId?: string }) {
-  const { outcome, clearOutcome, motion, active, preferences } = useSession();
+  const {
+    outcome,
+    clearOutcome,
+    motion,
+    askBean,
+    setIntent,
+    setPanel,
+    setThread,
+    setReferences,
+    roster,
+    draft,
+    pending,
+    uncertain,
+    setDraft,
+    references,
+  } = useSession();
   if (!outcome || (memberId && outcome.memberId !== memberId)) return null;
+  const { color, icon } = verdict[outcome.result];
   return (
-    <View accessibilityLiveRegion="polite" style={{ gap: 10 }}>
-      <View style={[row, { backgroundColor: '#0003', borderRadius: 16, padding: 14 }]}>
-        <View style={{ flex: 1 }}>
-          <Label size={12} weight="heavy" color={colors.gold}>
-            MISSION LOGGED · {resultLabel(outcome.result).toUpperCase()}
-          </Label>
-          <Label weight="heavy" numberOfLines={2}>
-            {outcome.title}
-          </Label>
-          <Label size={15}>
-            {preferences.humor === 'Off' ? 'Result recorded.' : feedback[outcome.result]}
-          </Label>
-          {active.some((m) => m.memberId === outcome.memberId) ? (
-            <Label color={colors.blue} size={14}>
-              Next mission ready below
+    <View accessibilityLiveRegion="polite" style={{ gap: 6 }}>
+      <View
+        style={{
+          borderRadius: 16,
+          backgroundColor: color + '12',
+          paddingHorizontal: 12,
+          paddingVertical: 9,
+        }}
+      >
+        <View style={[row, { gap: 8 }]}>
+          <View
+            style={[
+              center,
+              { width: 30, height: 30, borderRadius: 15, backgroundColor: color + '22' },
+            ]}
+          >
+            <Icon name={icon} size={19} color={color} />
+          </View>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Label size={13} color={color} weight="heavy">
+              {resultLabel(outcome.result)}
             </Label>
-          ) : (
-            <Label size={14} color={colors.blue}>
-              Attempt filed.
+            <Label numberOfLines={2} weight="bold" size={14}>
+              {outcome.title}
             </Label>
-          )}
+          </View>
+          <Button
+            accessibilityLabel="Dismiss result"
+            style={[center, { width: 44 }]}
+            onPress={clearOutcome}
+          >
+            <Icon name="close" size={17} color={colors.muted} />
+          </Button>
         </View>
-        <Button onPress={clearOutcome} style={[center, { width: 52 }]}>
-          <Label size={14} weight="bold" color={colors.blue}>
-            OK
-          </Label>
-        </Button>
+        {askBean &&
+          !draft &&
+          !references.length &&
+          !pending &&
+          !uncertain &&
+          outcome.result !== 'worked' && (
+            <Button
+              style={[row, center]}
+              onPress={() => {
+                const person = roster.find((m) => m.id === outcome.memberId);
+                setThread([]);
+                setIntent('Investigate');
+                setReferences([
+                  ...(person ? [memberRef(person)] : []),
+                  {
+                    kind: 'mission',
+                    id: outcome.id,
+                    title: outcome.title,
+                    preview: resultLabel(outcome.result),
+                  },
+                ]);
+                setDraft('What got in the way? Ask me a follow-up, then adjust the mission.');
+                setPanel('Conversation');
+              }}
+            >
+              <Icon name="idea" size={16} color={colors.blue} />
+              <Label weight="bold" color={colors.blue} size={14}>
+                Adjust with Bean
+              </Label>
+            </Button>
+          )}
+        {outcome.result === 'worked' && (
+          <OrderOffer key={outcome.id} id={outcome.id} title={outcome.title} />
+        )}
       </View>
-      {outcome.result === 'worked' && (
-        <OrderOffer key={outcome.id} id={outcome.id} title={outcome.title} />
-      )}
       {outcome.updates.map((update) => (
         <UpdateCard key={update.member.id + update.event} update={update} motion={motion} />
       ))}
@@ -531,7 +690,12 @@ function OrderOffer({ id, title }: { id: string; title: string }) {
           </View>
         </>
       ) : (
-        <Action title="Make a standing order" onPress={() => edit(true)} />
+        <Button style={[row, { paddingLeft: 38, gap: 5 }]} onPress={() => edit(true)}>
+          <Icon name="plus" color={colors.blue} size={15} />
+          <Label size={14} color={colors.blue} weight="bold">
+            Save as standing order
+          </Label>
+        </Button>
       )}
     </View>
   );
@@ -541,23 +705,29 @@ export function Recovery({
   suspect,
   reportId,
   notification = false,
+  compact = false,
 }: {
   suspect: Suspect;
   reportId?: string;
   notification?: boolean;
+  compact?: boolean;
 }) {
   const {
     connected,
-    transitions,
+    caseLog,
     changeCase,
     missions,
     editPlan,
     setPanel,
     setReferences,
     setIntent,
+    setThread,
   } = useSession();
+  const [notes, showNotes] = useState(false);
   const [confirm, ask] = useState(false);
-  const event = transitions.find((e) => e.memberId === suspect.id);
+  const assignment =
+    connected && missions.find((m) => available(m) && !m.local && m.memberId === suspect.id);
+  const event = caseLog.find((e) => e.memberId === suspect.id && e.stage === 'Jailbreak');
   const previous = missions.find((m) => !m.active && m.result && m.memberId === suspect.id);
   const helpful = missions.find(
     (m) => !m.active && m.result === 'worked' && m.memberId === suspect.id,
@@ -592,78 +762,163 @@ export function Recovery({
       m.result === 'worked',
   );
   const goal = suggestion('', previous, suspect.tip);
+  function practice() {
+    editPlan({
+      ...planFor(goal, [ref]),
+      minutes: 2,
+      name: 'Recovery · ' + suspect.name,
+      recovery: event?.id ?? suspect.id,
+    });
+  }
+  const review = () => {
+    setPanel(undefined);
+    router.push({ pathname: '/character', params: { id: suspect.id, tab: 'missions' } });
+  };
   return (
     <View
       style={{
-        gap: 10,
-        padding: 14,
-        borderRadius: 16,
-        backgroundColor: '#462e39',
-        borderLeftWidth: 4,
-        borderColor: '#ffac91',
+        padding: compact ? 3 : 12,
+        gap: 8,
+        borderRadius: 17,
+        backgroundColor: '#342b3b',
+        borderWidth: 1,
+        borderColor: '#ff99783d',
       }}
     >
-      {!notification && (
-        <UpdateCard update={{ member: suspect, event: 'jailbreak' }} motion={false} />
+      {!compact && (
+        <View style={row}>
+          <CasePortrait member={suspect} size={52} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Label weight="heavy" size={12} color="#ffab92" style={{ letterSpacing: 1 }}>
+              {suspect.cleanDays
+                ? 'RECOVERY · ' +
+                  suspect.cleanDays +
+                  (suspect.cleanDays === 1 ? ' CLEAN DAY' : ' CLEAN DAYS')
+                : 'JAILBREAK'}
+            </Label>
+            <Label size={17} weight="heavy">
+              {suspect.name}
+              {suspect.cleanDays ? '' : ' is back'}
+            </Label>
+          </View>
+        </View>
       )}
-      <Label>Your earlier progress stays on file. What changed this time?</Label>
-      {connected && (
-        <Label size={14}>Recovery plans are local. Your case status comes from the server.</Label>
-      )}
-      {previous && (
-        <Label size={14}>
-          Last strategy · {previous.title} · {resultLabel(previous.result)}
+      {notification && assignment && (
+        <Label size={15} color="#e0dcea">
+          {assignment.title}
         </Label>
       )}
-      {helpful && helpful.id !== previous?.id && !response && (
-        <Button
-          style={{ gap: 5 }}
-          onPress={() =>
-            editPlan({
-              ...planFor(helpful.title, [ref]),
-              minutes: helpful.minutes,
-              recovery: event?.id,
-            })
-          }
-        >
-          <Label color={colors.gold} weight="bold">
-            Worked before · Review a replay
+      <View style={[row, { gap: 6, flexWrap: 'wrap', justifyContent: 'space-between' }]}>
+        {compact && !!suspect.cleanDays && (
+          <Label style={{ paddingLeft: 10 }} color={colors.gold} size={14}>
+            {suspect.cleanDays}
+            {suspect.cleanDays === 1 ? ' clean day' : ' clean days'}
           </Label>
-          <Label>{helpful.title}</Label>
+        )}
+        {response && !connected ? (
+          <Action
+            title="Confirm it’s contained again"
+            primary
+            onPress={() => changeCase(suspect, undefined, response.id)}
+          />
+        ) : (
+          (!connected || notification) && (
+            <Button
+              onPress={assignment ? review : practice}
+              style={[
+                row,
+                center,
+                {
+                  flexGrow: 1,
+                  backgroundColor: colors.blue,
+                  borderRadius: 13,
+                  paddingHorizontal: 10,
+                  gap: 6,
+                },
+              ]}
+              accessibilityLabel={
+                connected && !assignment ? 'Create recovery plan' : 'Review recovery mission'
+              }
+            >
+              <Icon name="missions" color={colors.ink} size={17} />
+              <Label weight="heavy" size={14} color={colors.ink}>
+                {connected && !assignment ? 'Create plan' : 'Recovery mission'}
+              </Label>
+            </Button>
+          )
+        )}
+        <Button
+          style={[row, center, { paddingHorizontal: 8, gap: 4 }]}
+          accessibilityState={{ expanded: notes }}
+          onPress={() => showNotes(!notes)}
+        >
+          {compact && <Icon name="history" size={18} color={colors.muted} />}
+          <Label size={14} color={colors.paper} weight="bold">
+            Case notes
+          </Label>
+          <Icon name={notes ? 'up' : 'down'} size={15} />
         </Button>
+      </View>
+      {notes && (
+        <View
+          style={{
+            gap: 9,
+            padding: compact ? 10 : 0,
+            paddingTop: 10,
+            borderTopColor: '#ffffff22',
+            borderTopWidth: 1,
+          }}
+        >
+          <Label size={14} color={colors.muted}>
+            {connected
+              ? 'Earlier progress is safe. Successful connected missions count once per day after the sighting.'
+              : 'Your earlier progress is safe. What changed this time?'}
+          </Label>
+          {previous?.result && (
+            <View style={{ gap: 3 }}>
+              <Label size={13} color={verdict[previous.result].color} weight="heavy">
+                Last strategy · {resultLabel(previous.result)}
+              </Label>
+              <Label size={15}>{previous.title}</Label>
+            </View>
+          )}
+          {helpful && helpful.id !== previous?.id && !response && (
+            <Button
+              style={{ gap: 5 }}
+              onPress={() =>
+                editPlan({
+                  ...planFor(helpful.title, [ref]),
+                  minutes: helpful.minutes,
+                  recovery: event?.id ?? suspect.id,
+                })
+              }
+            >
+              <Label color={colors.gold} weight="bold">
+                Worked before · Review a replay
+              </Label>
+              <Label>{helpful.title}</Label>
+            </Button>
+          )}
+
+          <Action
+            title="Investigate with Bean"
+            onPress={() => {
+              setReferences((old) => [
+                ref,
+                ...old.filter((r) => r.id !== ref.id || r.kind !== ref.kind),
+              ]);
+              setThread([]);
+              setIntent('Investigate');
+              setPanel(undefined);
+              router.dismissTo('/');
+            }}
+          />
+
+          {connected && (!notification || assignment) && (
+            <Action title="Customize recovery mission" onPress={practice} />
+          )}
+        </View>
       )}
-      {response && !connected ? (
-        <Action
-          title="Confirm it’s contained again"
-          primary
-          onPress={() => changeCase(suspect, undefined, response.id)}
-        />
-      ) : (
-        <Action
-          title="Review recovery mission"
-          primary
-          onPress={() =>
-            editPlan({
-              ...planFor(goal, [ref]),
-              minutes: 2,
-              name: 'Recovery · ' + suspect.name,
-              recovery: event?.id,
-            })
-          }
-        />
-      )}
-      <Action
-        title="Investigate with Bean"
-        onPress={() => {
-          setReferences((old) => [
-            ref,
-            ...old.filter((r) => r.id !== ref.id || r.kind !== ref.kind),
-          ]);
-          setIntent('Investigate');
-          setPanel(undefined);
-          router.dismissTo('/');
-        }}
-      />
     </View>
   );
 }

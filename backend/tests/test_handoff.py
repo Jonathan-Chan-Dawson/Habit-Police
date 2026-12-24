@@ -108,17 +108,18 @@ def test_case_timeline(world):
     world.client.post(f"/missions/{mission['id']}/result", json={"result": "partly"})
     for _ in range(3):
         world.next_day()
-        contained = world.report()
+        current = world.client.get("/missions?status=open").json()[0]
+        contained = world.report(missions=[(current["id"], "worked")])
     assert contained["character_updates"][0]["event"] == "contained"
 
     timeline = world.client.get("/events").json()
-    assert [e["event"] for e in timeline] == ["contained", "mission_done", "opened"]
+    assert [e["event"] for e in timeline] == ["contained", *["mission_done"] * 4, "opened"]
     assert {e["character_id"] for e in timeline} == {suspect["id"]}
     assert timeline[0]["character_name"] == "Baron Von Scroll"
     assert timeline[0]["character_kind"] == "suspect"
     assert timeline[0]["report_id"] == contained["report_id"]
-    assert (timeline[1]["mission_id"], timeline[1]["result"]) == (mission["id"], "partly")
-    assert timeline[2]["report_id"] is None
+    assert (timeline[-2]["mission_id"], timeline[-2]["result"]) == (mission["id"], "partly")
+    assert timeline[-1]["report_id"] is None
     assert len(world.client.get("/events", params={"limit": 1}).json()) == 1
     assert world.client.get("/events", params={"limit": 0}).status_code == 422
 
@@ -136,3 +137,28 @@ def test_users_cannot_see_each_others_missions_or_timeline(world, make_user):
     world.user_id = make_user()
     assert world.client.get("/missions").json() == []
     assert world.client.get("/events").json() == []
+
+
+def test_playtest_clock_is_opt_in_and_rejects_stale_changes(world):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.clock import get_now
+    from app.config import Settings
+    from scripts.playtest import install
+
+    assert world.client.get("/dev/clock").status_code == 404
+    preview = FastAPI()
+    origin = "http://127.0.0.1:8096"
+    settings = Settings(_env_file=None, dev_mode=True, cors_origins=origin)
+    install(preview, settings)
+    client = TestClient(preview, base_url="http://localhost", client=("127.0.0.1", 1234))
+    assert client.get("/dev/clock").status_code == 403
+    client.headers.update({"origin": origin, "x-playtest": "1"})
+    assert client.get("/dev/clock").json()["offset"] == 0
+    change = {"offset": 0, "advance": 1}
+    assert client.post("/dev/clock", json=change).json()["offset"] == 1
+    assert client.post("/dev/clock", json=change).status_code == 409
+    assert client.post("/dev/clock", json={"offset": 1, "advance": 0}).json()["offset"] == 0
+    assert get_now in preview.dependency_overrides
+    assert get_now not in FastAPI().dependency_overrides

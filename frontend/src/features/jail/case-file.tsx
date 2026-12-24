@@ -1,6 +1,6 @@
 import { useSession } from '../session';
-import { Evidence, Finding, CaseTrail } from '../cases/dossier';
-import { AskAbout, memberRef } from '@/features/composer';
+import { Evidence, Finding, CaseTrail } from '../characters/dossier';
+import { AskAbout, memberRef } from '@/features/hq/composer';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { Button, Label, Screen, center, row } from '@/components/ui';
@@ -293,7 +293,7 @@ export function CaseFile({
       'A short break',
     ],
   };
-  const { transitions, data } = useSession();
+  const { transitions, data, cue } = useSession();
   const recent = transitions
     .filter((e) => e.memberId === suspect.id && e.stage === 'Jailbreak')
     .flatMap((e) => {
@@ -416,7 +416,10 @@ export function CaseFile({
           <Button
             key={item}
             accessibilityState={{ selected: tab === item }}
-            onPress={() => setTab(item)}
+            onPress={() => {
+              if (tab !== item) cue('tick');
+              setTab(item);
+            }}
             style={[
               center,
               {

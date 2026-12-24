@@ -1,4 +1,11 @@
-import type { MissionResult, ReportInput } from './precinct';
+import type {
+  ManualCharacter,
+  Plan,
+  MissionControl,
+  BeanQuestion,
+  MissionResult,
+  ReportInput,
+} from './precinct';
 import type { ApiCaseEvent, ApiCharacter, ApiLead, ApiMission, ApiReport } from './wire';
 export type { ApiCaseEvent, ApiCharacter, ApiLead, ApiMission, ApiReport } from './wire';
 export class ApiError extends Error {
@@ -62,7 +69,11 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
     } catch (error) {
       if (signal?.aborted || error instanceof ApiError) throw error;
       throw new NetworkError(
-        controller.signal.aborted ? 'timeout' : error instanceof SyntaxError ? 'invalid' : 'offline',
+        controller.signal.aborted
+          ? 'timeout'
+          : error instanceof SyntaxError
+            ? 'invalid'
+            : 'offline',
         !!body,
       );
     } finally {
@@ -71,12 +82,23 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
     }
   }
   return {
+    ask: (question: BeanQuestion, signal: AbortSignal) =>
+      request<unknown>('/reports/ask', signal, question, undefined, 100000),
     health: (signal?: AbortSignal) => request<{ status: 'ok' }>('/health', signal),
     jail: (signal?: AbortSignal) => request<ApiCharacter[]>('/jail', signal),
     academy: (signal?: AbortSignal) => request<ApiCharacter[]>('/academy', signal),
     readyLeads: (signal?: AbortSignal) => request<ApiLead[]>('/leads?status=ready', signal),
     reports: (offset = 0, signal?: AbortSignal) =>
       request<ApiReport[]>('/reports?limit=50&offset=' + offset, signal),
+    archiveCharacter: (id: string, archived: boolean) =>
+      request<unknown>(
+        '/characters/' + encodeURIComponent(id) + (archived ? '/archive' : '/restore'),
+        undefined,
+        {},
+      ),
+    createCharacter: (body: ManualCharacter) => request<unknown>('/characters', undefined, body),
+    suggestCharacter: (body: Pick<ManualCharacter, 'kind' | 'habit'>) =>
+      request<unknown>('/characters/suggest', undefined, body, undefined, 100000),
     character: (id: string, signal?: AbortSignal) =>
       request<unknown>('/characters/' + encodeURIComponent(id), signal),
     missions: (status?: 'open' | 'done', signal?: AbortSignal) =>
@@ -88,12 +110,44 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
       request<unknown>('/reports', undefined, input, idempotencyKey, 100000),
     // The server treats a repeat of any of these as the same action.
     promote: (id: string) =>
-      request<unknown>(`/leads/${encodeURIComponent(id)}/promote`, undefined, {}, undefined, 100000),
+      request<unknown>(
+        `/leads/${encodeURIComponent(id)}/promote`,
+        undefined,
+        {},
+        undefined,
+        100000,
+      ),
     dismiss: (id: string) =>
       request<unknown>(`/leads/${encodeURIComponent(id)}/dismiss`, undefined, {}),
+    approveMission: (p: Plan, start: boolean, key: string) =>
+      request<unknown>(
+        '/missions',
+        undefined,
+        {
+          text: p.objective.trim(),
+          minutes: p.minutes,
+          start,
+          plan: {
+            name: p.name,
+            purpose: p.purpose,
+            effort: p.effort,
+            resource: p.resource,
+            zone: p.zone,
+            when: p.when,
+            people: p.people.map((person) => person.id),
+            steps: p.steps.map((s) => s.trim()).filter(Boolean),
+          },
+        },
+        key,
+      ),
+    controlMission: (id: string, action: MissionControl) =>
+      request<unknown>(`/missions/${encodeURIComponent(id)}/control/${action}`, undefined, {}),
     startMission: (id: string) =>
       request<unknown>(`/missions/${encodeURIComponent(id)}/start`, undefined, {}),
     finishMission: (id: string, result: MissionResult, timezone: string) =>
-      request<unknown>(`/missions/${encodeURIComponent(id)}/result`, undefined, { result, timezone }),
+      request<unknown>(`/missions/${encodeURIComponent(id)}/result`, undefined, {
+        result,
+        timezone,
+      }),
   };
 }

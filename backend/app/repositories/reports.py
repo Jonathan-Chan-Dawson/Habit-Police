@@ -11,7 +11,7 @@ def insert(
     user_id: UUID,
     *,
     text: str,
-    mood: int,
+    mood: int | None,
     response_type: str,
     ai_reply: str,
     report_date: date,
@@ -75,22 +75,12 @@ def recent_for_ai(conn: Connection, user_id: UUID, limit: int = 7) -> list[dict]
     ).fetchall()
 
 
-def count_clean_days(
-    conn: Connection, user_id: UUID, character_id: UUID, since: datetime, last_seen: date
-) -> int:
-    """Days with a report or a mission that worked since the case opened, after the habit was
-    last seen. A day with both still counts once.
-    """
+def count_clean_days(conn: Connection, user_id: UUID, character_id: UUID, last_seen: date) -> int:
+    """Only a successful attempt for this suspect can establish a clean day."""
     return conn.execute(
         """
-        select count(*) as days from (
-          select report_date from reports
-          where user_id = %(user)s and not safety_flag
-            and created_at > %(since)s and report_date > %(last_seen)s
-          union
-          select finished_on from missions
-          where character_id = %(character)s and result = 'worked' and finished_on > %(last_seen)s
-        ) clean
+        select count(distinct finished_on) as days from missions
+        where user_id = %s and character_id = %s and result = 'worked' and finished_on > %s
         """,
-        {"user": user_id, "character": character_id, "since": since, "last_seen": last_seen},
+        (user_id, character_id, last_seen),
     ).fetchone()["days"]
