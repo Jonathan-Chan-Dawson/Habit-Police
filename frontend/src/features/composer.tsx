@@ -108,7 +108,7 @@ function Picker() {
     return (
       <>
         <Label size={14} color={colors.muted}>
-          Keep one item beside your draft. It stays on this device.
+          Attach one item and ask Bean about it. Nothing gets logged.
         </Label>
         {kinds.map((k) => (
           <ListLink
@@ -173,15 +173,14 @@ function Picker() {
 }
 
 export function ComposerPanel() {
-  const { panel, setPanel, setIntent, reference, setReference, submit, visitorActive, connected } =
-    useSession();
+  const { panel, setPanel, setIntent, reference, setReference, submit } = useSession();
   const close = () => setPanel(undefined);
   if (panel === 'Add reference') return <Picker />;
   if (panel === 'Ask Bean')
     return (
       <>
         <Label size={14} color={colors.muted}>
-          Pick a prompt. Nothing sends until you say so.
+          Ask for something. Bean answers, and nothing gets logged.
         </Label>
         {(Object.keys(modes) as Intent[]).map((intent) => {
           const m = modes[intent];
@@ -207,7 +206,7 @@ export function ComposerPanel() {
   if (panel === 'Reference' && reference)
     return (
       <View style={{ gap: 10 }}>
-        <Label color={colors.blue}>{reference.kind} · Only visible to you</Label>
+        <Label color={colors.blue}>{reference.kind} · Attached to your question</Label>
         <Label weight="heavy">{reference.title}</Label>
         <Label>{reference.preview}</Label>
         <ListLink
@@ -228,15 +227,11 @@ export function ComposerPanel() {
   return (
     <View style={{ gap: 14 }}>
       <Label>
-        {visitorActive
-          ? 'Only your typed note, mood and key go to xKiro via Vercel for a reply. No case is saved.'
-          : connected
-            ? 'This saves a regular report. Your words can count as evidence or update missions.'
-            : 'This adds a regular demo report and may update sample cases. Replies are prewritten.'}
+        Only your typed note, mood, request type and key go to xKiro via Vercel for a reply.
       </Label>
       {reference && (
         <Label color={colors.gold}>
-          References aren’t supported here. “{reference.title}” will stay out of the report.
+          “{reference.title}” is a sample case, so it stays on this device.
         </Label>
       )}
       <Button
@@ -247,11 +242,7 @@ export function ComposerPanel() {
         }}
       >
         <Label weight="heavy" color={colors.ink}>
-          {reference
-            ? 'Send without reference'
-            : visitorActive
-              ? 'Send for reply'
-              : 'Send as report'}
+          Send without reference
         </Label>
       </Button>
       <Button style={center} onPress={close}>
@@ -278,6 +269,9 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
     intent,
     setIntent,
     setPanel,
+    asking,
+    reportInstead,
+    visitorActive,
     preferences: { guidance },
   } = useSession();
   const [focused, focus] = useState(false);
@@ -286,7 +280,7 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
   const mode = intent && modes[intent];
   const accent = mode?.accent ?? colors.blue;
   const locked = pending || !!uncertain;
-  const disabled = !!busy || pending || !draft.trim() || mood === undefined;
+  const disabled = !!busy || pending || !draft.trim() || (!asking && mood === undefined);
   const [height, setHeight] = useState(44);
   const limit = 4 * 23 * fontScale;
   // A textarea's scrollHeight includes its current height. Collapse before measuring deletions.
@@ -301,7 +295,7 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
   function send() {
     if (disabled) return;
     Keyboard.dismiss();
-    if (!uncertain && (reference || intent)) setPanel('Review send');
+    if (!uncertain && visitorActive && reference) setPanel('Review send');
     else void submit();
   }
   const starters = mode ? [mode.starter] : ['I kept scrolling', 'I studied', 'I felt stressed'];
@@ -431,7 +425,7 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
               : (e) => setHeight(Math.ceil(e.nativeEvent.contentSize.height))
           }
           accessibilityLabel={mode?.hint ?? 'Report anything'}
-          placeholder={mode?.hint ?? 'Report anything…'}
+          placeholder={mode?.hint ?? (reference ? 'Ask about it…' : 'Report anything…')}
           placeholderTextColor={colors.muted}
           style={{
             fontSize: 17,
@@ -450,9 +444,9 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
         <Button
           disabled={disabled || !!uncertain}
           accessibilityLabel={
-            mode ? 'Review ' + intent + ' report' : reference ? 'Review report' : 'Send report'
+            asking ? 'Ask Bean' : 'Send report'
           }
-          accessibilityHint="Enter text and choose a mood first"
+          accessibilityHint={asking ? 'Enter text first' : 'Enter text and choose a mood first'}
           onPress={send}
           style={[
             center,
@@ -476,12 +470,24 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
           )}
         </Button>
       </View>
+      {asking && !locked && (
+        <View style={[row, { flexWrap: 'wrap', justifyContent: 'center', gap: 6 }]}>
+          <Label size={13} color={colors.muted}>
+            Bean will answer. This is not logged.
+          </Label>
+          <Button onPress={() => reportInstead()}>
+            <Label size={13} weight="bold" color={colors.blue}>
+              Make it a report
+            </Label>
+          </Button>
+        </View>
+      )}
       {guidance === 'Guided' && !locked && (
         <Label color={colors.muted} size={14}>
-          {mood === undefined
-            ? 'Pick a mood, even if it’s 0.'
-            : mode
-              ? 'Write the request in your own words.'
+          {asking
+            ? 'Write the request in your own words.'
+            : mood === undefined
+              ? 'Pick a mood, even if it’s 0.'
               : 'Try one detail about what happened and when.'}
         </Label>
       )}

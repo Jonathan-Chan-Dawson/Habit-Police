@@ -1,16 +1,16 @@
 import { router } from 'expo-router';
 import { View } from 'react-native';
 import { Button, Label, center, row } from '@/components/ui';
-import { Officer } from '@/components/art/officer';
 import { MoodFace } from '@/components/mood';
 import { colors, palette } from '@/constants/precinct';
 import { LeadCard } from './cases/lead-card';
 import { resultLabel } from './cases/mission-card';
 import { UpdateCard } from './cases/update-card';
+import { FollowUp, Misread, Speech, ThinkingTree } from './conversation';
 import { useSession } from './session';
 
 export function Reply() {
-  const { reply, motion, setPanel, modeLabel, data } = useSession();
+  const { reply, motion, setPanel, data } = useSession();
   if (!reply) return null;
   const evidence = reply.habits.filter(
     (h) =>
@@ -23,26 +23,8 @@ export function Reply() {
     reply.missionsDone.some((m) => m.result === 'worked');
   return (
     <View style={{ gap: 15 }}>
-      <View style={[row, { gap: 12, alignItems: 'flex-start' }]}>
-        {!reply.flagged && <Officer motion={motion} happy={celebrate} size={76} />}
-        <View
-          style={{
-            flex: 1,
-            gap: 5,
-            backgroundColor: '#293c59',
-            borderRadius: 18,
-            borderTopLeftRadius: 4,
-            padding: 14,
-          }}
-        >
-          <Label weight="bold" color={colors.blue} size={12}>
-            {modeLabel}
-          </Label>
-          <Label style={{ lineHeight: 24 }} size={17} weight="bold">
-            {reply.reply}
-          </Label>
-        </View>
-      </View>
+      <Speech text={reply.reply} flagged={reply.flagged} happy={celebrate} />
+      {!reply.counted && !reply.flagged && <Misread />}
       {!reply.flagged && (
         <>
           {reply.leads.map((lead) => (
@@ -95,6 +77,8 @@ export function Reply() {
               })}
             </View>
           )}
+          <ThinkingTree />
+          <FollowUp />
         </>
       )}
       {!reply.flagged && reply.leads.length > 0 ? null : (

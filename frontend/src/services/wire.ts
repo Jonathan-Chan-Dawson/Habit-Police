@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type {
+  Answer,
   CaseEvent,
   Dossier,
   Lead,
@@ -114,6 +115,8 @@ export const resultSchema = z.object({
       kind,
       quote: z.string(),
       confidence: z.number().min(0).max(1),
+      distinct_days: count.nullish(),
+      days_left: count.nullish(),
     }),
   ),
   newly_ready_leads: z.array(
@@ -124,6 +127,21 @@ export const resultSchema = z.object({
   ),
   character_updates: z.array(updateSchema),
   missions_done: z.array(missionSchema).default([]),
+  counted: z.boolean().default(true),
+  follow_up: z.string().nullish(),
+});
+export const answerSchema = z.object({
+  reply: z.string().min(1),
+  safety_flag: z.boolean(),
+  follow_up: z.string().nullish(),
+  mission: z
+    .object({
+      character_id: id,
+      character_name: z.string(),
+      text: z.string(),
+      minutes: z.number().int().positive(),
+    })
+    .nullish(),
 });
 export const detailSchema = z.object({
   character: characterSchema,
@@ -278,9 +296,29 @@ export function mapResult(raw: unknown): OfficerResponse {
       label: h.label,
       quote: h.quote,
       confidence: h.confidence,
+      days: h.distinct_days ?? undefined,
+      daysLeft: h.days_left ?? undefined,
     })),
     leads: r.newly_ready_leads.map(mapLead),
     updates: r.character_updates.map(mapUpdate),
     missionsDone: r.missions_done.map(mapMission),
+    counted: r.counted,
+    followUp: r.follow_up ?? undefined,
+  };
+}
+export function mapAnswer(raw: unknown): Answer {
+  const { reply, safety_flag, follow_up, mission } = answerSchema.parse(raw);
+  return {
+    reply,
+    flagged: safety_flag,
+    followUp: follow_up ?? undefined,
+    mission: mission
+      ? {
+          memberId: mission.character_id,
+          memberName: mission.character_name,
+          title: mission.text,
+          minutes: mission.minutes,
+        }
+      : undefined,
   };
 }

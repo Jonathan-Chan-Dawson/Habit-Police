@@ -5,7 +5,7 @@ import { useCustomRecruits } from './academy/custom-recruits';
 import { configuredService } from '@/services/config';
 import type { Account } from '@/services/auth';
 import { explain, Unconfirmed } from '@/services/connected';
-import { visitorReport, VisitorError } from '@/services/visitor';
+import { visitorAsk, visitorReport, VisitorError } from '@/services/visitor';
 import {
   defaults,
   loadPreferences,
@@ -13,9 +13,12 @@ import {
   type Preferences,
 } from '@/services/preferences';
 import type {
+  Answer,
+  AskInput,
   Member,
   Intent,
   DraftReference,
+  MissionOffer,
   MissionResult,
   Mood,
   OfficerResponse,
@@ -32,6 +35,7 @@ export type Panel =
   | 'Menu'
   | 'Discovery'
   | 'Reaction'
+  | 'Answer'
   | 'Demo & AI'
   | 'Ask Bean'
   | 'Add reference'
@@ -56,6 +60,12 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [reference, setReference] = useState<DraftReference>();
   const [mood, setMood] = useState<Mood>();
   const [reply, setReply] = useState<OfficerResponse>();
+  const [answer, setAnswer] = useState<Answer>();
+  // The request behind the answer, so it can still become a report.
+  const [asked, setAsked] = useState<string>();
+  const [accepted, setAccepted] = useState(false);
+  // What the user said and the one question Bean asked about it.
+  const [followUp, setFollowUp] = useState<AskInput['followUpTo']>();
   const [failure, setFailure] = useState('');
   const [pending, setPending] = useState(false);
   const [uncertain, setUncertain] = useState<Unconfirmed>();
@@ -132,7 +142,11 @@ function useSessionState(service: PrecinctService, owner: string) {
         },
     );
   }
-  async function act(id: string, action: () => Promise<void>) {
+  async function act(
+    id: string,
+    action: () => Promise<void>,
+    kind: 'case' | 'accept' = 'case',
+  ) {
     if (locked.current || uncertain) {
       setCaseFailure({ id, text: 'Finish the pending report at HQ first.' });
       return;
@@ -143,7 +157,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     try {
       await action();
     } catch (err) {
-      setCaseFailure({ id, text: explain(err, 'case') });
+      setCaseFailure({ id, text: explain(err, kind) });
     } finally {
       locked.current = false;
       setBusy(undefined);
@@ -215,6 +229,27 @@ function useSessionState(service: PrecinctService, owner: string) {
       setOutcome({ id, title: mission.title, memberId: mission.memberId, result, updates });
     });
 
+  const acceptMission = (offer: MissionOffer) =>
+    act(
+      offer.memberId,
+      async () => {
+        if (!cases?.accept) return;
+        const { mission, ...rest } = await cases.accept(offer);
+        refresh({
+          ...rest,
+          missions: rest.missions ?? [
+            mission,
+            // The mission it replaced went back in the queue.
+            ...(data?.missions ?? []).filter(
+              (m) => m.id !== mission.id && !(m.active && m.memberId === mission.memberId),
+            ),
+          ],
+        });
+        setAccepted(true);
+      },
+      'accept',
+    );
+
   function receive({ reports, response, members, missions, history, leads }: Receipt) {
     // The POST supplies events once. Reloading history must never replay a promotion.
     setData(
@@ -237,6 +272,13 @@ function useSessionState(service: PrecinctService, owner: string) {
     );
     setOutcome(undefined);
     setReply(response);
+    setAnswer(undefined);
+    const said = reports.find((r) => r.id === response.id)?.text;
+    setFollowUp(
+      said && response.followUp && !response.flagged
+        ? { text: said, question: response.followUp }
+        : undefined,
+    );
     setUncertain(undefined);
     setDraft('');
     setIntent(undefined);
@@ -244,8 +286,74 @@ function useSessionState(service: PrecinctService, owner: string) {
     setMood(undefined);
     setPanel('Reaction');
   }
+  // Bean's answers are never saved, so a failed one can simply be asked for again.
+  async function ask(input: Omit<AskInput, 'timezone'>) {
+    if (locked.current) return;
+    locked.current = true;
+    setPending(true);
+    setFailure('');
+    try {
+      const { timeZone: timezone } = Intl.DateTimeFormat().resolvedOptions();
+      const request = { ...input, timezone };
+      const result = visitorKey.current
+        ? await visitorAsk(visitorKey.current, request)
+        : await service.ask(request);
+      setAnswer(result);
+      setAccepted(false);
+      setCaseFailure(undefined);
+      setFollowUp(
+        result.followUp && !result.flagged
+          ? { text: input.text, question: result.followUp }
+          : undefined,
+      );
+      if (!input.followUpTo) {
+        setAsked(input.text);
+        setDraft('');
+        setIntent(undefined);
+        setReference(undefined);
+        setMood(undefined);
+      }
+      setPanel('Answer');
+    } catch (err) {
+      setFailure(err instanceof VisitorError ? err.message : explain(err, 'ask'));
+    } finally {
+      locked.current = false;
+      setPending(false);
+    }
+  }
+  async function countReport() {
+    if (!service.count || !reply || !data || locked.current) return;
+    locked.current = true;
+    setPending(true);
+    setFailure('');
+    try {
+      receive(await service.count(reply.id, data.reports));
+    } catch (err) {
+      setFailure(explain(err, 'ask'));
+    } finally {
+      locked.current = false;
+      setPending(false);
+    }
+  }
+  // Turns the request into a normal draft. The user still picks a mood and sends it.
+  function reportInstead(text?: string) {
+    if (text) setDraft(text);
+    setIntent(undefined);
+    setReference(undefined);
+    setFollowUp(undefined);
+    setFailure('');
+    setPanel(undefined);
+  }
+  const answerFollowUp = (text: string) =>
+    ask({ intent: 'Investigate', text, followUpTo: followUp });
+  // Attaching a case without picking a prompt is still a question about that case.
+  const asking = !!intent || !!reference;
+
   async function submit() {
-    if (!data || !draft.trim() || mood === undefined || locked.current) return;
+    if (!data || !draft.trim() || locked.current) return;
+    if (asking && !uncertain)
+      return ask({ intent: intent ?? 'Advice', text: draft.trim(), mood, reference });
+    if (mood === undefined) return;
     // A ref closes the gap before React disables the button on the next render.
     locked.current = true;
     setPending(true);
@@ -339,6 +447,19 @@ function useSessionState(service: PrecinctService, owner: string) {
     pending,
     uncertain,
     reply,
+    answer,
+    accepted,
+    acceptMission,
+    followUp,
+    skipFollowUp: () => {
+      setFollowUp(undefined);
+      setFailure('');
+    },
+    answerFollowUp,
+    asked,
+    countReport: service.count && countReport,
+    reportInstead,
+    asking,
     submit,
     failure,
     connected,

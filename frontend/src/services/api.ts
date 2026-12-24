@@ -1,4 +1,4 @@
-import type { MissionResult, ReportInput } from './precinct';
+import type { AskInput, MissionResult, ReportInput } from './precinct';
 import type { ApiCaseEvent, ApiCharacter, ApiLead, ApiMission, ApiReport } from './wire';
 export type { ApiCaseEvent, ApiCharacter, ApiLead, ApiMission, ApiReport } from './wire';
 export class ApiError extends Error {
@@ -15,6 +15,12 @@ export type Options = {
   transport?: typeof fetch;
   timeoutMs?: number;
 };
+const referenceKinds = {
+  Case: 'case',
+  Recruit: 'recruit',
+  Mission: 'mission',
+  'Recent report': 'report',
+} as const;
 export class NetworkError extends Error {
   readonly uncertain: boolean;
   constructor(reason: 'offline' | 'timeout' | 'invalid', uncertain: boolean) {
@@ -86,6 +92,27 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
     // The same key on a resend makes the server return the first result instead of saving again.
     submit: (input: ReportInput, idempotencyKey?: string) =>
       request<unknown>('/reports', undefined, input, idempotencyKey, 100000),
+    countReport: (id: string) =>
+      request<unknown>(`/reports/${encodeURIComponent(id)}/count`, undefined, {}, undefined, 100000),
+    // Saves nothing, so a lost answer can simply be asked for again.
+    ask: ({ intent, reference, followUpTo, ...rest }: AskInput) =>
+      request<unknown>(
+        '/ask',
+        undefined,
+        {
+          ...rest,
+          intent: intent.toLowerCase(),
+          reference: reference && { id: reference.id, kind: referenceKinds[reference.kind] },
+          follow_up_to: followUpTo,
+        },
+        undefined,
+        100000,
+      ),
+    acceptMission: (memberId: string, text: string, minutes: number) =>
+      request<unknown>(`/characters/${encodeURIComponent(memberId)}/missions`, undefined, {
+        text,
+        minutes,
+      }),
     // The server treats a repeat of any of these as the same action.
     promote: (id: string) =>
       request<unknown>(`/leads/${encodeURIComponent(id)}/promote`, undefined, {}, undefined, 100000),
