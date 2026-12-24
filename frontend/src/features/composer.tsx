@@ -623,7 +623,11 @@ export function Composer({ onFocusChange }: { onFocusChange: (value: boolean) =>
           hitSlop={{ top: 11, bottom: 11 }}
           multiline
           numberOfLines={Platform.OS === 'web' ? 1 : undefined}
-          submitBehavior="newline"
+          returnKeyType="send"
+          submitBehavior="submit"
+          // React Native Web uses blurOnSubmit for multiline Enter handling.
+          blurOnSubmit={Platform.OS === 'web' ? true : undefined}
+          onSubmitEditing={locked ? undefined : send}
           onFocus={() => {
             focus(true);
             onFocusChange(true);

@@ -442,6 +442,10 @@ export function Conversation() {
     answer([...answers, value]);
     type('');
   };
+  const submitInput = () => {
+    const value = input.trim();
+    if (value) submit(value);
+  };
   return (
     <View style={{ gap: 12, paddingBottom: 12 }}>
       <Label size={13} weight="heavy" color={colors.gold}>
@@ -500,6 +504,8 @@ export function Conversation() {
               <TextInput
                 value={input}
                 onChangeText={type}
+                returnKeyType="send"
+                onSubmitEditing={submitInput}
                 maxLength={200}
                 style={fieldStyle}
                 accessibilityLabel="Your answer"
@@ -508,7 +514,7 @@ export function Conversation() {
               />
               <View style={wrap}>
                 {!!input.trim() && (
-                  <Action title="Answer" primary onPress={() => submit(input.trim())} />
+                  <Action title="Answer" primary onPress={submitInput} />
                 )}
                 <Action title="Skip" onPress={() => submit('')} />
               </View>
