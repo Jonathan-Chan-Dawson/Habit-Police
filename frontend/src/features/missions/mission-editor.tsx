@@ -1,5 +1,5 @@
 import { Icon } from '@/components/art/symbols';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef, useLayoutEffect } from 'react';
 import { CasePortrait } from '../characters/identity';
 import { TextInput, View, ScrollView, Platform, useWindowDimensions } from 'react-native';
 import { ConfirmDialog, Button, Label, row, center } from '@/components/ui';
@@ -51,6 +51,52 @@ export const fieldStyle = {
   minHeight: 46,
 };
 
+// Measure the real wrapped text so long steps stay readable at any font scale.
+export function MissionField({
+  label,
+  value,
+  change,
+}: {
+  label: string;
+  value: string;
+  change: (value: string) => void;
+}) {
+  const ref = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const { width, fontScale } = useWindowDimensions();
+  const [height, setHeight] = useState(0);
+  const goal = label === 'Mission objective';
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web' || !ref.current) return;
+    const el = ref.current as unknown as HTMLTextAreaElement;
+    el.style.height = 'auto';
+    el.style.height = el.scrollHeight + 2 + 'px';
+  }, [value, width, fontScale]);
+  return (
+    <TextInput
+      ref={ref}
+      accessibilityLabel={label}
+      placeholder={goal ? 'e.g. Read one page before bed' : label}
+      placeholderTextColor={colors.muted}
+      value={value}
+      onChangeText={change}
+      multiline
+      scrollEnabled={false}
+      maxLength={400}
+      onContentSizeChange={
+        Platform.OS === 'web'
+          ? undefined
+          : (e) => setHeight(Math.ceil(e.nativeEvent.contentSize.height) + 8)
+      }
+      style={[
+        fieldStyle,
+        { textAlignVertical: 'top', lineHeight: 22 },
+        goal && { fontFamily: typeface.heavy, fontSize: 18, lineHeight: 24, minHeight: 76 },
+        !!height && { height },
+      ]}
+    />
+  );
+}
+
 export function MissionEditor() {
   const {
     editor: p,
@@ -68,7 +114,7 @@ export function MissionEditor() {
     busy,
     uncertain,
   } = useSession();
-  const { width, fontScale } = useWindowDimensions();
+
   const [opened, setOpened] = useState(Date.now);
   const [open, setOpen] = useState('');
   const [preview, show] = useState(false);
@@ -117,34 +163,20 @@ export function MissionEditor() {
     show(false);
     setEditor((old) => old && { ...old, ...patch, daily: false });
   }
-  const goalColumns = Math.max(18, Math.floor((Math.min(width, 590) - 68) / (8.5 * fontScale)));
-  const goalLines = p.objective
-    .split('\n')
-    .reduce((n, line) => n + Math.max(1, Math.ceil(line.length / goalColumns)), 0);
-  const goalHeight = 24 + 22 * fontScale * Math.min(6, Math.max(2, goalLines));
-  const input = (label: string, value: string, change: (text: string) => void, multi = false) => (
-    <TextInput
-      accessibilityLabel={label}
-      placeholder={label === 'Mission objective' ? 'e.g. Read one page before bed' : label}
-      placeholderTextColor={colors.muted}
-      value={value}
-      onChangeText={change}
-      style={[
-        fieldStyle,
-        multi && {
-          height: label.startsWith('Step ') ? 50 : label === 'Mission objective' ? goalHeight : 80,
-        },
-        label === 'Mission objective' && {
-          fontFamily: typeface.heavy,
-          fontSize: 18,
-          lineHeight: 23,
-          height: goalHeight + 12,
-        },
-      ]}
-      multiline={multi}
-      maxLength={400}
-    />
-  );
+  const input = (label: string, value: string, change: (text: string) => void, multi = false) =>
+    multi ? (
+      <MissionField {...{ label, value, change }} />
+    ) : (
+      <TextInput
+        accessibilityLabel={label}
+        placeholder={label}
+        placeholderTextColor={colors.muted}
+        value={value}
+        onChangeText={change}
+        style={fieldStyle}
+        maxLength={400}
+      />
+    );
   const proposedTime = tomorrowMorning(instructions, new Date(opened));
   const scheduled = !!p.when.trim();
   const invalid = scheduled && !(scheduleTime(p.when) > opened);
@@ -321,7 +353,6 @@ export function MissionEditor() {
               )}
             </>,
           )}
-
         {preview && (
           <View style={{ padding: 12, gap: 8 }}>
             <Label>{smaller.objective}</Label>
@@ -357,42 +388,45 @@ export function MissionEditor() {
         {connected && (
           <Label size={13} color={colors.muted} style={{ marginBottom: 8 }}>
             {!p.people.length
-              ? 'Saves to Dispatch. Add a character to earn progress.'
+              ? 'Personal mission · Add a character for credit.'
               : roster.some(
                     (m) => m.id === p.people[0].id && m.kind === 'jail' && m.stage === 'Jailbreak',
                   )
                 ? 'Recovery · One clean day per successful date after the last sighting.'
-                : 'Progress goes to the primary character when it works.'}
+                : 'Your primary earns progress when it works.'}
           </Label>
         )}
-        {p.people.map((r, i) => {
-          const member = roster.find((m) => m.id === r.id);
-          return (
-            <Button
-              key={r.id}
-              accessibilityLabel={'Make ' + r.title + ' primary'}
-              accessibilityState={{ selected: i === 0 }}
-              style={[
-                row,
-                {
-                  backgroundColor: i ? 'transparent' : '#ffcd5d10',
-                  borderRadius: 12,
-                  paddingHorizontal: 8,
-                  marginBottom: 4,
-                },
-              ]}
-              onPress={() => update({ people: [r, ...p.people.filter((x) => x !== r)] })}
-            >
-              {member && <CasePortrait member={member} size={34} />}
-              <Label weight="bold" numberOfLines={2} style={{ flex: 1 }}>
-                {r.title}
-              </Label>
-              <Label size={13} color={i ? colors.muted : colors.gold}>
-                {!i ? '★ Primary' : r.kind === 'recruit' ? 'Support' : 'Related'}
-              </Label>
-            </Button>
-          );
-        })}
+        <View style={[wrap, { gap: 5 }]}>
+          {p.people.map((r, i) => {
+            const member = roster.find((m) => m.id === r.id);
+            return (
+              <Button
+                key={r.id}
+                accessibilityLabel={'Make ' + r.title + ' primary'}
+                accessibilityState={{ selected: i === 0 }}
+                style={[
+                  row,
+                  {
+                    maxWidth: '100%',
+                    backgroundColor: i ? '#ffffff09' : '#ffcd5d10',
+                    borderRadius: 12,
+                    paddingHorizontal: 8,
+                    marginBottom: 4,
+                  },
+                ]}
+                onPress={() => update({ people: [r, ...p.people.filter((x) => x !== r)] })}
+              >
+                {member && <CasePortrait member={member} size={29} />}
+                <Label weight="bold" size={14} numberOfLines={2} style={{ flexShrink: 1 }}>
+                  {r.title}
+                </Label>
+                <Label size={13} color={i ? colors.muted : colors.gold}>
+                  {!i ? '★ Primary' : ''}
+                </Label>
+              </Button>
+            );
+          })}
+        </View>{' '}
         {p.people.length > 1 && (
           <Label style={{ marginBottom: 10 }} size={13} color={colors.muted}>
             Tap a character to make them primary.
@@ -503,7 +537,11 @@ export function MissionEditor() {
                 </Button>
               </View>
             ))}
-            <Action title="+ Add step" onPress={() => update({ steps: [...p.steps, ''] })} />
+            <Action
+              disabled={p.steps.length >= 40}
+              title="+ Add step"
+              onPress={() => update({ steps: [...p.steps, ''] })}
+            />
           </>,
         )}
         <Button
@@ -513,7 +551,7 @@ export function MissionEditor() {
         >
           <Icon name="settings" color={colors.blue} size={19} />
           <Label weight="bold" style={{ flex: 1 }}>
-            More options
+            Advanced
           </Label>
           <Label size={13} color={colors.muted}>
             {scheduled ? 'Scheduled' : 'Schedule, effort & more'}

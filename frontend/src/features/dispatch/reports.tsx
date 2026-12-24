@@ -103,11 +103,11 @@ export function Reply() {
           }}
         >
           <Label weight="bold" color={colors.blue} size={12}>
-            {connected ? 'Officer Bean · Live AI' : modeLabel}
+            {escaped ? 'Officer Bean · Dispatch' : connected ? 'Officer Bean · Live AI' : modeLabel}
           </Label>
           <Label style={{ lineHeight: 22 }} size={16}>
-            {escaped && !connected
-              ? 'A familiar face! Your earlier wins are safe. Let’s check what changed.'
+            {escaped && !reply.flagged
+              ? 'A familiar face is back! Your earlier wins are safe. Let’s regroup.'
               : reply.reply}
           </Label>
         </View>
@@ -514,14 +514,12 @@ export function ReportHistory({ compact = false }: { compact?: boolean }) {
             title="Ask Bean about my week"
             onPress={() => {
               setReferences(
-                recent
-                  .slice(0, 3)
-                  .map((r) => ({
-                    kind: 'report',
-                    id: r.id,
-                    title: new Date(r.createdAt).toLocaleDateString(),
-                    preview: r.text,
-                  })),
+                recent.slice(0, 3).map((r) => ({
+                  kind: 'report',
+                  id: r.id,
+                  title: new Date(r.createdAt).toLocaleDateString(),
+                  preview: r.text,
+                })),
               );
               setDraft('What stands out in these check-ins? Suggest one small experiment.');
               setIntent('General');

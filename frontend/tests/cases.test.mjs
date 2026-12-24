@@ -274,5 +274,5 @@ test('timer adjustments preserve real elapsed time and never create negative tim
   assert.equal(timerLeft(start, 2, 60, now), 105);
   assert.equal(timerLeft(start, 2, -60, now), 0);
   assert.equal(timerLeft(start, 1, 15, now), 0);
-  assert.deepEqual([30, 120, 600, 3600].map(timerStep), [15, 60, 300, 900]);
+  assert.deepEqual([10, 30, 120, 600, 3600].map(timerStep), [5, 15, 60, 300, 900]);
 });

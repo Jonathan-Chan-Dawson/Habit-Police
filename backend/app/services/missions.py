@@ -46,8 +46,10 @@ def control(user_id: UUID, mission_id: UUID, action: str) -> dict:
             return mission
         if action == "cancel" and mission["cancelled"]:
             return mission
-        if mission["plan"] is None or mission["status"] != "open":
-            raise HTTPException(409, "Only open custom missions can be changed")
+        if mission["status"] != "open" or (
+            mission["plan"] is None and action not in {"pause", "resume"}
+        ):
+            raise HTTPException(409, "This mission does not support that action")
         if action != "cancel" and not mission["started_at"]:
             raise HTTPException(409, "Start the mission first")
         return missions.control(conn, mission_id, action)

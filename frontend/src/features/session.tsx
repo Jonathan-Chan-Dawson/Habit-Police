@@ -160,6 +160,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     return () => clearTimeout(timer);
   }, [nextDue, now]);
   const active = missions.filter((m) => available(m));
+  const [workingSteps, setWorkingSteps] = useState<Record<string, string[]>>({});
   const [checks, setChecks] = useState<Record<string, number[]>>({});
   const [offsets, setOffsets] = useState<Record<string, number>>({});
   const [hydrated, hydrate] = useState(false);
@@ -175,6 +176,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     loadWorkspace(chatOwner)
       .then((saved) => {
         if (!live || !saved) return;
+        setWorkingSteps((old) => ({ ...saved.steps, ...old }));
         setChecks((old) => ({ ...saved.checks, ...old }));
         setOffsets((old) => ({ ...saved.offsets, ...old }));
       })
@@ -191,8 +193,9 @@ function useSessionState(service: PrecinctService, owner: string) {
     const ids = new Set(data.missions.filter((m) => m.active).map((m) => m.id));
     const checksToSave = Object.fromEntries(Object.entries(checks).filter(([id]) => ids.has(id)));
     const timers = Object.fromEntries(Object.entries(offsets).filter(([id]) => ids.has(id)));
-    void saveWorkspace(chatOwner, { checks: checksToSave, offsets: timers }).catch(() => {});
-  }, [hydrated, data, checks, offsets, chatOwner]);
+    const steps = Object.fromEntries(Object.entries(workingSteps).filter(([id]) => ids.has(id)));
+    void saveWorkspace(chatOwner, { steps, checks: checksToSave, offsets: timers }).catch(() => {});
+  }, [hydrated, data, workingSteps, checks, offsets, chatOwner]);
   const running = active.find(
     (m) =>
       m.minutes &&
@@ -211,9 +214,15 @@ function useSessionState(service: PrecinctService, owner: string) {
     : 0;
   useEffect(() => {
     if (!deadline) return;
-    const timeout = setTimeout(() => tick(Date.now()), Math.max(0, deadline - Date.now() + 10));
+    const timeout = setTimeout(
+      () => {
+        tick(Date.now());
+        if (Date.now() - deadline < 1500) cue('pause');
+      },
+      Math.max(0, deadline - Date.now() + 10),
+    );
     return () => clearTimeout(timeout);
-  }, [deadline]);
+  }, [deadline, cue]);
   const approval = useRef('');
   function editPlan(draft: Plan) {
     approval.current = newKey();
@@ -688,6 +697,8 @@ function useSessionState(service: PrecinctService, owner: string) {
     setPins,
     transitions,
     changeCase,
+    workingSteps,
+    setWorkingSteps,
     checks,
     setChecks,
     offsets,

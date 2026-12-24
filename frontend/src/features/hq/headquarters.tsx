@@ -1,9 +1,8 @@
-import { Reveal } from '../characters/lead-card';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, ScrollView, Pressable, View, useWindowDimensions } from 'react-native';
 import { Conversation } from './conversation';
-import { LeadCard } from '../characters/lead-card';
+import { LeadCard, Reveal } from '../characters/lead-card';
 import { Reply } from '../dispatch/reports';
 import { Composer } from './composer';
 import { Officer } from '@/components/art/officer';

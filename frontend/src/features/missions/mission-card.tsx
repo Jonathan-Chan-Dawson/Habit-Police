@@ -1,5 +1,6 @@
+import Svg, { Circle } from 'react-native-svg';
 import { suggestion } from '@/services/guidance';
-import { Action, wrap, fieldStyle } from './mission-editor';
+import { Action, wrap, fieldStyle, MissionField } from './mission-editor';
 import { available, linked, planFor, operationName } from '@/services/attempt';
 import { memberRef } from '../hq/composer';
 import { Icon } from '@/components/art/symbols';
@@ -59,29 +60,124 @@ function Timer({
     return () => clearInterval(id);
   }, [running, m.startedAt]);
   return (
-    <View style={{ gap: 8, padding: 12, borderRadius: 16, backgroundColor: colors.ink }}>
-      <View style={[row, { justifyContent: 'space-between' }]}>
-        {left > 0 && <Action title={'−' + unit} onPress={() => adjust(-step)} />}
+    <View
+      style={[
+        row,
+        {
+          justifyContent: 'space-evenly',
+          gap: 2,
+          paddingVertical: 8,
+          borderRadius: 20,
+          backgroundColor: colors.ink,
+        },
+      ]}
+    >
+      {left > 0 && <Action title={'−' + unit} onPress={() => adjust(-step)} />}
+      <View style={[center, { width: 124, height: 124 }]}>
+        <View style={{ position: 'absolute' }}>
+          <Svg width={124} height={124}>
+            <Circle cx={62} cy={62} r={56} stroke="#263650" strokeWidth={7} fill="none" />
+            <Circle
+              cx={62}
+              cy={62}
+              r={56}
+              stroke={running ? '#73e1c3' : colors.gold}
+              strokeWidth={7}
+              strokeLinecap="round"
+              fill="none"
+              transform="rotate(-90 62 62)"
+              strokeDasharray={[352, 352]}
+              strokeDashoffset={352 * (1 - left / Math.max(1, m.minutes * 60 + offset))}
+            />
+          </Svg>
+        </View>
+        <Label
+          weight="heavy"
+          size={11}
+          style={{ letterSpacing: 1 }}
+          color={running ? '#73e1c3' : colors.gold}
+        >
+          {!left ? 'TIME’S UP' : paused ? 'PAUSED' : 'FOCUS'}
+        </Label>
         <Label
           accessibilityRole="timer"
           weight="heavy"
-          size={left ? 30 : 16}
-          color={running ? colors.paper : colors.gold}
+          size={left >= 6000 ? 24 : 29}
           style={{ fontVariant: ['tabular-nums'] }}
         >
-          {left ? clock(left) : 'Time’s up · Ready to finish?'}
+          {clock(left)}
         </Label>
-        {!clash && <Action title={'+' + unit} onPress={() => adjust(step)} />}
       </View>
-      <View style={{ height: 6, borderRadius: 6, backgroundColor: '#0004', overflow: 'hidden' }}>
-        <View
-          style={{
-            height: 6,
-            borderRadius: 6,
-            backgroundColor: colors.gold,
-            width: `${100 - (left / Math.max(1, m.minutes * 60 + offset)) * 100}%`,
+      {!clash && <Action title={'+' + unit} onPress={() => adjust(step)} />}
+    </View>
+  );
+}
+
+// Workspace edits stay with this attempt on this device. Keep the approved plan intact.
+function ChecklistEditor({
+  steps,
+  checked,
+  save,
+  close,
+}: {
+  steps: string[];
+  checked: number[];
+  save: (steps: string[], checked: number[]) => void;
+  close: () => void;
+}) {
+  const [items, set] = useState(() =>
+    steps.length
+      ? steps.map((text, i) => ({ text, done: checked.includes(i) }))
+      : [{ text: '', done: false }],
+  );
+  return (
+    <View style={{ gap: 8 }}>
+      <Label color={colors.muted} size={13}>
+        This attempt · On this device
+      </Label>
+      {items.map((item, i) => (
+        <View key={i} style={row}>
+          <View style={{ flex: 1 }}>
+            <MissionField
+              label={'Step ' + (i + 1)}
+              value={item.text}
+              change={(text) =>
+                set(
+                  items.map((v, j) =>
+                    i === j ? { text, done: v.done && text.trim() === v.text.trim() } : v,
+                  ),
+                )
+              }
+            />
+          </View>
+          <Button
+            style={[center, { width: 40 }]}
+            accessibilityLabel={'Remove step ' + (i + 1)}
+            onPress={() => set(items.filter((_, j) => i !== j))}
+          >
+            <Icon name="close" color={colors.muted} size={16} />
+          </Button>
+        </View>
+      ))}
+      <Action
+        title="+ Add step"
+        disabled={items.length >= 40}
+        onPress={() => set([...items, { text: '', done: false }])}
+      />
+      <View style={wrap}>
+        <Action
+          title="Save steps"
+          primary
+          onPress={() => {
+            const valid = items.filter((v) => v.text.trim());
+            save(
+              valid.map((v) => v.text.trim()),
+              valid.flatMap((v, i) => (v.done ? [i] : [])),
+            );
+            close();
           }}
         />
+        <Action title="Keep original" onPress={close} />
       </View>
     </View>
   );
@@ -285,6 +381,8 @@ export function MissionCard({
     controlMission,
     caseFailure,
     setPanel,
+    workingSteps,
+    setWorkingSteps,
     checks,
     setChecks,
     editPlan,
@@ -312,16 +410,13 @@ export function MissionCard({
   const paused = !!(m.pausedAt || m.local?.pausedAt);
   const details = plan ?? m.plan;
   const checked = checks[m.id] ?? [];
-  const steps =
-    details?.steps ??
-    m.title
-      .replace(/([.!?])\s+/g, '$1\n')
-      .split('\n')
-      .filter(Boolean);
+  const [editingSteps, editSteps] = useState(false);
+  const parts = m.title.split(/(?<=[.!?])\s+|\n/).filter(Boolean);
+  const steps = workingSteps[m.id] ?? details?.steps ?? (parts.length > 1 ? parts : []);
   const blocked = !!busy || !!uncertain;
   const clash = !!m.minutes && !!running && running.id !== m.id;
   function copy() {
-    editPlan(replayPlan(m, roster, steps));
+    editPlan({ ...replayPlan(m, roster, steps), steps });
   }
   const expired =
     !!m.startedAt &&
@@ -398,8 +493,8 @@ export function MissionCard({
           <Label weight="heavy" size={11} color={marker.color}>
             {recovery && !started ? 'RECOVERY' : status.toUpperCase()}
             {m.minutes && !expired ? '  ·  ' + duration : ''}
-            {m.active && details?.steps.length
-              ? '  ·  ' + checked.length + '/' + details.steps.length + ' steps'
+            {m.active && steps.length
+              ? '  ·  ' + checked.length + '/' + steps.length + ' steps'
               : ''}
           </Label>
           <Label weight="heavy" size={featured?.id === m.id && started && m.active ? 18 : 16}>
@@ -441,7 +536,11 @@ export function MissionCard({
           color={marker.color}
           style={{ flex: 1, letterSpacing: 0.5 }}
         >
-          {recovery && !m.startedAt ? 'RECOVERY' : status.toUpperCase()}
+          {recovery
+            ? m.startedAt
+              ? 'RECOVERY · ' + status.toUpperCase()
+              : 'RECOVERY'
+            : status.toUpperCase()}
         </Label>
         <Label size={13} color={colors.muted}>
           {plan
@@ -449,7 +548,9 @@ export function MissionCard({
             : connected
               ? m.plan && !m.memberId
                 ? 'Personal'
-                : 'Connected'
+                : recovery
+                  ? 'Case'
+                  : 'Connected'
               : 'Demo'}
           {m.minutes && !expired ? ' · ' + duration : ''}
         </Label>
@@ -491,14 +592,34 @@ export function MissionCard({
       {m.active && phase === 'run' && !!m.minutes && !!m.startedAt && (
         <Timer key={m.startedAt} mission={m} paused={paused} clash={clash} />
       )}
-      {m.active && phase === 'run' && steps.length > 0 && (details || steps.length > 1) && (
-        <Label weight="bold" size={14} color={marker.color}>
-          Checklist · {checked.length} of {steps.length}
-        </Label>
-      )}
       {m.active &&
+        phase === 'run' &&
+        !!m.startedAt &&
+        (editingSteps ? (
+          <ChecklistEditor
+            steps={steps}
+            checked={checked}
+            close={() => editSteps(false)}
+            save={(values, done) => {
+              setWorkingSteps((old) => ({ ...old, [m.id]: values }));
+              setChecks((old) => ({ ...old, [m.id]: done }));
+              cue('tick');
+            }}
+          />
+        ) : (
+          <View style={row}>
+            <Label weight="bold" size={14} color={marker.color} style={{ flex: 1 }}>
+              Checklist{steps.length ? ' · ' + checked.length + ' of ' + steps.length : ''}
+            </Label>
+            <Action
+              title={steps.length ? 'Edit steps' : '+ Add steps'}
+              onPress={() => editSteps(true)}
+            />
+          </View>
+        ))}
+      {m.active &&
+        !editingSteps &&
         (phase === 'run' || phase === 'cancel') &&
-        (details || steps.length > 1) &&
         steps.map((step, i) => (
           <Button
             key={i}
@@ -538,7 +659,7 @@ export function MissionCard({
             </Label>
           </Button>
         ))}
-      {!m.active ? (
+      {editingSteps ? null : !m.active ? (
         <>
           {!!m.local?.note && <Label>{m.local.note}</Label>}
           {!!m.local?.difficulty && <Label>Difficulty {m.local.difficulty}/5</Label>}
@@ -699,12 +820,12 @@ export function MissionCard({
                     onPress={() => setPhase('help')}
                   />
                 )}
-                {details && !expired && (!clash || !paused) && (
+                {!expired && (!clash || !paused) && (
                   <Action
                     title={paused ? 'Resume' : 'Pause'}
                     disabled={blocked || (paused && clash)}
                     onPress={() =>
-                      m.plan
+                      !plan
                         ? controlMission(m.id, paused ? 'resume' : 'pause')
                         : changeLocal(m, { action: paused ? 'resume' : 'pause' })
                     }

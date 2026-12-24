@@ -63,6 +63,7 @@ export function writeChat(owner: string, turns?: BeanTurn[]) {
 
 // Resume UI state only. Server records remain authoritative for start, pause and outcomes.
 const workspace = z.object({
+  steps: z.record(z.string(), z.array(z.string().max(400)).max(40)).default({}),
   checks: z.record(z.string(), z.array(z.number().int().nonnegative())),
   offsets: z.record(z.string(), z.number().int()),
 });

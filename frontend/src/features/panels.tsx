@@ -123,7 +123,7 @@ export function Panels() {
               backgroundColor: '#1d2c44',
               borderWidth: 1,
               borderColor: '#344962',
-              maxWidth: picker ? 410 : wide ? (full ? 590 : 440) : '100%',
+              maxWidth: picker ? 410 : wide ? (full || panel === 'Mission' ? 590 : 440) : '100%',
               borderRadius: wide || picker ? 26 : 0,
               height: full ? Math.min(height - top - 24, wide ? 710 : height * 0.9) : undefined,
               borderTopLeftRadius: 26,
@@ -150,7 +150,7 @@ export function Panels() {
                 name={
                   panel === 'Dev tools'
                     ? 'calendar'
-                    : dispatch || editing
+                    : dispatch || editing || panel === 'Mission'
                       ? 'missions'
                       : panel === 'Context'
                         ? 'clip'

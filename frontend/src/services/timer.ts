@@ -11,5 +11,5 @@ export function timerLeft(start: string, minutes: number, offset: number, now = 
   return Math.max(0, minutes * 60 + offset - elapsed);
 }
 export function timerStep(left: number) {
-  return left < 60 ? 15 : left <= 300 ? 60 : left <= 1800 ? 300 : 900;
+  return left > 0 && left <= 15 ? 5 : left < 60 ? 15 : left <= 300 ? 60 : left <= 1800 ? 300 : 900;
 }
