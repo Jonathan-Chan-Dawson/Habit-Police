@@ -10,7 +10,7 @@ from psycopg import Connection
 from app.config import Settings
 from app.db import lock_user, transaction
 from app.repositories import characters, events, missions
-from app.schemas import MissionResultBody
+from app.schemas import MissionCreate, MissionResultBody
 from app.services import progress
 
 
@@ -20,6 +20,22 @@ def start(user_id: UUID, mission_id: UUID) -> dict:
         if mission["status"] == "done":
             raise HTTPException(409, "This mission already has a result")
         return missions.start(conn, mission_id)
+
+
+def accept(user_id: UUID, character_id: UUID, body: MissionCreate) -> dict:
+    """Make a suggested mission the open one. The mission it replaces goes back in the queue."""
+    with transaction() as conn:
+        lock_user(conn, user_id)
+        if characters.get(conn, user_id, character_id) is None:
+            raise HTTPException(404, "Character not found")
+        current = missions.get_open(conn, character_id)
+        if current:
+            if current["text"] == body.text:  # a double tap
+                return current
+            if current["started_at"]:
+                raise HTTPException(409, "Finish the mission you started first")
+            missions.requeue(conn, current["id"])
+        return missions.insert(conn, user_id, character_id, body.text, body.minutes)
 
 
 def record_result(

@@ -18,12 +18,13 @@ def insert(
     safety_flag: bool = False,
     created_at: datetime | None = None,
     idempotency_key: str | None = None,
+    counts_as_day: bool = True,
 ) -> dict:
     return conn.execute(
         """
         insert into reports (user_id, text, mood, response_type, ai_reply, report_date,
-                             safety_flag, created_at, idempotency_key)
-        values (%s, %s, %s, %s, %s, %s, %s, coalesce(%s, clock_timestamp()), %s)
+                             safety_flag, created_at, idempotency_key, counts_as_day)
+        values (%s, %s, %s, %s, %s, %s, %s, coalesce(%s, clock_timestamp()), %s, %s)
         returning *
         """,
         (
@@ -36,7 +37,14 @@ def insert(
             safety_flag,
             created_at,
             idempotency_key,
+            counts_as_day,
         ),
+    ).fetchone()
+
+
+def get(conn: Connection, user_id: UUID, report_id: UUID) -> dict | None:
+    return conn.execute(
+        "select * from reports where id = %s and user_id = %s", (report_id, user_id)
     ).fetchone()
 
 
@@ -85,7 +93,7 @@ def count_clean_days(
         """
         select count(*) as days from (
           select report_date from reports
-          where user_id = %(user)s and not safety_flag
+          where user_id = %(user)s and not safety_flag and counts_as_day
             and created_at > %(since)s and report_date > %(last_seen)s
           union
           select finished_on from missions

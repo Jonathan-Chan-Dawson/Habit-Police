@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, Field, StringConstraints, field_validator
 
 HabitKind = Literal["bad", "good"]
 LeadStatus = Literal["tracking", "ready", "promoted", "dismissed"]
@@ -14,6 +14,7 @@ MissionResult = Literal["worked", "partly", "didnt"]
 MissionStatus = Literal["open", "done"]
 SuspectPortrait = Literal["later", "snooze", "cloud", "scroll"]
 RecruitPortrait = Literal["focus", "books", "riff", "strong"]
+Intent = Literal["mission", "advice", "investigate"]
 CaseEventKind = Literal["opened", "contained", "closed", "jailbreak", "rank_up", "mission_done"]
 
 
@@ -30,16 +31,61 @@ class _LocalDay(BaseModel):
         return value
 
 
+def _no_null_bytes(value: str) -> str:
+    if "\x00" in value:
+        raise ValueError("text must not contain null bytes")
+    return value
+
+
+def _text(max_length: int):
+    limits = StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)
+    return Annotated[str, limits, AfterValidator(_no_null_bytes)]
+
+
 class ReportCreate(_LocalDay):
-    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=5000)]
+    text: _text(5000)
     mood: int = Field(ge=0, le=5)
 
-    @field_validator("text")
-    @classmethod
-    def no_null_bytes(cls, value: str) -> str:
-        if "\x00" in value:
-            raise ValueError("text must not contain null bytes")
-        return value
+
+class Reference(BaseModel):
+    kind: Literal["case", "recruit", "mission", "report"]
+    id: UUID
+
+
+class FollowUpTo(BaseModel):
+    """What the user answers: their earlier message and the question the officer asked."""
+
+    text: _text(5000)
+    question: _text(500)
+
+
+class AskCreate(_LocalDay):
+    intent: Intent
+    text: _text(5000)
+    mood: int | None = Field(default=None, ge=0, le=5)
+    reference: Reference | None = None
+    follow_up_to: FollowUpTo | None = None
+
+
+class MissionOffer(BaseModel):
+    """A suggestion only. POST /characters/{id}/missions saves it."""
+
+    character_id: UUID
+    character_name: str
+    text: str
+    minutes: int
+
+
+class AskResult(BaseModel):
+    reply: str
+    safety_flag: bool
+    follow_up: str | None
+    mission: MissionOffer | None
+
+
+class MissionCreate(BaseModel):
+    text: _text(500)
+    minutes: int = Field(ge=1, le=60)
 
 
 class Report(BaseModel):
@@ -76,6 +122,9 @@ class HabitFound(BaseModel):
     kind: HabitKind
     quote: str
     confidence: float
+    # How close the habit is to becoming a case. Null in results stored before these existed.
+    distinct_days: int | None = None
+    days_left: int | None = None
 
 
 class Character(BaseModel):
@@ -122,6 +171,10 @@ class ReportResult(BaseModel):
     character_updates: list[CharacterUpdate]
     # Missions this report completed. The default covers results stored before it existed.
     missions_done: list[Mission] = []
+    # False if the message only asked something or brought up an earlier report.
+    counted: bool = True
+    # One question the user may skip. The answer goes to POST /ask.
+    follow_up: str | None = None
 
 
 class Evidence(BaseModel):

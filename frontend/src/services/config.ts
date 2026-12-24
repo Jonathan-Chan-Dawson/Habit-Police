@@ -23,6 +23,6 @@ export function configuredService(account?: Account): PrecinctService {
     const unavailable = async (): Promise<never> => {
       throw new Error('Missing API configuration');
     };
-    return { mode: 'shared', load: unavailable, submit: unavailable };
+    return { mode: 'shared', load: unavailable, submit: unavailable, ask: unavailable };
   }
 }

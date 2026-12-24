@@ -17,6 +17,7 @@ from app.schemas import (
     Lead,
     LeadStatus,
     Mission,
+    MissionCreate,
     MissionDone,
     MissionResultBody,
     MissionStatus,
@@ -58,6 +59,17 @@ def academy(user_id: UserId):
 @router.get("/characters/{character_id}", response_model=CharacterDetail, tags=["characters"])
 def get_character(character_id: UUID, user_id: UserId):
     return cases.character_detail(user_id, character_id)
+
+
+@router.post(
+    "/characters/{character_id}/missions",
+    status_code=201,
+    response_model=Mission,
+    tags=["missions"],
+)
+def accept_mission(character_id: UUID, body: MissionCreate, user_id: UserId):
+    """Save a mission suggested by POST /ask. It becomes the character's open mission."""
+    return mission_service.accept(user_id, character_id, body)
 
 
 @router.get("/missions", response_model=list[Mission], tags=["missions"])

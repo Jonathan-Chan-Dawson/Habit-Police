@@ -3,6 +3,7 @@ import {
   characterSchema,
   eventSchema,
   inputSchema,
+  mapAnswer,
   leadSchema,
   mapDetail,
   mapEvent,
@@ -26,8 +27,16 @@ export class Unconfirmed extends Error {
   }
 }
 
-export function explain(error: unknown, action: 'report' | 'case' = 'report') {
-  if (action === 'case' && error instanceof ApiError) {
+export function explain(error: unknown, action: 'report' | 'case' | 'ask' | 'accept' = 'report') {
+  if (error instanceof ApiError && error.status === 429)
+    return 'Bean is swamped right now. Nothing was saved. Try again in a minute.';
+  if (action === 'ask' && error instanceof ApiError) {
+    if (error.status === 404) return 'That reference is no longer on file. Remove it and try again.';
+    if (error.status === 422) return 'HQ could not read that. Try again.';
+  }
+  if (action === 'accept' && error instanceof ApiError && error.status === 409)
+    return 'Finish the mission you already started, then take this one.';
+  if ((action === 'case' || action === 'accept') && error instanceof ApiError) {
     if (error.status === 404 || error.status === 409)
       return 'This case changed somewhere else. Reload to see the latest.';
     if (error.status === 422) return 'HQ could not read that. Try again.';
@@ -152,6 +161,7 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
         leads: [],
         updates: [],
         missionsDone: [],
+        counted: true,
       },
     };
   }
@@ -191,6 +201,7 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
       }
       throw new Unconfirmed(pending, 'history');
     },
+    ask: async (input) => mapAnswer(await api.ask(input)),
     reconcile,
     cases: {
       dossier: async (id) => mapDetail(await api.character(id)),
@@ -203,6 +214,12 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
         return extras();
       },
       start: async (id) => mapMission(missionSchema.parse(await api.startMission(id))),
+      async accept({ memberId, title, minutes }) {
+        const mission = mapMission(
+          missionSchema.parse(await api.acceptMission(memberId, title, minutes)),
+        );
+        return { ...(await extras()), mission };
+      },
       async finish(id, result) {
         const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
         const done = missionDoneSchema.parse(await api.finishMission(id, result, timeZone));
