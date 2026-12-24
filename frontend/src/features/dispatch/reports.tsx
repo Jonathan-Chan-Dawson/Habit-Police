@@ -6,7 +6,8 @@ import { Action } from '../missions/mission-editor';
 import { observations } from '@/services/guidance';
 import { tally, planFor } from '@/services/attempt';
 import { router } from 'expo-router';
-import { View } from 'react-native';
+import { useRevealScale } from '../academy/rank';
+import { Animated, View } from 'react-native';
 import { ConfirmDialog, Button, Label, center, row } from '@/components/ui';
 import { Officer } from '@/components/art/officer';
 import { MoodFace } from '@/components/mood';
@@ -29,6 +30,7 @@ export function Reply() {
     setIntent,
     setReferences,
   } = useSession();
+  const scale = useRevealScale(motion && !reply?.flagged);
   if (!reply) return null;
   const original = data?.reports.find((r) => r.id === reply.id);
   const possible =
@@ -45,6 +47,9 @@ export function Reply() {
       !reply.leads.some((l) => l.id === h.leadId) &&
       !reply.updates.some((u) => u.member.leadId === h.leadId),
   );
+  const escaped =
+    (possible?.kind === 'jail' && possible.stage === 'Jailbreak') ||
+    reply.updates.some((u) => u.event === 'jailbreak');
   const celebrate =
     !!reply.leads.length ||
     reply.updates.some((u) => u.event !== 'jailbreak') ||
@@ -52,7 +57,16 @@ export function Reply() {
   return (
     <View style={{ gap: 10 }}>
       <View style={[row, { gap: 12, alignItems: 'flex-start' }]}>
-        {!reply.flagged && <Officer motion={motion} happy={celebrate} size={58} />}
+        {!reply.flagged && (
+          <Animated.View style={{ transform: [{ scale }] }}>
+            <Officer
+              motion={motion}
+              happy={celebrate}
+              reaction={escaped ? 'startled' : celebrate ? 'stars' : undefined}
+              size={celebrate || escaped ? 112 : 88}
+            />
+          </Animated.View>
+        )}
         <View
           style={{
             flex: 1,
@@ -64,16 +78,23 @@ export function Reply() {
           }}
         >
           <Label weight="bold" color={colors.blue} size={12}>
-            {connected ? 'Live AI' : modeLabel}
+            {connected ? 'Officer Bean · Live AI' : modeLabel}
           </Label>
           <Label style={{ lineHeight: 22 }} size={16}>
-            {reply.reply}
+            {escaped && !connected
+              ? 'A familiar face! Your earlier wins are safe. Let’s check what changed.'
+              : reply.reply}
           </Label>
         </View>
       </View>
       {!reply.flagged && (
         <>
           {possible?.kind === 'jail' && <Recovery suspect={possible} reportId={reply.id} />}
+          {reply.updates.length + reply.leads.length > 1 && (
+            <Label weight="heavy" color={colors.gold}>
+              {reply.updates.length + reply.leads.length} developments
+            </Label>
+          )}
           {reply.leads.map((lead) => (
             <LeadCard key={lead.id} lead={lead} onOpen={() => setPanel(undefined)} />
           ))}
@@ -134,47 +155,56 @@ export function Reply() {
           )}
         </>
       )}
-      {original && !reply.flagged && !reply.leads.length && !reply.updates.length && (
-        <View style={[row, { gap: 6 }]}>
-          {(['Investigate', 'Mission'] as const).map((mode) => (
-            <Button
-              key={mode}
-              style={[
-                row,
-                center,
-                { flex: 1, gap: 5, borderRadius: 14, backgroundColor: '#ffffff0d' },
-              ]}
-              onPress={() => {
-                const matches = roster.filter(
-                  (m) => m.leadId && reply.habits.some((h) => h.leadId === m.leadId),
-                );
-                setReferences([
-                  {
-                    kind: 'report',
-                    id: original.id,
-                    title: 'Latest report',
-                    preview: original.text,
-                  },
-                  ...matches.slice(0, 7).map(memberRef),
-                ]);
-                setIntent(mode);
-                setDraft(
-                  mode === 'Mission'
-                    ? 'Plan a mission based on this report.'
-                    : 'Ask me a follow-up about this report.',
-                );
-                setPanel('Conversation');
-              }}
-            >
-              <Icon name={mode === 'Mission' ? 'target' : 'search'} size={16} color={colors.blue} />
-              <Label size={14} style={{ flexShrink: 1 }} weight="bold" color={colors.blue}>
-                {mode === 'Mission' ? 'Make a mission' : 'Investigate'}
-              </Label>
-            </Button>
-          ))}
-        </View>
-      )}
-      {reply.flagged || reply.leads.length > 0 ? null : (
+      {!possible &&
+        original &&
+        !original.visitor &&
+        !reply.flagged &&
+        !reply.leads.length &&
+        !reply.updates.length && (
+          <View style={[row, { gap: 6 }]}>
+            {(['Investigate', 'Mission'] as const).map((mode) => (
+              <Button
+                key={mode}
+                style={[
+                  row,
+                  center,
+                  { flex: 1, gap: 5, borderRadius: 14, backgroundColor: '#ffffff0d' },
+                ]}
+                onPress={() => {
+                  const matches = roster.filter(
+                    (m) => m.leadId && reply.habits.some((h) => h.leadId === m.leadId),
+                  );
+                  setReferences([
+                    {
+                      kind: 'report',
+                      id: original.id,
+                      title: 'Latest report',
+                      preview: original.text,
+                    },
+                    ...matches.slice(0, 7).map(memberRef),
+                  ]);
+                  setIntent(mode);
+                  setDraft(
+                    mode === 'Mission'
+                      ? 'Plan a mission based on this report.'
+                      : 'Ask me a follow-up about this report.',
+                  );
+                  setPanel('Conversation');
+                }}
+              >
+                <Icon
+                  name={mode === 'Mission' ? 'target' : 'search'}
+                  size={16}
+                  color={colors.blue}
+                />
+                <Label size={14} style={{ flexShrink: 1 }} weight="bold" color={colors.blue}>
+                  {mode === 'Mission' ? 'Make a mission' : 'Investigate'}
+                </Label>
+              </Button>
+            ))}
+          </View>
+        )}
+      {escaped || reply.flagged || reply.leads.length > 0 ? null : (
         <Button
           style={[center, { backgroundColor: palette.hq.accent, minHeight: 52, borderRadius: 16 }]}
           onPress={() => setPanel(reply.missionsDone.length ? 'Missions' : 'Police Report')}

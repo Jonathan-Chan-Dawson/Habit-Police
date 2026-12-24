@@ -203,3 +203,21 @@ def test_optional_mood_and_chat_context(world):
         world.client.post("/reports/ask", json={**body, "history": body["history"] * 7}).status_code
         == 422
     )
+
+
+def test_findings_only_quote_user_notes(world):
+    from app.ai.models import Finding, Guidance
+
+    world.model.analysis = Guidance(
+        reply="A possible connection.",
+        goal="",
+        minutes=0,
+        findings=[
+            Finding(label="Situation", quote="before bed"),
+            Finding(label="Consequence", quote="lost sleep"),
+        ],
+    )
+    body = {"text": "I scroll before bed", "mode": "Investigate", "answers": []}
+    response = world.client.post("/reports/ask", json=body)
+    assert response.json()["findings"] == [{"label": "Situation", "quote": "before bed"}]
+    assert world.leads() == []

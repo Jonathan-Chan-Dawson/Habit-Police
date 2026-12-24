@@ -641,6 +641,7 @@ export function MissionOutcome({ memberId }: { memberId?: string }) {
                   },
                 ]);
                 setDraft('What got in the way? Ask me a follow-up, then adjust the mission.');
+                router.navigate('/');
                 setPanel('Conversation');
               }}
             >

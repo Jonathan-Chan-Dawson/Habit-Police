@@ -13,8 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/art/symbols';
-import { Conversation } from './hq/conversation';
-import { Reply } from './dispatch/reports';
+
 import { Button, Label, ListLink, Segments, row, center } from '@/components/ui';
 import { colors, column } from '@/constants/precinct';
 import { sections, useSession } from './session';
@@ -72,25 +71,25 @@ export function Panels() {
   }
   const { width, height } = useWindowDimensions();
   const wide = width >= 680;
-  if (!panel) return null;
+
+  if (!panel || panel === 'Conversation' || panel === 'Bean chat' || panel === 'Reaction')
+    return null;
   const picker = panel === 'Ask Bean';
   const composer = panel === 'Ask Bean' || panel === 'Review send';
   const menu = panel === 'Menu',
-    reaction = panel === 'Reaction' || panel === 'Discovery';
+    reaction = panel === 'Discovery';
   const dispatch = panel === 'Missions' || panel === 'Case History' || panel === 'Police Report';
   const title = picker
     ? 'Chat style'
-    : panel === 'Conversation' || panel === 'Bean chat'
-      ? 'Officer Bean'
-      : dispatch
-        ? 'Dispatch'
-        : reaction
-          ? 'Officer Bean'
-          : panel === 'Review send'
-            ? 'Review report'
-            : panel === 'Context'
-              ? 'Attach context'
-              : panel;
+    : dispatch
+      ? 'Dispatch'
+      : reaction
+        ? 'Officer Bean'
+        : panel === 'Review send'
+          ? 'Review report'
+          : panel === 'Context'
+            ? 'Attach context'
+            : panel;
   const compact = panel === 'Missions' && !expanded;
   const full = editing || (dispatch && !compact) || panel === 'Context';
   return (
@@ -202,9 +201,7 @@ export function Panels() {
             <MissionEditor />
           ) : (
             <ScrollView key={panel} keyboardShouldPersistTaps="handled">
-              {panel === 'Conversation' || panel === 'Bean chat' ? (
-                <Conversation />
-              ) : panel === 'Jail' || panel === 'Academy' ? (
+              {panel === 'Jail' || panel === 'Academy' ? (
                 <DepartmentPreview kind={panel === 'Jail' ? 'jail' : 'academy'} />
               ) : panel === 'Officer Hotline' ? (
                 <Hotline />
@@ -254,8 +251,6 @@ export function Panels() {
                 <VisitorAccess />
               ) : panel === 'Discovery' && reveal ? (
                 <Reveal member={reveal} onOpen={close} />
-              ) : reaction ? (
-                <Reply />
               ) : (
                 <Dispatch />
               )}

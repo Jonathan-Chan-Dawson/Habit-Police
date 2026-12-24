@@ -1,4 +1,3 @@
-import { sensitive } from '@/services/guidance';
 import { router } from 'expo-router';
 import { useState, useRef, useLayoutEffect } from 'react';
 import {
@@ -15,13 +14,7 @@ import { MoodPicker } from '@/components/mood';
 import { Button, ConfirmDialog, Label, ListLink, center, row } from '@/components/ui';
 import { colors, palette, typeface } from '@/constants/precinct';
 import { CasePortrait } from '../characters/identity';
-import {
-  addReference,
-  referenceKey,
-  type DraftReference,
-  type Intent,
-  type Member,
-} from '@/services/precinct';
+import { addReference, referenceKey, type DraftReference, type Member } from '@/services/precinct';
 import { useSession } from '../session';
 
 // Local guidance never submits a report.
@@ -563,7 +556,15 @@ export function ComposerPanel() {
   );
 }
 
-export function Composer() {
+export function Composer({
+  onReply,
+  focusAnswer = false,
+  focused = false,
+}: {
+  onReply?: (text: string) => void;
+  focusAnswer?: boolean;
+  focused?: boolean;
+}) {
   const {
     cue,
     draft,
@@ -581,9 +582,7 @@ export function Composer() {
     setReferences,
     intent,
     setIntent,
-    onDuty: roster,
     running,
-    pins,
     connected,
     visitorActive,
     mockAI,
@@ -611,6 +610,7 @@ export function Composer() {
   function send() {
     if (disabled) return;
     Keyboard.dismiss();
+    if (onReply) return onReply(draft);
     if (intent && !uncertain) {
       cue('tick');
       setPanel('Conversation');
@@ -618,118 +618,35 @@ export function Composer() {
     else void submit();
   }
 
-  const low = mood !== undefined && mood < 2;
-  const people = references.filter((r) => r.kind === 'suspect' || r.kind === 'recruit');
-  const person = people[0];
-  const isTeam =
-    people.some((m) => m.kind === 'suspect') && people.some((m) => m.kind === 'recruit');
-  const pinned = roster.find((m) => pins.includes(m.id));
-  const escaped = roster.find((m) => m.kind === 'jail' && m.stage === 'Jailbreak');
-  const note = draft.trim();
-  const actions: {
-    label: string;
-    icon: React.ComponentProps<typeof Icon>['name'];
-    run: () => void;
-  }[] = [];
-  function start(label: string, icon: (typeof actions)[number]['icon'], text: string) {
-    actions.push({ label, icon, run: () => setDraft(text) });
-  }
-  function chat(key: Intent, label: string, text: string) {
-    if (intent === key && note) return;
-    actions.push({
-      label,
-      icon: modes[key].icon,
-      run: () => {
-        setIntent(key);
-        if (!note) setDraft(text);
-      },
-    });
-  }
-  // Infer shortcuts locally. Never send an unfinished draft or file a report in the background.
-  const gentle = low || /overwhelm|exhaust|stressed|anxious|rough day|upset/i.test(note);
-  const win = /\b(finally|managed to|finished|completed|went for a run|practiced|resisted)\b/i.test(
-    note,
-  );
-  if (gentle) {
-    chat('Listen', 'Just listen', 'Today felt ');
-    chat('Advice', 'Support', 'I could use some support with ');
-    chat('Mission', 'Small step', 'Help me find one gentle step toward ');
-  } else if (person) {
-    const recruit = person.kind === 'recruit';
-    chat(
-      'Mission',
-      isTeam ? 'Team mission' : recruit ? 'Train' : 'Countermove',
-      isTeam
-        ? 'Plan a mission pairing these characters. '
-        : recruit
-          ? 'Help me practice this habit. '
-          : 'Plan a countermeasure for this habit. ',
-    );
-    chat(
-      isTeam ? 'Investigate' : 'Advice',
-      isTeam ? 'Find a link' : 'Strategy',
-      isTeam ? 'How could these habits be connected? ' : 'What strategy could I try? ',
-    );
-    actions.push({
-      label: recruit ? 'Progress' : 'Clues',
-      icon: 'watch',
-      run: () =>
-        router.push({
-          pathname: '/character',
-          params: { id: person.id, tab: recruit ? 'overview' : 'evidence' },
-        }),
-    });
-  } else if (!note && intent && intent !== 'General') {
-    const [first, second] = {
-      Listen: [
-        ['Today felt…', 'Today felt '],
-        ['I wish…', 'I wish '],
-      ],
-      Advice: [
-        ['I’m stuck', 'I’m stuck on '],
-        ['First step', 'How do I start '],
-      ],
-      Mission: [
-        ['Quick win', 'Plan a two-minute mission to '],
-        ['Step by step', 'Break this into steps: '],
-      ],
-      Investigate: [
-        ['Find a trigger', 'Right before it happened, '],
-        ['Spot a loop', 'I keep noticing '],
-      ],
-    }[intent];
-    start(first[0], 'idea', first[1]);
-    start(second[0], 'search', second[1]);
-  } else if (note || intent) {
-    const pattern = /scroll|again|instead|keep|pattern|distract/i.test(note);
-    if (win) chat('Mission', 'Keep it up', 'How can I repeat this win? ');
-    if (pattern) chat('Investigate', 'Investigate', 'Help me spot a pattern: ');
-    chat('Advice', win ? 'What worked' : 'Advice', 'I need advice on ');
-    if (!win) chat('Mission', 'Mission', 'Help me plan a mission to ');
-    if (!pattern && note) chat('Investigate', 'Investigate', 'Help me spot a pattern: ');
-    if (!note) chat('Listen', 'Just listen', 'I feel ');
-  } else if (running) {
-    start('Field note', 'missions', 'During my mission, I noticed ');
-    start('Obstacle', 'search', 'Something getting in the way is ');
-  } else if (escaped) {
-    start('New clue', 'search', 'Something different this time was ');
-    start('What helped', 'idea', 'A strategy that helped me was ');
-  } else if (mood !== undefined && mood >= 4) {
-    start('A win', 'academy', 'Something that went well was ');
-    start('What worked', 'idea', 'It helped when ');
-  } else if (pinned) {
-    start('Watchlist', 'watch', 'About ' + pinned.habit + ': ');
-    start('Small win', 'idea', 'Today I managed to ');
-  } else if (!roster.length) {
-    start('Habit to break', 'jail', 'I keep getting caught up in ');
-    start('Habit to build', 'academy', 'I’m practicing ');
-  } else {
-    start('Small win', 'idea', 'Today I managed to ');
-    start('A near miss', 'target', 'I nearly slipped when ');
-    start('Pattern', 'search', 'I’ve noticed that ');
-  }
+  // Starters only write a draft. Changing mode and sending are always separate actions.
+  const low = mood !== undefined && mood <= 1;
+  const first = references[0];
+  const actions = first
+    ? ['I noticed…', 'What helped was…']
+    : low
+      ? ['I feel overwhelmed.', 'I’m stuck.']
+      : intent === 'Mission'
+        ? ['I have five minutes.', 'Help me start.']
+        : intent === 'Investigate'
+          ? ['I keep putting it off.', 'I noticed a pattern.']
+          : intent === 'Listen'
+            ? ['I need to vent.', 'I had a hard day.']
+            : intent
+              ? ['I’m stuck.', 'What can I try?']
+              : running
+                ? ['I finished early.', 'Something got in the way.']
+                : mood !== undefined && mood >= 4
+                  ? ['I made progress.', 'I studied.']
+                  : ['I kept scrolling.', 'I studied.'];
   const showPrompts =
-    !locked && !busy && suggestions && guidance !== 'Quick' && !reply?.flagged && !sensitive(draft);
+    !focused &&
+    !onReply &&
+    !draft &&
+    !locked &&
+    !busy &&
+    suggestions &&
+    guidance !== 'Quick' &&
+    !reply?.flagged;
   const status = visitorActive
     ? 'AI reply · No save'
     : !connected
@@ -761,6 +678,9 @@ export function Composer() {
       {status}
     </Label>
   );
+  useLayoutEffect(() => {
+    if (focusAnswer) input.current?.focus();
+  }, [focusAnswer]);
   const shown = width < 370 || fontScale > 1.2 ? 1 : 2;
   return (
     <View style={{ gap: 5 }}>
@@ -774,53 +694,63 @@ export function Composer() {
           backgroundColor: '#21314a',
         }}
       >
-        <View
-          accessibilityRole="radiogroup"
-          style={[row, { backgroundColor: '#131e31', gap: 3, padding: 3, borderRadius: 16 }]}
-        >
-          {(['Report', 'Ask Bean'] as const).map((title, i) => {
-            const checked = i ? !!intent : !intent;
-            const tint = i ? colors.blue : colors.gold;
-            return (
-              <Button
-                key={title}
-                accessibilityRole="radio"
-                aria-checked={checked}
-                accessibilityLabel={title}
-                disabled={locked}
-                onPress={() => {
-                  if (checked) return;
-                  cue('tick');
-                  setIntent(i ? 'General' : undefined);
-                }}
-                style={[
-                  row,
-                  center,
-                  {
-                    flex: 1,
-                    gap: 6,
-                    borderRadius: 13,
-                    backgroundColor: checked ? tint + '24' : 'transparent',
-                  },
-                ]}
-              >
-                <Icon
-                  name={i ? 'ask' : 'missions'}
-                  size={18}
-                  color={checked ? tint : colors.muted}
-                />
-                <Label
-                  size={15}
-                  style={{ flexShrink: 1 }}
-                  weight="heavy"
-                  color={checked ? tint : colors.muted}
+        {!onReply && (
+          <View
+            accessibilityRole="radiogroup"
+            style={[row, { backgroundColor: '#131e31', gap: 3, padding: 3, borderRadius: 16 }]}
+          >
+            {(['Report', 'Ask Bean'] as const).map((title, i) => {
+              const checked = i ? !!intent : !intent;
+              const tint = i ? colors.blue : colors.gold;
+              return (
+                <Button
+                  key={title}
+                  accessibilityRole="radio"
+                  aria-checked={checked}
+                  accessibilityLabel={title}
+                  disabled={locked}
+                  onPress={() => {
+                    if (checked) return;
+                    cue('tick');
+                    if (focused) setPanel(undefined);
+                    setIntent(i ? 'General' : undefined);
+                  }}
+                  style={[
+                    row,
+                    center,
+                    {
+                      flex: 1,
+                      gap: 6,
+                      borderRadius: 13,
+                      backgroundColor: checked ? tint + '24' : 'transparent',
+                    },
+                  ]}
                 >
-                  {title}
-                </Label>
-              </Button>
-            );
-          })}
-        </View>
+                  <Icon
+                    name={i ? 'ask' : 'missions'}
+                    size={18}
+                    color={checked ? tint : colors.muted}
+                  />
+                  <Label
+                    size={15}
+                    style={{ flexShrink: 1 }}
+                    weight="heavy"
+                    color={checked ? tint : colors.muted}
+                  >
+                    {title}
+                  </Label>
+                </Button>
+              );
+            })}
+          </View>
+        )}
+        <MoodPicker
+          mode={picker}
+          value={mood}
+          select={setMood}
+          disabled={locked}
+          expandedByDefault={!intent && !focused}
+        />
         {!!failure && (
           <Label accessibilityRole="alert" size={14} color={colors.gold}>
             {failure}
@@ -931,8 +861,8 @@ export function Composer() {
                 ? undefined
                 : (e) => setHeight(Math.ceil(e.nativeEvent.contentSize.height))
             }
-            accessibilityLabel={mode?.hint ?? 'Report anything'}
-            placeholder={mode?.hint ?? 'Report anything…'}
+            accessibilityLabel={onReply ? 'Reply to Bean' : (mode?.hint ?? 'Report anything')}
+            placeholder={onReply ? 'Reply to Bean…' : (mode?.hint ?? 'Report anything…')}
             placeholderTextColor={colors.muted}
             style={{
               fontSize: 17,
@@ -987,7 +917,7 @@ export function Composer() {
             )}
           </Button>
         </View>
-        <MoodPicker mode={picker} value={mood} select={setMood} disabled={locked} />
+
         {draft.length > 4000 && (
           <Label size={13} color={colors.gold}>
             {draft.length}/5000
@@ -996,16 +926,13 @@ export function Composer() {
       </View>
       {showPrompts && (
         <View style={[row, center, { gap: 5 }]}>
-          {actions.slice(0, 3).map(({ label, icon, run }) => (
+          {actions.map((label, i) => (
             <Button
               key={label}
               onPress={() => {
-                run();
-                if (icon !== 'watch') input.current?.focus();
+                setDraft(label);
+                input.current?.focus();
               }}
-              accessibilityHint={
-                note && icon !== 'watch' ? 'Switch chat style and keep the draft' : undefined
-              }
               style={[
                 row,
                 center,
@@ -1018,7 +945,7 @@ export function Composer() {
                 },
               ]}
             >
-              <Icon name={icon} color={icon === 'target' ? colors.gold : colors.blue} size={16} />
+              <Icon name={i ? 'idea' : 'ask'} color={i ? colors.gold : colors.blue} size={16} />
               <Label size={13} weight="bold" style={{ flexShrink: 1, textAlign: 'center' }}>
                 {label}
               </Label>

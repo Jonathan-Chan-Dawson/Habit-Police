@@ -23,7 +23,13 @@ class MissionOutcome(BaseModel):
     result: Literal["worked", "partly", "didnt"]
 
 
+class Finding(BaseModel):
+    label: Literal["Situation", "Behavior", "Consequence"]
+    quote: Text = Field(max_length=160)
+
+
 class Guidance(BaseModel):
+    findings: list[Finding] = Field(default_factory=list, max_length=3)
     steps: list[Annotated[str, Field(max_length=180)]] = Field(default_factory=list, max_length=6)
     question: str = Field(default="", max_length=240)
     choices: list[Annotated[str, Field(max_length=48)]] = Field(default_factory=list, max_length=3)

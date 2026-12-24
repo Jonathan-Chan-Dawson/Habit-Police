@@ -56,4 +56,12 @@ def ask_bean(
     body: BeanQuestion, user_id: UserId, ai: Annotated[HabitAI, Depends(get_ai)]
 ) -> Guidance:
     """Read-only guidance. No report history, evidence, or mission writes."""
-    return ai.ask(body.model_dump(exclude_unset=True))
+    answer = ai.ask(body.model_dump(exclude_unset=True))
+    # Findings are excerpts, never a second way of submitting evidence.
+    notes = [body.text, *(turn.note for turn in body.history)]
+    verified = {
+        item.label: item
+        for item in answer.findings
+        if body.mode == "Investigate" and any(item.quote in note for note in notes)
+    }
+    return answer.model_copy(update={"findings": list(verified.values())})

@@ -1,6 +1,9 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Keyboard, Platform, ScrollView, Pressable, View, useWindowDimensions } from 'react-native';
+import { Conversation } from './conversation';
+import { LeadCard } from '../characters/lead-card';
+import { Reply } from '../dispatch/reports';
 import { Composer } from './composer';
 import { Officer } from '@/components/art/officer';
 import { CasePortrait } from '../characters/identity';
@@ -11,11 +14,16 @@ import { useSession } from '../session';
 import { dialogue, Pondering, ThinkingNotes } from './thinking';
 
 export function DepartmentPreview({ kind }: { kind: 'jail' | 'academy' }) {
-  const { onDuty: roster, pins, setPanel } = useSession();
+  const { data, onDuty: roster, pins, setPanel } = useSession();
   const members = roster.filter((m) => m.kind === kind);
   const color = palette[kind].accent;
   return (
     <View style={{ gap: 10 }}>
+      {data?.leads
+        .filter((l) => (l.kind === 'bad') === (kind === 'jail'))
+        .map((l) => (
+          <LeadCard key={l.id} lead={l} />
+        ))}
       {!members.length && (
         <Label color={colors.muted}>
           {kind === 'jail'
@@ -58,143 +66,133 @@ export function DepartmentPreview({ kind }: { kind: 'jail' | 'academy' }) {
   );
 }
 
-// One actionable lead at a time. A timer takes priority over routine case news.
-function Briefing() {
-  const { running, active, onDuty: roster, reply, data, setPanel, transitions } = useSession();
+// The cards summarize the roster. Only a started operation gets its own strip.
+function Briefing({ compact }: { compact: boolean }) {
+  const { running, active, onDuty, reply, data, setPanel } = useSession();
   if (reply?.flagged) return null;
   const mission = running ?? active.find((m) => m.startedAt);
-  const escaped = roster.find((m) => m.kind === 'jail' && m.stage === 'Jailbreak');
-  const lead = data?.leads[0];
-  const update = reply?.updates[0];
-
-  const latest = roster.find((m) => m.id === (transitions[0]?.memberId ?? update?.member.id));
-  const focus = escaped ?? latest;
-  if (!mission && !lead && !focus)
-    return (
-      <View style={[row, { gap: 9 }]}>
+  return (
+    <View style={{ gap: 8 }}>
+      <View style={[row, { gap: 8 }]}>
         {(['jail', 'academy'] as const).map((kind) => {
-          const title = kind === 'jail' ? 'Jail' : 'Academy';
-          const color = palette[kind].accent;
-          const count = roster.filter((m) => m.kind === kind).length;
+          const jail = kind === 'jail',
+            title = jail ? 'Jail' : 'Academy',
+            color = palette[kind].accent;
+          const members = onDuty.filter((m) => m.kind === kind);
+          const lead = data?.leads.some((l) => l.kind === (jail ? 'bad' : 'good'));
+          const escaped = members.find((m) => m.kind === 'jail' && m.stage === 'Jailbreak');
+          const first = escaped ?? members[0];
+          const investigating = members.filter(
+            (m) => m.kind === 'jail' && m.stage === 'Investigating',
+          ).length;
+          const status = escaped
+            ? 'Jailbreak'
+            : lead
+              ? 'New lead'
+              : !first
+                ? jail
+                  ? 'Open a case'
+                  : 'Enlist a recruit'
+                : jail
+                  ? investigating
+                    ? investigating + ' investigating'
+                    : members.some((m) => m.kind === 'jail' && m.stage === 'Contained')
+                      ? 'Contained'
+                      : 'Cases closed'
+                  : first.kind === 'academy' && first.source === 'server'
+                    ? first.streak
+                      ? first.streak + ' day streak'
+                      : 'Ready to train'
+                    : 'Training roster';
           return (
             <Button
               key={kind}
-              accessibilityLabel={title + ' preview, ' + count}
+              accessibilityLabel={title + ' preview, ' + members.length + ', ' + status}
               onPress={() => {
                 Keyboard.dismiss();
                 setPanel(title);
               }}
-              style={[
-                row,
-                {
-                  flex: 1,
-                  gap: 6,
-                  paddingHorizontal: 9,
-                  paddingVertical: 6,
-                  backgroundColor: kind === 'jail' ? '#302d34' : '#193537',
-                  borderWidth: 1,
-                  borderColor: color + '45',
-                  borderRadius: 17,
-                },
-              ]}
+              style={{
+                flex: 1,
+                justifyContent: 'space-between',
+                gap: 6,
+                paddingHorizontal: 10,
+                paddingVertical: 9,
+                borderRadius: 18,
+                borderWidth: 1,
+                borderColor: color + '52',
+                backgroundColor: jail ? '#302e37' : '#173638',
+              }}
             >
-              <Insignia kind={kind} size={25} />
-              <Label size={15} style={{ flexShrink: 1 }} weight="heavy" color={color}>
-                {title}
-              </Label>
-              <Label weight="bold" size={14}>
-                {count}
-              </Label>
-              <Icon name="down" size={12} color={color} />
+              <View style={[row, { gap: 5 }]}>
+                <Insignia kind={kind} size={25} />
+                <Label weight="heavy" size={15} color={color}>
+                  {title}
+                </Label>
+                <Label weight="bold" size={14}>
+                  {members.length}
+                </Label>
+                <View style={{ flex: 1 }} />
+                <Icon name="down" size={13} color={color} />
+              </View>
+              {!compact && (
+                <View style={[row, { gap: 6 }]}>
+                  <View style={{ flexDirection: 'row' }}>
+                    {(escaped ? [escaped] : members.slice(0, 2)).map((m, i) => (
+                      <View
+                        key={m.id}
+                        style={{
+                          marginLeft: i ? -8 : 0,
+                          overflow: 'hidden',
+                          borderRadius: 14,
+                          borderWidth: 1,
+                          borderColor: color + '66',
+                        }}
+                      >
+                        <CasePortrait member={m} size={25} />
+                      </View>
+                    ))}
+                  </View>
+                  <Label
+                    style={{ flex: 1 }}
+                    size={12}
+                    weight="bold"
+                    color={escaped ? '#ffab92' : colors.paper}
+                  >
+                    {status}
+                  </Label>
+                </View>
+              )}
             </Button>
           );
         })}
       </View>
-    );
-  const person = mission
-    ? roster.find((m) => m.id === mission.memberId)
-    : lead && !escaped
-      ? undefined
-      : focus;
-  if (!mission && !lead && !person) return null;
-  const paused = mission?.pausedAt || mission?.local?.pausedAt;
-  const headline = mission
-    ? paused
-      ? 'Mission paused'
-      : 'On assignment'
-    : escaped
-      ? 'Jailbreak · Recovery'
-      : lead
-        ? lead.kind === 'good'
-          ? 'New recruit lead'
-          : 'New suspect lead'
-        : latest && update?.event === 'rank_up'
-          ? 'Promotion'
-          : person?.kind === 'jail'
-            ? 'Case ' + person.stage.toLowerCase()
-            : 'Academy';
-  const title = mission?.title ?? (!escaped && lead ? lead.label : person?.name);
-  const color = mission
-    ? colors.blue
-    : escaped
-      ? '#ff9e87'
-      : person?.kind === 'academy' || lead?.kind === 'good'
-        ? palette.academy.accent
-        : colors.gold;
-  return (
-    <Button
-      onPress={() => {
-        Keyboard.dismiss();
-        if (mission || !person) setPanel('Missions');
-        else router.push({ pathname: '/character', params: { id: person.id } });
-      }}
-      style={[
-        row,
-        {
-          justifyContent: 'flex-start',
-          gap: 11,
-          borderRadius: 19,
-          padding: 8,
-          paddingRight: 14,
-          backgroundColor: '#202e46',
-          borderWidth: 1,
-          borderColor: color + '38',
-        },
-      ]}
-    >
-      <View
-        style={[
-          center,
-          {
-            width: 44,
-            height: 44,
-            borderRadius: 13,
-            overflow: 'hidden',
-            backgroundColor: color + '16',
-          },
-        ]}
-      >
-        {person ? (
-          <CasePortrait member={person} size={44} />
-        ) : (
-          <Icon name={mission ? 'target' : 'search'} color={color} />
-        )}
-      </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-        <Label
-          size={11}
-          color={color}
-          weight="heavy"
-          style={{ textTransform: 'uppercase', letterSpacing: 1.05 }}
+      {mission && (
+        <Button
+          style={[
+            row,
+            {
+              borderRadius: 16,
+              backgroundColor: '#223551',
+              paddingHorizontal: 12,
+              paddingVertical: 8,
+            },
+          ]}
+          onPress={() => setPanel('Missions')}
         >
-          {headline}
-        </Label>
-        <Label size={16} numberOfLines={1} weight="heavy">
-          {title}
-        </Label>
-      </View>
-      <Icon name="right" color={colors.muted} size={17} />
-    </Button>
+          <Icon name="target" color={colors.blue} />
+          <View style={{ flex: 1 }}>
+            <Label size={11} color={colors.blue} weight="heavy">
+              {mission.pausedAt || mission.local?.pausedAt ? 'PAUSED' : 'ON ASSIGNMENT'}
+            </Label>
+            <Label size={14} numberOfLines={2} weight="bold">
+              {mission.title}
+            </Label>
+          </View>
+          <Icon name="right" color={colors.blue} size={16} />
+        </Button>
+      )}
+    </View>
   );
 }
 
@@ -373,7 +371,7 @@ function Bean({ size, side }: { size: number; side: boolean }) {
   const radio = palette.academy.accent;
   return (
     <>
-      <View style={[center, { width: size, maxWidth: '100%' }]}>
+      <View style={[center, { width: side ? size : Math.max(235, size), maxWidth: '100%' }]}>
         <Pressable
           accessibilityRole="button"
           onPress={inspect}
@@ -484,7 +482,7 @@ export function Hotline() {
   );
 }
 export default function Headquarters() {
-  const { visitorAvailable, visitorActive, setPanel, testDays, modeLabel } = useSession();
+  const { panel, visitorAvailable, visitorActive, setPanel, testDays, modeLabel } = useSession();
   const [viewport, setViewport] = useState(0);
   const [stage, setStage] = useState(0);
   const { height, width, fontScale } = useWindowDimensions();
@@ -505,11 +503,14 @@ export default function Headquarters() {
   // Let the composer occupy very short windows (landscape or a raised keyboard).
   const [composerHeight, setComposerHeight] = useState(0);
   const space = available - composerHeight - (visitorAvailable ? 54 : testDays ? 26 : 0);
+  const chat = panel === 'Conversation' || panel === 'Bean chat';
+  const focused = chat || panel === 'Reaction';
+
   const showBean = space >= 134 || available >= 400;
-  const side = stage > 0 && (stage < 232 || available < 545);
+  const side = stage > 0 && (stage < 260 || available < 545);
   const size = side
     ? Math.min(width * 0.43, stage - 6, 184)
-    : Math.max(82, Math.min(340, width * 0.86, (stage || 280) - (compact ? 66 : 84) * fontScale));
+    : Math.max(82, Math.min(412, width * 0.94, (stage || 280) - (compact ? 66 : 84) * fontScale));
   return (
     <Screen
       style={{ marginBottom: inset }}
@@ -527,30 +528,64 @@ export default function Headquarters() {
           scroll.current?.scrollToEnd({ animated: false });
       }}
     >
-      {space >= 198 && <Briefing />}
-      {showBean && (
-        <View
-          onLayout={(e) => setStage(e.nativeEvent.layout.height)}
-          style={[
-            center,
-            {
-              flexGrow: 1,
-              flexBasis: 0,
-              minHeight: (side ? 119 : 78) * fontScale,
-              flexDirection: side ? 'row' : 'column',
-              gap: side ? 12 : 0,
-            },
-          ]}
-        >
-          <Bean size={size} side={side} />
-        </View>
+      {focused ? (
+        <>
+          <View style={[row, { justifyContent: 'space-between' }]}>
+            <Label weight="heavy" size={18}>
+              {chat ? 'Officer Bean' : 'Report received'}
+            </Label>
+            <Button style={[row, { paddingHorizontal: 8 }]} onPress={() => setPanel(undefined)}>
+              <Label weight="bold" color={colors.blue}>
+                {chat ? 'Stop' : 'Done'}
+              </Label>
+              <Icon name="close" color={colors.blue} size={16} />
+            </Button>
+          </View>
+          {chat ? (
+            <Conversation
+              height={Math.max(240, available - 70 - (visitorAvailable ? 54 : testDays ? 26 : 0))}
+            />
+          ) : (
+            <>
+              <ScrollView
+                nestedScrollEnabled
+                contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', gap: 12 }}
+                style={{ maxHeight: Math.max(170, available - 272) }}
+              >
+                <Reply />
+              </ScrollView>
+              <Composer focused />
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          {space >= 180 && <Briefing compact={space < 325} />}
+          {showBean && (
+            <View
+              onLayout={(e) => setStage(e.nativeEvent.layout.height)}
+              style={[
+                center,
+                {
+                  flexGrow: 1,
+                  flexBasis: 0,
+                  minHeight: (side ? 119 : 78) * fontScale,
+                  flexDirection: side ? 'row' : 'column',
+                  gap: side ? 12 : 0,
+                },
+              ]}
+            >
+              <Bean size={size} side={side} />
+            </View>
+          )}
+          <View
+            style={{ marginTop: showBean ? 0 : 'auto' }}
+            onLayout={(e) => setComposerHeight(e.nativeEvent.layout.height)}
+          >
+            <Composer />
+          </View>
+        </>
       )}
-      <View
-        style={{ marginTop: showBean ? 0 : 'auto' }}
-        onLayout={(e) => setComposerHeight(e.nativeEvent.layout.height)}
-      >
-        <Composer />
-      </View>
       {visitorAvailable ? (
         <Button
           accessibilityLabel="Demo & AI"

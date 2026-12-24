@@ -11,14 +11,19 @@ export const dialogue = {
     'I saved your place. The printer ate the bookmark.',
   ],
   greeting: [
+    'Any clues for the case board?',
+    'Tiny wins get a full investigation.',
+    'Pencils sharp. Alibis optional.',
     "What's the situation, Detective?",
     "You bring the story. I'll draw the little arrows.",
     "The desk is clear. Please don't open the drawer.",
   ],
   tap: ['Yes, Detective?', 'Fingerprint received, Detective.', 'Still here. Hat slightly lower.'],
   repeat: [
+    'Dispatch, my hat is under siege.',
+    'That’s going in the poke report.',
     'That tickles, Detective.',
-    "My hat felt that!",
+    'My hat felt that!',
     'Easy on the badge!',
     'Fingerprint match. Still you.',
   ],
@@ -61,7 +66,10 @@ export function Pondering({
     }
     kick.setValue((taps % 2 ? 1 : -1) * Math.min(1, 0.4 + taps * 0.12));
     const bounce = Animated.spring(kick, {
-      toValue: 0, friction: 4, tension: 180, useNativeDriver: native,
+      toValue: 0,
+      friction: 4,
+      tension: 180,
+      useNativeDriver: native,
     });
     bounce.start();
     return () => bounce.stop();
@@ -86,11 +94,15 @@ export function Pondering({
   const between = (low: string, high: string) =>
     sway.interpolate({ inputRange: [-1, 1], outputRange: [low, high] });
   return (
-    <Animated.View style={{ transform: [
-      { rotate: between('-3deg', '3deg') },
-      { rotateZ: kick.interpolate({ inputRange: [-1, 1], outputRange: ['-9deg', '9deg'] }) },
-      { translateY: kick.interpolate({ inputRange: [-1, 0, 1], outputRange: [-8, 0, -8] }) },
-    ] }}>
+    <Animated.View
+      style={{
+        transform: [
+          { rotate: between('-3deg', '3deg') },
+          { rotateZ: kick.interpolate({ inputRange: [-1, 1], outputRange: ['-9deg', '9deg'] }) },
+          { translateY: kick.interpolate({ inputRange: [-1, 0, 1], outputRange: [-8, 0, -8] }) },
+        ],
+      }}
+    >
       {children}
     </Animated.View>
   );

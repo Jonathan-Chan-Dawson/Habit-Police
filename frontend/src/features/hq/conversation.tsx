@@ -1,18 +1,18 @@
 import { useEffect, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { TextInput, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/art/symbols';
 import { Officer } from '@/components/art/officer';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
 import { planFor } from '@/services/attempt';
 import { missionDraft, observations, sensitive, support, suggestion } from '@/services/guidance';
-import { modes } from './composer';
+import { Composer, modes } from './composer';
 import { Action, wrap, fieldStyle } from '../missions/mission-editor';
 import { resultLabel } from '../missions/mission-card';
 import { useSession } from '../session';
 
 // Keep a single short thread in memory. Reopening an answered chat never replays the request.
-export function Conversation() {
+export function Conversation({ height }: { height?: number }) {
   const {
     panel,
     askBean,
@@ -37,6 +37,7 @@ export function Conversation() {
     setIntent,
     editPlan,
   } = useSession();
+  const [custom, customize] = useState(false);
   const [confirmSave, confirm] = useState(false);
   const [local, setLocal] = useState(false);
   const [showHistory, show] = useState(false);
@@ -45,6 +46,12 @@ export function Conversation() {
   const [request, send] = useState(() => (panel === 'Bean chat' ? '' : draft.trim()));
   const last = thread[thread.length - 1];
   const previous = thread.slice(0, -1);
+  const followups = thread.slice(-2).filter((t) => !!t.answer.question).length;
+  const allowQuestion =
+    request.startsWith('Ask me one helpful') ||
+    (!request.startsWith('Skip this question') &&
+      preferences.guidance !== 'Quick' &&
+      (!last?.answer.question || (preferences.guidance === 'Guided' && followups < 2)));
   const people = references.filter((r) => r.kind === 'suspect' || r.kind === 'recruit');
   // Only the summaries shown in the confirmation can leave the device. No identifiers.
   const context = references.map((r) => {
@@ -86,7 +93,7 @@ export function Conversation() {
     context,
     style:
       preferences.guidance +
-      ' guidance, ' +
+      (allowQuestion ? ' guidance, ' : ' guidance, no questions, ') +
       preferences.humor +
       ' humor' +
       (mood === undefined ? '' : ', current mood ' + mood + '/5 (0 awful, 5 great)'),
@@ -107,8 +114,16 @@ export function Conversation() {
         (answer) => {
           if (controller.signal.aborted) return;
           cue('reply');
+          if (!allowQuestion || intent === 'Listen')
+            answer = { ...answer, question: '', choices: [] };
+          // Some providers echo the question at the end of the acknowledgment.
+          if (answer.question && answer.reply.endsWith('?')) {
+            const lead = answer.reply.replace(/[^.!?]*\?$/, '').trim();
+            if (lead) answer = { ...answer, reply: lead };
+          }
           setThread((old) => [...old, { mode: intent, note: request, answer }].slice(-6));
           setDraft('');
+          customize(false);
           send('');
           show(false);
         },
@@ -121,7 +136,7 @@ export function Conversation() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [askBean, cue, intent, local, payload, request, setDraft, setThread, waiting]);
+  }, [askBean, cue, intent, local, payload, request, setDraft, setThread, waiting, allowQuestion]);
   if (!request && !last && panel === 'Bean chat')
     return (
       <View style={{ gap: 14 }}>
@@ -134,26 +149,17 @@ export function Conversation() {
         <Label color={colors.muted} size={14}>
           {askBean ? 'Live AI' : 'Local guide'} · No report filed
         </Label>
-        <TextInput
-          accessibilityLabel="Talk to Bean"
-          placeholder="Talk to Bean…"
-          placeholderTextColor={colors.muted}
-          multiline
-          maxLength={5000}
-          value={draft}
-          onChangeText={setDraft}
-          style={[fieldStyle, { height: 94 }]}
-        />
-        <Action
-          title={references.length ? 'Review context' : 'Send message'}
-          primary
-          disabled={!draft.trim()}
-          onPress={() => send(draft.trim())}
-        />
+        <Composer onReply={send} />
       </View>
     );
   if (!askBean || local || !intent) return <LocalConversation />;
-  if (guarded) return <Label>{support}</Label>;
+  if (guarded)
+    return (
+      <>
+        <Label>{support}</Label>
+        <Composer focused />
+      </>
+    );
   if (review)
     return (
       <View style={{ gap: 12 }}>
@@ -186,235 +192,252 @@ export function Conversation() {
   const task = intent !== 'Listen' && !question && answer?.goal;
   const choices = intent !== 'Listen' && !task ? answer?.choices?.filter(Boolean) : [];
   return (
-    <View style={{ gap: 12 }}>
-      <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-        <Label weight="bold" color={colors.blue} size={13}>
-          {modes[intent].title} · Live AI
-        </Label>
-        <Label color={colors.muted} size={13}>
-          Last 6 turns · No report
-        </Label>
-      </View>
-      {!!previous.length && (
-        <Button onPress={() => show(!showHistory)} style={[row, center]}>
-          <Icon name={showHistory ? 'up' : 'history'} size={16} color={colors.blue} />
-          <Label size={14} color={colors.blue}>
-            {showHistory ? 'Hide earlier messages' : 'Earlier messages · ' + previous.length}
-          </Label>
-        </Button>
-      )}
-      {showHistory &&
-        previous.map(({ note, answer: a }, i) => (
-          <View key={i} style={{ gap: 5 }}>
-            <Label color={colors.muted}>{note}</Label>
-            <Label>
-              {a.reply} {a.question} {a.goal}
-            </Label>
-          </View>
-        ))}
-      <View
-        style={{
-          alignSelf: 'flex-end',
-          maxWidth: '90%',
-          backgroundColor: '#314f71',
-          borderRadius: 18,
-          borderBottomRightRadius: 4,
-          padding: 12,
-        }}
+    <View style={{ gap: 8, height }}>
+      <ScrollView
+        key={thread.length + ':' + Boolean(request)}
+        keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
+        contentContainerStyle={{ gap: 10, paddingBottom: 8 }}
       >
-        <Label numberOfLines={5}>{request || last?.note}</Label>
-      </View>
-      <View style={[row, { alignItems: 'flex-start' }]}>
-        <Officer
-          size={52}
-          motion={false}
-          thinking={waiting}
-          happy={!error && intent !== 'Listen'}
-        />
+        <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
+          <Label weight="bold" color={colors.blue} size={13}>
+            {modes[intent].title} · Live AI
+          </Label>
+          <Label color={colors.muted} size={13}>
+            No report filed
+          </Label>
+        </View>
+        {!!previous.length && (
+          <Button onPress={() => show(!showHistory)} style={[row, center]}>
+            <Icon name={showHistory ? 'up' : 'history'} size={16} color={colors.blue} />
+            <Label size={14} color={colors.blue}>
+              {showHistory ? 'Hide earlier messages' : 'Earlier messages · ' + previous.length}
+            </Label>
+          </Button>
+        )}
+        {showHistory &&
+          previous.map(({ note, answer: a }, i) => (
+            <View key={i} style={{ gap: 5 }}>
+              <Label color={colors.muted}>{note}</Label>
+              <Label>
+                {a.reply} {a.question} {a.goal}
+              </Label>
+            </View>
+          ))}
         <View
           style={{
-            flex: 1,
-            padding: 13,
+            alignSelf: 'flex-end',
+            maxWidth: '90%',
+            backgroundColor: '#314f71',
             borderRadius: 18,
-            borderTopLeftRadius: 4,
-            backgroundColor: '#293c59',
-            gap: 8,
+            borderBottomRightRadius: 4,
+            padding: 12,
           }}
         >
-          <Label accessibilityLiveRegion="polite">
-            {waiting
-              ? 'Checking the clues…'
-              : error
-                ? 'Bean couldn’t connect. Your message is still here.'
-                : answer?.reply}
-          </Label>
-          {!request && !!question && <Label weight="heavy">{question}</Label>}
+          <Label numberOfLines={5}>{request || last?.note}</Label>
         </View>
-      </View>
-      {error ? (
-        <>
-          <Action primary title="Retry live AI" onPress={() => fail(false)} />
-          <Action title="Use local guide" onPress={() => setLocal(true)} />
-        </>
-      ) : (
-        !waiting &&
-        answer && (
+        <View style={[row, { alignItems: 'flex-start' }]}>
+          <Officer
+            size={72}
+            motion={false}
+            thinking={waiting}
+            happy={!question && !error && intent !== 'Listen'}
+          />
+          <View
+            style={{
+              flex: 1,
+              padding: 13,
+              borderRadius: 18,
+              borderTopLeftRadius: 4,
+              backgroundColor: '#293c59',
+              gap: 8,
+            }}
+          >
+            <Label accessibilityLiveRegion="polite">
+              {waiting
+                ? 'Checking the clues…'
+                : error
+                  ? 'Bean couldn’t connect. Your message is still here.'
+                  : answer?.reply}
+            </Label>
+            {!request && !!question && <Label weight="heavy">{question}</Label>}
+          </View>
+        </View>
+        {error ? (
           <>
-            {!!task && (
-              <View style={{ gap: 8, padding: 13, borderRadius: 16, backgroundColor: colors.ink }}>
-                <Label color={colors.gold} weight="heavy" size={13}>
-                  MISSION · {answer.minutes ? answer.minutes + ' min' : 'Untimed'}
-                </Label>
-                <Label>{task}</Label>
-                {!!answer.steps?.length && (
-                  <Label size={13} color={colors.muted}>
-                    {answer.steps.length} steps · Edit before saving
+            <Action primary title="Retry live AI" onPress={() => fail(false)} />
+            <Action title="Use local guide" onPress={() => setLocal(true)} />
+          </>
+        ) : (
+          !waiting &&
+          answer && (
+            <>
+              {intent === 'Investigate' && !question && (
+                <View
+                  style={{ gap: 6, borderLeftWidth: 3, borderColor: colors.gold, paddingLeft: 12 }}
+                >
+                  <Label weight="heavy" color={colors.gold}>
+                    Case findings · working theory
                   </Label>
-                )}
-                <Action
-                  primary
-                  title="Review mission"
-                  onPress={() =>
-                    editPlan({ ...planFor(task, people, answer.steps), minutes: answer.minutes })
-                  }
-                />
-              </View>
-            )}
-            {!draft && (!!question || !!choices?.length) && (
-              <View style={wrap}>
-                {choices &&
-                  choices.map((c, i) => <Action key={i} title={c} onPress={() => reply(c)} />)}
-                <Action
-                  title="Skip"
-                  onPress={() => reply('Skip this question. Use what you know.')}
-                />
-              </View>
-            )}
-            <View style={row}>
-              <TextInput
-                accessibilityLabel="Reply to Bean"
-                placeholder="Reply to Bean…"
-                placeholderTextColor={colors.muted}
-                value={draft}
-                onChangeText={setDraft}
-                maxLength={5000}
-                multiline
-                style={[fieldStyle, { flex: 1, height: 56, maxHeight: 104 }]}
-              />
-              <Button
-                accessibilityLabel="Send reply"
-                disabled={!draft.trim()}
-                onPress={() => reply(draft)}
-                style={[
-                  center,
-                  {
-                    width: 44,
-                    borderRadius: 22,
-                    backgroundColor: colors.blue,
-                    opacity: draft.trim() ? 1 : 0.45,
-                  },
-                ]}
-              >
-                <Icon name="send" color={colors.ink} />
-              </Button>
-            </View>
-            {!draft && (
-              <View style={wrap}>
-                {!question && (
-                  <Action
-                    title="Dig deeper"
-                    onPress={() => {
-                      setIntent('Investigate');
-                      reply('Ask me one helpful follow-up question about this.');
-                    }}
-                  />
-                )}
-                {!task && (
-                  <Action
-                    title="Make a mission"
-                    onPress={() => {
-                      setIntent('Mission');
-                      reply('Turn this into one practical mission.');
-                    }}
-                  />
-                )}
-                <Action title="Correct" onPress={() => setDraft('What I meant was ')} />
-              </View>
-            )}
-            {!!chatError && <Label color={colors.gold}>{chatError}</Label>}
-            {confirmSave && (
-              <View style={{ gap: 8, backgroundColor: colors.ink, padding: 12, borderRadius: 16 }}>
-                <Label weight="heavy">Keep a copy on this device?</Label>
-                <Label size={14} color={colors.muted}>
-                  The last six exchanges may include personal details. Anyone using this profile can
-                  read them. Saving replaces the previous copy.
-                </Label>
-                <View style={wrap}>
-                  <Action
-                    title="Save copy"
-                    primary
-                    onPress={() => {
-                      confirm(false);
-                      void saveChat(thread);
-                    }}
-                  />
-                  <Action title="Cancel" onPress={() => confirm(false)} />
+                  {answer.findings?.length ? (
+                    answer.findings.map(({ label, quote }) => (
+                      <Label key={label} size={14}>
+                        {label} · “{quote}”
+                      </Label>
+                    ))
+                  ) : (
+                    <Label color={colors.muted} size={14}>
+                      Your clue · “{last.note}”
+                    </Label>
+                  )}
+                  {people.map((person) => (
+                    <Label key={person.id}>
+                      {person.title} · {person.preview}
+                    </Label>
+                  ))}
                 </View>
-              </View>
-            )}
-            <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-              <Button
-                style={row}
-                onPress={() => {
-                  setThread([]);
-                  setReferences([]);
-                  setPanel(undefined);
-                }}
-              >
-                <Label color={colors.muted} size={14}>
-                  New chat
-                </Label>
-              </Button>
-              <Button disabled={thread === savedChat} onPress={() => confirm(!confirmSave)}>
-                <Label color={colors.blue} size={14}>
-                  {thread === savedChat ? 'Saved' : 'Save chat'}
-                </Label>
-              </Button>
+              )}
+              {!!task && (
+                <View
+                  style={{ gap: 8, padding: 13, borderRadius: 16, backgroundColor: colors.ink }}
+                >
+                  <Label color={colors.gold} weight="heavy" size={13}>
+                    MISSION · {answer.minutes ? answer.minutes + ' min' : 'Untimed'}
+                  </Label>
+                  <Label>{task}</Label>
+                  {!!answer.steps?.length && (
+                    <Label size={13} color={colors.muted}>
+                      {answer.steps.length} steps · Edit before saving
+                    </Label>
+                  )}
+                  <Action
+                    primary
+                    title="Review mission"
+                    onPress={() =>
+                      editPlan({ ...planFor(task, people, answer.steps), minutes: answer.minutes })
+                    }
+                  />
+                </View>
+              )}
+              {!draft && !custom && (!!question || !!choices?.length) && (
+                <View style={wrap}>
+                  {choices &&
+                    choices.map((c, i) => <Action key={i} title={c} onPress={() => reply(c)} />)}
+                  <Action title="Something else" onPress={() => customize(true)} />
+                  <Action
+                    title="Skip"
+                    onPress={() => reply('Skip this question. Use what you know.')}
+                  />
+                </View>
+              )}
+
               {!draft && (
+                <View style={wrap}>
+                  {!question && intent !== 'Listen' && (
+                    <Action
+                      title="Dig deeper"
+                      onPress={() => {
+                        setIntent('Investigate');
+                        reply('Ask me one helpful follow-up question about this.');
+                      }}
+                    />
+                  )}
+                  {!task && intent !== 'Listen' && (
+                    <Action
+                      title="Make a mission"
+                      onPress={() => {
+                        setIntent('Mission');
+                        reply('Turn this into one practical mission.');
+                      }}
+                    />
+                  )}
+                  <Action
+                    title="Correct"
+                    onPress={() => {
+                      customize(true);
+                      setDraft('What I meant was ');
+                    }}
+                  />
+                </View>
+              )}
+              {!!chatError && <Label color={colors.gold}>{chatError}</Label>}
+              {confirmSave && (
+                <View
+                  style={{ gap: 8, backgroundColor: colors.ink, padding: 12, borderRadius: 16 }}
+                >
+                  <Label weight="heavy">Keep a copy on this device?</Label>
+                  <Label size={14} color={colors.muted}>
+                    The last six exchanges may include personal details. Anyone using this profile
+                    can read them. Saving replaces the previous copy.
+                  </Label>
+                  <View style={wrap}>
+                    <Action
+                      title="Save copy"
+                      primary
+                      onPress={() => {
+                        confirm(false);
+                        void saveChat(thread);
+                      }}
+                    />
+                    <Action title="Cancel" onPress={() => confirm(false)} />
+                  </View>
+                </View>
+              )}
+              <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
                 <Button
                   style={row}
                   onPress={() => {
-                    setDraft(
-                      thread
-                        .map((t) => t.note)
-                        .filter(
-                          (n) =>
-                            ![
-                              'Skip this question. Use what you know.',
-                              'Ask me one helpful follow-up question about this.',
-                              'Turn this into one practical mission.',
-                              'Plan a mission based on this report.',
-                              'Ask me a follow-up about this report.',
-                            ].includes(n),
-                        )
-                        .join('\n')
-                        .slice(0, 5000),
-                    );
-                    setIntent(undefined);
+                    setThread([]);
                     setReferences([]);
                     setPanel(undefined);
                   }}
                 >
-                  <Icon name="missions" size={16} color={colors.gold} />
-                  <Label size={14} color={colors.gold} weight="bold">
-                    Draft report
+                  <Label color={colors.muted} size={14}>
+                    New chat
                   </Label>
                 </Button>
-              )}
-            </View>
-          </>
-        )
-      )}
+                <Button disabled={thread === savedChat} onPress={() => confirm(!confirmSave)}>
+                  <Label color={colors.blue} size={14}>
+                    {thread === savedChat ? 'Saved' : 'Save chat'}
+                  </Label>
+                </Button>
+                {!draft && (
+                  <Button
+                    style={row}
+                    onPress={() => {
+                      setDraft(
+                        thread
+                          .map((t) => t.note)
+                          .filter(
+                            (n) =>
+                              ![
+                                'Skip this question. Use what you know.',
+                                'Ask me one helpful follow-up question about this.',
+                                'Turn this into one practical mission.',
+                                'Plan a mission based on this report.',
+                                'Ask me a follow-up about this report.',
+                              ].includes(n),
+                          )
+                          .join('\n')
+                          .slice(0, 5000),
+                      );
+                      setIntent(undefined);
+                      setReferences([]);
+                      setPanel(undefined);
+                    }}
+                  >
+                    <Icon name="missions" size={16} color={colors.gold} />
+                    <Label size={14} color={colors.gold} weight="bold">
+                      Draft report
+                    </Label>
+                  </Button>
+                )}
+              </View>
+            </>
+          )
+        )}
+      </ScrollView>
+      {!waiting && !error && answer && <Composer onReply={reply} focusAnswer={custom} />}
     </View>
   );
 }
@@ -453,7 +476,7 @@ function LocalConversation() {
   const pattern = /again|keep|instead|always|pattern/i.test(draft);
   const adaptive = intent === 'General' && preferences.guidance === 'Balanced' && pattern;
   const questions = listening ? 0 : guided ? 2 : intent === 'Investigate' || adaptive ? 1 : 0;
-  const asking = answers.length < questions;
+  const asking = answers.length < questions && (deeper || preferences.guidance !== 'Quick');
   const guarded = sensitive(text) || report?.flagged || sensitive(report?.text ?? '');
   if (guarded)
     return (
@@ -630,7 +653,7 @@ function LocalConversation() {
           <Action title="Edit note" onPress={() => setPanel(undefined)} />
         </View>
       )}
-      <Action title={asking ? 'Stop' : 'Back to HQ'} onPress={stop} />
+      {!asking && <Action title="Back to HQ" onPress={stop} />}
     </View>
   );
 }

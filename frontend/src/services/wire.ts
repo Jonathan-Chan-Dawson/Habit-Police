@@ -14,6 +14,7 @@ import type {
 
 // Only this boundary knows the server's field names. Unrecognized extra fields are safe to ignore.
 export const guidanceSchema = z.object({
+  findings:z.array(z.object({label:z.string(),quote:z.string().max(160)})).max(3).optional(),
   steps: z.array(z.string().max(180)).max(6).optional(),
   reply: z.string().trim().min(1).max(700),
   question: z.string().max(240).optional(),

@@ -219,6 +219,7 @@ export type BeanQuestion = {
   history?: { note: string; reply: string; question?: string }[];
 };
 export type Guidance = {
+  findings?: {label:string;quote:string}[];
   steps?: string[];
   question?: string;
   choices?: string[];

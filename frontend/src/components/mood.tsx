@@ -46,16 +46,18 @@ export function MoodFace({ value }: { value: Mood }) {
 }
 export function MoodPicker({
   mode,
+  expandedByDefault = false,
   value,
   select,
   disabled,
 }: {
+  expandedByDefault?: boolean;
   mode: React.ReactNode;
   value?: Mood;
   select: (mood?: Mood) => void;
   disabled: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(expandedByDefault);
   const tint = value === undefined ? colors.muted : moods[value][1];
   return (
     <View style={{ gap: 4 }}>
@@ -99,7 +101,7 @@ export function MoodPicker({
                 disabled={disabled}
                 onPress={() => {
                   select(checked ? undefined : score);
-                  setOpen(false);
+                  if (!expandedByDefault) setOpen(false);
                 }}
                 style={[
                   center,
