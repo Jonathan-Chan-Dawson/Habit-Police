@@ -253,8 +253,13 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
       },
       approve: async (plan, start, key) =>
         mapMission(missionSchema.parse(await api.approveMission(plan, start, key))),
-      control: async (id, action) =>
-        mapMission(missionSchema.parse(await api.controlMission(id, action))),
+      async control(id, action) {
+        const mission = mapMission(missionSchema.parse(await api.controlMission(id, action)));
+        const history = action === 'skip' && mission.memberId
+          ? await timeline().catch(() => undefined)
+          : undefined;
+        return { mission, history };
+      },
       start: async (id) => mapMission(missionSchema.parse(await api.startMission(id))),
       async accept({ memberId, title, minutes }) {
         const mission = mapMission(

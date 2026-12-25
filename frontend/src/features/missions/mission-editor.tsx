@@ -40,7 +40,7 @@ export function Action({
         },
       ]}
     >
-      {icon && <Icon name={icon} size={18} color={primary ? colors.ink : colors.blue} />}
+      {icon && <Icon name={icon} size={icon === 'play' ? 22 : 18} color={primary ? colors.ink : colors.blue} />}
       <Label
         style={{ flexShrink: 1, textAlign: 'center' }}
         weight="heavy"
@@ -90,7 +90,6 @@ function MissionField({
     if (Platform.OS !== 'web' || !ref.current) return;
     const el = ref.current as unknown as HTMLTextAreaElement;
     if (compact) el.style.overflowY = 'auto';
-    if (goal) el.style.outlineColor = '#9c5616';
     el.style.height = '0px';
     el.style.height = el.scrollHeight + 2 + 'px';
   }, [value, width, fontScale, ref, compact, goal]);
@@ -294,6 +293,7 @@ export function MissionEditor() {
     uncertain,
   } = useSession();
 
+  const { width, fontScale } = useWindowDimensions();
   const [opened, setOpened] = useState(Date.now);
   const objectiveField = useRef<React.ComponentRef<typeof TextInput>>(null);
   const [checklistOpen, setChecklistOpen] = useState(false);
@@ -375,8 +375,10 @@ export function MissionEditor() {
       />
     );
   const proposedTime = tomorrowMorning(instructions, new Date(opened));
+  const solo = p.people.length === 1 ? roster.find((m) => m.id === p.people[0].id) : undefined;
   const scheduled = !!p.when.trim();
-  const invalid = scheduled && !(scheduleTime(p.when) > opened);
+  const dueAt = scheduled ? scheduleTime(p.when, p.zone) : opened + 3600000;
+  const invalid = scheduled && !(dueAt > opened);
   const blocked =
     reviewing ||
     !!proposal ||
@@ -396,7 +398,7 @@ export function MissionEditor() {
     effort: 'Easy',
     steps: [first],
   } as const;
-  const due = scheduled ? new Date(scheduleTime(p.when)) : new Date(opened + 3600000);
+  const due = new Date(dueAt);
   const validDate = Number.isFinite(due.getTime());
   const format = (date: Date) =>
     new Date(date.getTime() - date.getTimezoneOffset() * 60000)
@@ -491,6 +493,7 @@ export function MissionEditor() {
         contentContainerStyle={{ paddingBottom: 10, gap: 5 }}
       >
         <View
+          nativeID="mission-objective"
           style={{
             borderRadius: 17,
             paddingHorizontal: 14,
@@ -694,76 +697,76 @@ export function MissionEditor() {
             </>,
           )}
         <Button
-          style={[row, { minHeight: 46, paddingHorizontal: 10 }]}
-          accessibilityLabel="Choose people"
+          style={[row, { minHeight: solo ? 58 : 46, paddingHorizontal: 10 }]}
+          accessibilityLabel={solo ? 'Change teammate, ' + solo.name : 'Choose people'}
           disabled={reviewing || !!proposal}
           onPress={() => setPicking(true)}
         >
-          <Icon name="profile" size={19} color={colors.gold} />
+          {solo ? (
+            <CasePortrait member={solo} size={48} />
+          ) : (
+            <Icon name="profile" size={22} color={colors.gold} />
+          )}
           <Label weight="heavy" style={{ flex: 1 }}>
-            Team
+            {solo?.name ?? 'Team'}
           </Label>
           {!p.people.length && (
             <Label color={colors.blue} size={14}>
               Add
             </Label>
           )}
-          {!!p.people.length && (
+          {!!p.people.length && (!solo || width / fontScale >= 360) && (
             <Label color={colors.blue} size={14}>
-              Edit · {p.people.length}
+              {p.people.length === 1 ? 'Change' : 'Edit · ' + p.people.length}
             </Label>
           )}
           <Icon name={p.people.length ? 'pencil' : 'plus'} size={19} color={colors.blue} />
         </Button>
-        {connected && (
-          <Label
-            size={13}
-            color={colors.muted}
-            style={{ marginTop: -10, paddingLeft: 10, marginBottom: 2 }}
-          >
-            {!p.people.length
-              ? 'Link a character to earn progress.'
-              : roster.some(
-                    (m) => m.id === p.people[0].id && m.kind === 'jail' && m.stage === 'Jailbreak',
-                  )
-                ? 'Recovery · One clean day per successful date after the last sighting.'
-                : 'Your primary earns progress when it works.'}
-          </Label>
+        {!solo && (
+          <View style={[wrap, { gap: 5 }]}>
+            {p.people.map((r, i) => {
+              const member = roster.find((m) => m.id === r.id);
+              return (
+                <Button
+                  key={r.id}
+                  accessibilityLabel={'Make ' + r.title + ' primary'}
+                  accessibilityState={{ selected: i === 0 }}
+                  style={[
+                    row,
+                    {
+                      maxWidth: '100%',
+                      backgroundColor: i ? '#ffffff09' : '#ffcd5d10',
+                      borderRadius: 12,
+                      paddingHorizontal: 8,
+                      paddingVertical: 5,
+                      marginBottom: 4,
+                    },
+                  ]}
+                  onPress={() => update({ people: [r, ...p.people.filter((x) => x !== r)] })}
+                >
+                  {member && <CasePortrait member={member} size={42} />}
+                  <Label weight="bold" size={15} numberOfLines={2} style={{ flexShrink: 1 }}>
+                    {r.title}
+                  </Label>
+                  {!i && p.people.length > 1 && (
+                    <Label size={13} color={colors.gold}>★ Primary</Label>
+                  )}
+                </Button>
+              );
+            })}
+          </View>
         )}
-        <View style={[wrap, { gap: 5 }]}>
-          {p.people.map((r, i) => {
-            const member = roster.find((m) => m.id === r.id);
-            return (
-              <Button
-                key={r.id}
-                accessibilityLabel={'Make ' + r.title + ' primary'}
-                accessibilityState={{ selected: i === 0 }}
-                style={[
-                  row,
-                  {
-                    maxWidth: '100%',
-                    backgroundColor: i ? '#ffffff09' : '#ffcd5d10',
-                    borderRadius: 12,
-                    paddingHorizontal: 8,
-                    marginBottom: 4,
-                  },
-                ]}
-                onPress={() => update({ people: [r, ...p.people.filter((x) => x !== r)] })}
-              >
-                {member && <CasePortrait member={member} size={29} />}
-                <Label weight="bold" size={14} numberOfLines={2} style={{ flexShrink: 1 }}>
-                  {r.title}
-                </Label>
-                <Label size={13} color={i ? colors.muted : colors.gold}>
-                  {!i ? '★ Primary' : ''}
-                </Label>
-              </Button>
-            );
-          })}
-        </View>
-        {p.people.length > 1 && (
-          <Label style={{ marginBottom: 10 }} size={13} color={colors.muted}>
-            Tap a character to make them primary.
+        {(connected || p.people.length > 1) && (
+          <Label style={{ marginBottom: 6 }} size={13} color={colors.muted}>
+            {!connected
+              ? 'Tap a character to make them primary.'
+              : !p.people.length
+                ? 'Link a character to earn progress.'
+                : p.people.length > 1
+                  ? 'Only the primary earns credit. Tap a teammate to switch.'
+                  : p.people[0].kind === 'suspect'
+                    ? 'Clean days start after the last sighting.'
+                    : '“It worked” counts as practice once a day.'}
           </Label>
         )}
         <View
@@ -904,6 +907,7 @@ export function MissionEditor() {
                 : !validDate
                   ? 'Check time'
                   : due.toLocaleString(undefined, {
+                      timeZone: p.zone,
                       month: 'short',
                       day: 'numeric',
                       hour: 'numeric',
@@ -1037,7 +1041,7 @@ export function MissionEditor() {
             }
             disabled={blocked}
             onPress={() => {
-              if (scheduled && scheduleTime(p.when) <= Date.now()) {
+              if (scheduled && dueAt <= Date.now()) {
                 setOpened(Date.now());
                 expand(true);
                 setOpen('Schedule');
@@ -1052,7 +1056,11 @@ export function MissionEditor() {
             primary
             icon="play"
             title={
-              running && p.minutes ? 'Start untimed' : scheduled ? 'Start now' : 'Start mission'
+              running && p.minutes
+                ? 'Start untimed'
+                : scheduled
+                  ? 'Start now'
+                  : width / fontScale < 360 ? 'Start' : 'Start mission'
             }
             disabled={blocked}
             onPress={() => storePlan({ ...p, when: '', minutes: running ? 0 : p.minutes }, true)}

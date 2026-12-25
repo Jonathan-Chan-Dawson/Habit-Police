@@ -234,7 +234,7 @@ export interface CaseActions {
     body: Pick<ManualCharacter, 'kind' | 'habit'>,
   ): Promise<{ name: string; portrait_key: Portrait }>;
   approve?(plan: Plan, start: boolean, key: string): Promise<Mission>;
-  control?(id: string, action: MissionControl): Promise<Mission>;
+  control?(id: string, action: MissionControl): Promise<{ mission: Mission; history?: CaseEvent[] }>;
   dossier(memberId: string): Promise<Dossier>;
   promote(leadId: string): Promise<Refresh & { member: Member; assigned?: Mission[] }>;
   dismiss(leadId: string): Promise<Refresh>;

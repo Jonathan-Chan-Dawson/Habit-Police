@@ -16,19 +16,50 @@ export function planFor(objective = '', people: Plan['people'] = [], steps: stri
     zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   };
 }
-export function scheduleTime(value: string) {
-  if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(value)) return NaN;
-  const d = new Date(value.replace(' ', 'T'));
-  const local = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
-  return Number.isFinite(d.getTime()) &&
-    local.toISOString().slice(0, 16) === value.replace(' ', 'T')
-    ? d.getTime()
-    : NaN;
+// A plan stores a wall time and an IANA zone. Keep that pair stable when travelling.
+let formatter: Intl.DateTimeFormat | undefined;
+function wallTime(at: number, zone?: string) {
+  if (!formatter || formatter.resolvedOptions().timeZone !== zone) {
+    formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+      hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    });
+  }
+  const parts = Object.fromEntries(formatter.formatToParts(at).map((p) => [p.type, p.value]));
+  return parts.year + '-' + parts.month + '-' + parts.day + ' ' + parts.hour + ':' + parts.minute;
 }
+
+export function scheduleTime(value: string, zone?: string) {
+  if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(value)) return NaN;
+  const wall = Date.parse(value.replace(' ', 'T') + 'Z');
+  if (!Number.isFinite(wall)) return NaN;
+  try {
+    // Try both sides of a DST change. Pick the first repeated minute and reject gaps.
+    for (const probe of [wall - 86400000, wall + 86400000]) {
+      const local = Date.parse(wallTime(probe, zone).replace(' ', 'T') + 'Z');
+      const instant = wall + (probe - local);
+      if (wallTime(instant, zone) === value) return instant;
+    }
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+  }
+  return NaN;
+}
+
+// Avoid parsing a saved schedule again on every timer tick or keystroke.
+const dueTimes = new WeakMap<Mission, number>();
+export function missionDue(m: Mission) {
+  const plan = m.plan ?? m.local?.plan;
+  if (!plan?.when || m.startedAt) return 0;
+  const cached = dueTimes.get(m);
+  if (cached !== undefined) return cached;
+  const due = scheduleTime(plan.when, plan.zone);
+  dueTimes.set(m, due);
+  return due;
+}
+
 export function available(m: Mission, now = Date.now()) {
-  const when = m.plan?.when ?? m.local?.plan.when;
-  // A manual early start takes precedence over the planned time, including while paused.
-  return m.active && (!!m.startedAt || !when || scheduleTime(when) <= now);
+  return m.active && missionDue(m) <= now;
 }
 export function linked(m: Mission, id: string) {
   if (m.plan) return m.plan.people.includes(id);

@@ -408,6 +408,11 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
           {caseFailure?.id === 'roster-' + kind && (
             <Label color="#ffaaa6">{caseFailure.text}</Label>
           )}
+          {jail && archived.length > 0 && (
+            <Label size={14} color={colors.muted}>
+              Archived cases still track progress. A confirmed return can trigger a Jailbreak.
+            </Label>
+          )}
           {[members, archived].map(
             (list, index) =>
               list.length > 0 && (

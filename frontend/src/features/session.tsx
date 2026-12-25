@@ -6,7 +6,7 @@ import { rememberOpening } from './hq/opening';
 import { loadWorkspace, saveWorkspace } from '@/services/preferences';
 import { progressCue, usePrecinctAudio } from '@/services/audio';
 import { AccessibilityInfo, type View } from 'react-native';
-import { available, savePlan, changeAttempt, type Change } from '@/services/attempt';
+import { available, missionDue, savePlan, changeAttempt, type Change } from '@/services/attempt';
 import { getJailCaseStage, completeJailMission, useJailEvents } from './jail/mission-state';
 import { useCustomMembers } from './characters/custom-members';
 import { configuredService } from '@/services/config';
@@ -202,8 +202,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const nextDue = Math.min(
     ...missions
       .filter((m) => m.active)
-      .map((m) => m.plan?.when || m.local?.plan.when || '')
-      .map((when) => Date.parse(when.replace(' ', 'T')))
+      .map(missionDue)
       .filter((time) => time > now),
   );
   useEffect(() => {
@@ -523,12 +522,16 @@ function useSessionState(service: PrecinctService, owner: string) {
   const controlMission = (id: string, action: MissionControl) =>
     act(id, async () => {
       if (!cases?.control) return;
-      const updated = await cases.control(id, action);
+      const { mission: updated, history } = await cases.control(id, action);
       if (action === 'resume') openMission(id);
       if (!updated.active && panel === 'Mission') setPanel('Missions');
       cue(action === 'resume' ? 'start' : 'pause');
       setData(
-        (old) => old && { ...old, missions: old.missions.map((m) => (m.id === id ? updated : m)) },
+        (old) => old && {
+          ...old,
+          history: history ?? old.history,
+          missions: old.missions.map((m) => (m.id === id ? updated : m)),
+        },
       );
     });
   const startMission = (id: string) =>

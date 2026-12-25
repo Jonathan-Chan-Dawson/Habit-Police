@@ -185,7 +185,7 @@ test('clues count distinct report IDs, days and counterexamples separately', asy
   assert.deepEqual(groups.map(g=>[g.reports,g.days,g.entries.length]), [[2,1,3],[1,1,1]]);
 });
 
-import { planFor, savePlan, available, linked, changeAttempt, scheduleTime } from '../src/services/attempt.ts';
+import { planFor, savePlan, available, linked, changeAttempt, missionDue, scheduleTime } from '../src/services/attempt.ts';
 
 test('group attempt pauses without drift and records a result only once',()=>{
  const people=['a','b','c','d'].map((id,i)=>({id,kind:i<2?'suspect':'recruit'}))
@@ -205,6 +205,39 @@ test('group attempt pauses without drift and records a result only once',()=>{
  assert.equal(change(saved,'cancel',1).local.cancelled,true)
  assert.equal(available(done),false)
 })
+test('scheduled plans follow the saved zone across travel and DST boundaries', () => {
+  const plan = { ...planFor('Read'), when: '2026-12-25 09:00', zone: 'America/New_York' };
+  const due = Date.parse('2026-12-25T14:00:00Z');
+  for (const item of [{ ...mission, plan, active: true }, savePlan(plan, 'a', false, stamp)]) {
+    assert.equal(missionDue(item), due);
+    assert.equal(available(item, due - 1), false);
+    assert.equal(available(item, due), true);
+  }
+  assert.equal(scheduleTime('2026-07-01 09:00', plan.zone), Date.parse('2026-07-01T13:00Z'));
+  assert.equal(scheduleTime('2026-11-01 01:30', plan.zone), Date.parse('2026-11-01T05:30Z'));
+  assert.equal(scheduleTime('2026-12-25 09:00', 'Asia/Kathmandu'), Date.parse('2026-12-25T03:15Z'));
+  assert.ok(Number.isNaN(scheduleTime('2026-03-08 02:30', plan.zone)));
+  assert.ok(Number.isNaN(scheduleTime(plan.when, 'Invalid/Zone')));
+});
+
+test('skipping a linked rating refreshes history without inventing a result', async () => {
+  const path = `/missions/${mission.id}/control/skip`;
+  const posts = { [path]: { ...mission, status: 'done', started_at: stamp } };
+  const event = {
+    id: uuid(12), mission_id: mission.id, character_id: suspect.id, character_name: suspect.name,
+    character_kind: 'suspect', event: 'mission_done', report_id: null, result: null, created_at: stamp,
+  };
+  const { service } = setup(posts, { '/events': [event] });
+  const updated = await service.cases.control(mission.id, 'skip');
+  assert.equal(updated.mission.active, false);
+  assert.equal(updated.history[0].missionId, mission.id);
+  assert.equal(updated.history[0].summary, 'Mission done · Unrated');
+  const stale = setup(posts, { '/events': [{}] });
+  const saved = await stale.service.cases.control(mission.id, 'skip');
+  assert.equal(saved.history, undefined);
+  assert.equal(saved.mission.active, false);
+});
+
 test('future plans stay off the badge until due or explicitly started',()=>{
  assert.ok(Number.isNaN(scheduleTime('2026-02-30 00:10')))
  const scheduled=savePlan({...planFor('Read'),when:'2030-01-01 13:00'},'a',false,stamp)

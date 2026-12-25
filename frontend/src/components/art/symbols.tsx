@@ -65,7 +65,7 @@ export function Icon({
         d={paths[name]}
         stroke={color}
         strokeWidth="1.9"
-        fill="none"
+        fill={name === 'play' ? color : 'none'}
         strokeLinecap="round"
         strokeLinejoin="round"
       />

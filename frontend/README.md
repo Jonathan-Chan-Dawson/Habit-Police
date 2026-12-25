@@ -291,6 +291,11 @@ Connected transitions still rely on server analysis. Tayyab should gate recurren
 
 ## V3 review candidate
 
+- **Discovery** — Three distinct evidence dates normally unlock an invitation. “I walk every morning” or confirming a repeated pattern can unlock one on day one. Check that the actual count stays at one and the roster stays unchanged until approval.
+- **Clean days** — In a connected suspect’s Overview, choose Quick check-in for a day you avoided the habit. Start the untimed mission and rate it “It worked” only if true. Only the primary earns credit, once per date after the last sighting. Existing totals carry forward until a new sighting.
+- **History** — Skip rating on a started linked plan. Check for one completion after reload, no progress and no success vote. Cancelling should leave the completed count unchanged.
+- **Schedule** — Saved times follow the original zone after travel. Repeated minutes use the first occurrence. Nonexistent spring-forward times require a new time. Explicit early starts remain available.
+
 Start from `habit-police-v3` on Node 24. Run `npm ci`, set `EXPO_PUBLIC_REPORT_MODE=demo` and `EXPO_PUBLIC_VISITOR_AI=1`, then `npm run web`. The key-free walkthrough uses synthetic characters and reports. Try Real AI requires the existing same-origin visitor API. Never show credentials in a recording.
 
 ### Release gates

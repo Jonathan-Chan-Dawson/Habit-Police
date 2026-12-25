@@ -177,10 +177,12 @@ function CaseHistory() {
               style={[
                 row,
                 {
-                  paddingVertical: 5,
-                  paddingHorizontal: 6,
+                  padding: 10,
+                  gap: 10,
                   borderRadius: 14,
-                  backgroundColor: open ? tint + '12' : 'transparent',
+                  borderWidth: 1,
+                  borderColor: open ? tint + '80' : colors.line,
+                  backgroundColor: open ? tint + '14' : '#142238',
                 },
               ]}
               accessibilityState={{ expanded: open }}
@@ -188,28 +190,32 @@ function CaseHistory() {
             >
               {person ? (
                 <View style={{ borderRadius: 12, overflow: 'hidden' }}>
-                  <CasePortrait member={person} size={44} />
+                  <CasePortrait member={person} size={40} />
                 </View>
               ) : (
                 <Icon name={event.mission ? 'missions' : 'history'} color={colors.blue} />
               )}
-              <View style={{ flex: 1, gap: 4 }}>
-                <Label weight="heavy">
-                  {person?.name ?? (event.memberId ? 'Archived character' : 'Personal mission')}
-                </Label>
-                <Label color={tint} size={14}>
-                  {event.summary}
-                </Label>
+              <View style={{ flex: 1, gap: 3 }}>
+                <View style={[row, { gap: 4 }]}>
+                  <Label weight="heavy" size={15} style={{ flex: 1 }}>
+                    {person?.name ?? (event.memberId ? 'Archived character' : 'Personal mission')}
+                  </Label>
+                  {!!event.at && (
+                    <Label color={colors.muted} size={12}>
+                      {new Date(event.at).toLocaleTimeString(undefined, {
+                        hour: 'numeric',
+                        minute: '2-digit',
+                      })}
+                    </Label>
+                  )}
+                </View>
+                <View style={[row, { gap: 4 }]}>
+                  <Label color={tint} size={14} style={{ flex: 1 }}>
+                    {event.summary}
+                  </Label>
+                  <Icon name={open ? 'up' : 'down'} color={colors.muted} size={15} />
+                </View>
               </View>
-              {!!event.at && (
-                <Label color={colors.muted} size={12}>
-                  {new Date(event.at).toLocaleTimeString(undefined, {
-                    hour: 'numeric',
-                    minute: '2-digit',
-                  })}
-                </Label>
-              )}
-              <Icon name={open ? 'up' : 'down'} color={colors.muted} size={15} />
             </Button>
             {open && (
               <>

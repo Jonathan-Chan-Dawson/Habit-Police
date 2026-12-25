@@ -339,7 +339,7 @@ export function mapEvent(e: ApiCaseEvent): CaseEvent {
     closed: 'Case closed',
     jailbreak: 'Jailbreak!',
     rank_up: 'Promoted',
-    mission_done: 'Mission done' + (e.result ? ', ' + outcomes[e.result] : ''),
+    mission_done: e.result ? 'Mission done, ' + outcomes[e.result] : 'Mission done · Unrated',
   };
   return {
     id: e.id,

@@ -46,7 +46,7 @@ export function MissionBrief({
 }) {
   const [open, toggle] = useState(false);
   const [editing, edit] = useState(false);
-  const { motion } = useSession();
+  const { motion, connected } = useSession();
   const scale = useRevealScale(motion);
   const ink = '#23334b';
   return (
@@ -84,7 +84,7 @@ export function MissionBrief({
       >
         <View style={[row, { gap: 6 }]}>
           {member ? (
-            <CasePortrait member={member} size={32} />
+            <CasePortrait member={member} size={42} />
           ) : (
             <Icon name="target" color="#9e5216" size={19} />
           )}
@@ -99,6 +99,11 @@ export function MissionBrief({
         <Label weight="heavy" color={ink} size={20}>
           {plan.objective}
         </Label>
+        {connected && member && plan.people.length > 1 && (
+          <Label size={14} color="#804313">
+            Only {member.name} earns progress when you rate this “It worked”.
+          </Label>
+        )}
         {!!plan.when && (
           <Label size={14} weight="bold" color="#804313">
             {plannedTime(plan.when)}
@@ -379,6 +384,7 @@ export function replayPlan(m: Mission, roster: Member[], steps: string[] = []): 
     daily: false,
     revision: 0,
     when: '',
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   };
 }
 
@@ -722,7 +728,7 @@ export function MissionCard({
       }}
     >
       <View style={[row, { gap: 6 }]}>
-        <Icon name={marker.icon} size={18} color={marker.color} />
+        <Icon name={marker.icon} size={22} color={marker.color} />
         <Label
           weight="heavy"
           size={12}
@@ -783,9 +789,9 @@ export function MissionCard({
                 router.push({ pathname: '/character', params: { id: person.id, tab: 'missions' } });
               }}
             >
-              <CasePortrait member={person} size={36} />
-              <Label size={14} style={{ flexShrink: 1 }}>
-                {person.id === m.memberId ? '★ ' : ''}
+              <CasePortrait member={person} size={members.length === 1 ? 52 : 44} />
+              <Label size={16} weight="bold" style={{ flexShrink: 1 }}>
+                {members.length > 1 && person.id === m.memberId ? '★ ' : ''}
                 {person.name}
               </Label>
             </Button>

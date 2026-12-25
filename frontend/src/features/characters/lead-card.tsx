@@ -187,6 +187,11 @@ export function LeadCard({ lead, onOpen }: { lead: Lead; onOpen?: () => void }) 
           </Button>
         )}
       </View>
+      {lead.days === 1 && (
+        <Label size={14} color={colors.muted}>
+          Possible pattern from one day. Add it only if it fits.
+        </Label>
+      )}
       {expanded && clue && (
         <Label size={14} color={colors.muted}>
           “{clue}”
