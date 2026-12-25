@@ -10,6 +10,7 @@ import { Recovery, MissionLibrary } from '../missions/mission-card';
 import { planFor } from '@/services/attempt';
 
 import { Portrait } from '@/components/art/portrait';
+import { Identity } from '../cases/identity';
 import {
   chooseJailPortrait,
   ensureJailPortrait,
@@ -330,50 +331,16 @@ export function CaseFile({
       back
       contentContainerStyle={{ gap: 14 }}
     >
-      <View
-        style={[
-          row,
-          {
-            alignItems: 'flex-start',
-            padding: 12,
-            borderRadius: 18,
-            backgroundColor: theme.panel,
-            borderWidth: 1,
-            borderColor: colors.line,
-          },
-        ]}
-      >
+      <View style={{ gap: 6 }}>
         <Button
-          accessibilityRole="button"
           accessibilityLabel="Choose case character"
+          accessibilityState={{ expanded: showPortraitChoices }}
           onPress={() => setShowPortraitChoices((open) => !open)}
-          style={[
-            center,
-            {
-              width: 82,
-              height: 96,
-              borderRadius: 12,
-              backgroundColor: theme.bg,
-              borderWidth: 1,
-              borderColor: theme.accent,
-              overflow: 'hidden',
-            },
-          ]}
         >
-          <Portrait face={visiblePortrait} size={80} />
+          <Identity member={{ ...suspect, stage: caseStage as Suspect['stage'] }} compact />
         </Button>
-        <View style={{ flex: 1, gap: 4 }}>
-          <Label size={11} weight="bold" color={theme.accent}>
-            CASE {suspect.id.toUpperCase()}
-          </Label>
-          <Label size={23} weight="heavy">
-            {suspect.name}
-          </Label>
-          <Label color={colors.muted}>{suspect.habit}</Label>
-          <AskAbout member={suspect} tab={tab} compact />
-        </View>
+        <AskAbout member={suspect} tab={tab} compact />
       </View>
-
       {showPortraitChoices ? (
         <View style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: theme.panel }}>
           <Label size={12} weight="bold" color={theme.accent}>

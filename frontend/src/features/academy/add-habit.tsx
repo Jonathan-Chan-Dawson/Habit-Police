@@ -42,10 +42,10 @@ export function AddHabit() {
     <>
       <Button
         onPress={() => setOpen(true)}
-        style={[center, { borderRadius: 14, borderWidth: 1.5, borderColor: theme.accent }]}
+        style={[center, { borderRadius: 13, paddingHorizontal: 13, backgroundColor: colors.gold }]}
       >
-        <Label weight="heavy" color={theme.accent}>
-          ＋ Add my own habit
+        <Label weight="heavy" size={14} color={colors.ink}>
+          ＋ Add recruit
         </Label>
       </Button>
       <Modal

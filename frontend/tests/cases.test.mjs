@@ -4,6 +4,18 @@ import { connectedService, explain } from '../src/services/connected.ts';
 import { ApiError } from '../src/services/api.ts';
 import { createDemo } from '../src/services/demo.ts';
 import { clock, secondsLeft } from '../src/services/timer.ts';
+import { activeStreak } from '../src/features/academy/demo-progress.ts';
+
+test('demo streaks span consecutive local practice days and expire after a gap', () => {
+  const progress = { xp: 75, level: 5, streak: 6 };
+  const date = new Date();
+  assert.equal(activeStreak({ ...progress, day: null }), 0);
+  assert.equal(activeStreak({ ...progress, day: date.toDateString() }), 6);
+  date.setDate(date.getDate() - 1);
+  assert.equal(activeStreak({ ...progress, day: date.toDateString() }), 6);
+  date.setDate(date.getDate() - 1);
+  assert.equal(activeStreak({ ...progress, day: date.toDateString() }), 0);
+});
 
 const uuid = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const stamp = '2026-12-21T12:10:00+00:00';

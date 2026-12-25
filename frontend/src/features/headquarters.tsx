@@ -22,7 +22,9 @@ function Previews() {
       {(['jail', 'academy'] as const).map((kind) => {
         const jail = kind === 'jail';
         const title = jail ? 'Jail' : 'Academy';
-        const count = roster.filter((m) => m.kind === kind).length;
+        const department = roster.filter((m) => m.kind === kind);
+        const count = department.length;
+        const featured = department.find((m) => m.kind === 'jail' && m.stage === 'Jailbreak') ?? department[0];
         const color = palette[kind].accent;
         return (
           <Button
@@ -48,7 +50,21 @@ function Previews() {
               stacked && { flexDirection: 'column' },
             ]}
           >
-            <Insignia kind={kind} size={width < 380 ? 30 : 34} />
+            {featured ? (
+              <View
+                style={{
+                  borderRadius: 11,
+                  borderWidth: 1,
+                  borderColor: color + '88',
+                  overflow: 'hidden',
+                  transform: [{ rotate: jail ? '-5deg' : '4deg' }],
+                }}
+              >
+                <CasePortrait member={featured} size={width < 380 ? 32 : 38} />
+              </View>
+            ) : (
+              <Insignia kind={kind} size={34} />
+            )}
             <View style={stacked ? { alignItems: 'center' } : { flexGrow: 1, maxWidth: '100%' }}>
               <Label size={16} weight="heavy" color={color}>
                 {title}

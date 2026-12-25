@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { CaseEvent, Portrait } from '@/services/precinct';
+import type { CaseEvent, Member, Portrait } from '@/services/precinct';
 
 export type CompletedJailMission = { title: string; date: string; note: string; difficulty: number; better: string };
 const completed = new Set<string>();
@@ -46,6 +46,17 @@ export function isJailMissionCompleted(caseId: string) {
 }
 export function useJailMissionRevision() {
   return useSyncExternalStore(subscribe, () => revision, () => revision);
+}
+
+// Read the selected portrait itself so mounted rosters and HQ update after a change.
+export function useMemberPortrait(member: Member | undefined, connected: boolean) {
+  function read() {
+    if (!member || connected || member.leadId) return member?.portrait;
+    return member.kind === 'jail'
+      ? getJailPortrait(member.id, member.portrait)
+      : getAcademyPortrait(member.id, member.portrait);
+  }
+  return useSyncExternalStore(subscribe, read, read);
 }
 export function useJailMissionProgress(caseId: string) {
   // Subscribe to the displayed values themselves so a mounted case file
