@@ -212,11 +212,14 @@ export function Conversation({ height }: { height?: number }) {
         'I’ll use that in this chat. ',
       );
     answer = { ...answer, reply: reply.trim() || plain };
+    if (answer.goal && /\b(?:locked in|mission started|mission activated|mission saved)\b/i.test(answer.reply)) {
+      answer = { ...answer, reply: 'Here’s the plan, Detective. You can edit it before you start.' };
+    }
     const lead = answer.discovery;
     // A suggestion is not a write. Keep premature confirmation out of chat history too.
     if (
       lead &&
-      /\b(?:let[’']s file|case opened|opened (?:a |the )?case|(?:added|enlisted|recruited|filed|saved|booked|arrested)\b)/i.test(
+      /\b(?:let[’']s file|case opened|opened (?:a |the )?case|on (?:the|our|your) (?:team|roster)|joined (?:the|our|your)|(?:added|enlisted|recruited|filed|saved|booked|arrested)\b)/i.test(
         answer.reply,
       )
     ) {
