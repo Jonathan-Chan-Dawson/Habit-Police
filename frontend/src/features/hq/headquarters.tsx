@@ -28,20 +28,6 @@ import { colors, palette } from '@/constants/precinct';
 import { useSession } from '../session';
 import { dialogue, Pondering, ThinkingNotes } from './thinking';
 
-// Keyed by level so ordinary taps never restart the milestone timer.
-function TapLevel({ stage }: { stage: ReturnType<typeof tapStage> }) {
-  const [visible, setVisible] = useState(true);
-  useEffect(() => {
-    const timer = setTimeout(() => setVisible(false), stage.face === 'crown' ? 3000 : 1600);
-    return () => clearTimeout(timer);
-  }, [stage.face]);
-  return visible ? (
-    <Label size={12} weight="heavy" color={stage.accent}>
-      LV {stage.level} ·
-    </Label>
-  ) : null;
-}
-
 export function DepartmentPreview({ kind }: { kind: 'jail' | 'academy' }) {
   const { data, onDuty: roster, pins, setPanel } = useSession();
   const members = roster.filter((m) => m.kind === kind);
@@ -416,12 +402,9 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   const reaction = tapStage(combo);
   const { level, accent } = reaction;
   const tapCount = (
-    <View style={[row, { gap: 6 }]}>
-      {level > 0 && <TapLevel key={level} stage={reaction} />}
-      <Label size={12} weight="heavy" color={accent} style={{ fontVariant: ['tabular-nums'] }}>
-        ×{combo}
-      </Label>
-    </View>
+    <Label size={12} weight="heavy" color={accent} style={{ fontVariant: ['tabular-nums'] }}>
+      ×{combo}
+    </Label>
   );
   const greeting = small
     ? 'What’s the case?'
@@ -602,7 +585,9 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   return (
     <>
       <View style={[center, { width: Math.max(235, size), maxWidth: '100%' }]}>
-        {!!level && <Spotlight key={level} tint={accent} motion={motion} height={size} />}
+        {level > 0 && motion && (
+          <Spotlight key={level} tint={accent} motion={motion} height={size} burst />
+        )}
         {theme === 'Christmas' && motion && size > 120 && <Snow size={size} />}
         <Pressable
           style={{ zIndex: 1 }}
