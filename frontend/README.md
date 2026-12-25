@@ -340,6 +340,13 @@ In **Settings → Sound & music**, set effects to **60%** and music to **35%**. 
 
 **Contributor map** — Under `frontend/assets/audio/`, use `ui/` for controls, `hq/` for Bean and Hotline, `cases/` for Jail and clues, `missions/` for attempts, `rewards/` for milestones and `music/` for radio tracks. Keep lowercase hyphenated filenames. Map assets and maximum gains in `frontend/src/services/audio.ts`. Use the shared controls in `features/settings/personal.tsx` and defaults in `services/preferences.ts`.
 
+### Dispatch and mission editing
+
+- Open Dispatch and expand Police Report to see seven days of Field Notes. Checkmarks show days with eligible check-ins. Case History separates sample activity from dated events. The Missions filter narrows history. The shield tab returns to your assignments.
+- In Missions, create a mission with an objective and two checklist steps. Use the three dots to move the second step up. Choose First step only to preview the shorter plan. Keep original cancels the change. Use just this step replaces the objective and checklist while keeping the team. Start the mission and check the step to show 1/1.
+- With Ask Bean available, edit steps on an unsigned brief before saving. In the mission editor, try Simplify, Break down or Challenge, then Preview with Bean. Check the proposed timer and steps before choosing Apply draft or Keep original. Applying a draft still leaves you in the editor.
+- In HQ, try two different moods to hear their cues. Turn effects down independently of the radio. Mix appears first in the radio list. The saved station stays selected.
+
 ### Integrated build handoff
 
 The release branch is [habit-police-v3](https://github.com/Jonathan-Chan-Dawson/Habit-Police/tree/habit-police-v3). It combines the illustrated Academy and Jail, Smart Bean, the focused mission workspace and the shared audio controls. The integration checkout is `codex/v3-integration`. The earlier six passes remain planning history. Use this walkthrough when they differ from the running app.

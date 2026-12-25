@@ -65,7 +65,6 @@ export function Conversation({ height }: { height?: number }) {
   const [more, setMore] = useState(false);
   const [approval, renew] = useState(newKey);
   const [custom, customize] = useState(false);
-  const [answeringInline, setAnsweringInline] = useState(false);
   const [confirmSave, confirm] = useState(false);
   const [local, setLocal] = useState(false);
   const [showHistory, show] = useState(false);
@@ -177,7 +176,6 @@ export function Conversation({ height }: { height?: number }) {
           confirm(false);
           renew(newKey());
           customize(false);
-          setAnsweringInline(false);
           send('');
           show(false);
         },
@@ -487,7 +485,7 @@ export function Conversation({ height }: { height?: number }) {
                     plan={proposed}
                     member={primary}
                     onEdit={
-                      existing || busy
+                      existing || busy || uncertain
                         ? undefined
                         : (draftSteps) => {
                             // Keep edits separate from the original AI answer. Nothing is approved yet.
@@ -571,7 +569,7 @@ export function Conversation({ height }: { height?: number }) {
                   )}
                 </View>
               )}
-              {!offer && !!question && (
+              {!offer && !draft && !custom && (!!question || !!choices?.length) && (
                 <View style={{ gap: 5 }}>
                   {choices.map((c, i) => (
                     <Button
@@ -596,59 +594,12 @@ export function Conversation({ height }: { height?: number }) {
                       <Icon name="right" size={15} color={colors.blue} />
                     </Button>
                   ))}
-                  <View style={[row, { gap: 6 }]}>
-                    <View
-                      style={[
-                        row,
-                        {
-                          flex: 1,
-                          gap: 6,
-                          borderWidth: 1,
-                          borderColor: answeringInline ? '#c5adff' : '#635a87',
-                          backgroundColor: colors.ink,
-                          borderRadius: 14,
-                          paddingLeft: 12,
-                        },
-                      ]}
-                    >
-                      <Icon name="pencil" color="#c5adff" size={17} />
-                      <TextInput
-                        accessibilityLabel="Other answer"
-                        placeholder={draft ? 'Edit your answer…' : 'Other…'}
-                        placeholderTextColor={colors.muted}
-                        onFocus={() => setAnsweringInline(true)}
-                        onBlur={() => setAnsweringInline(false)}
-                        value={answeringInline ? draft : ''}
-                        onChangeText={setDraft}
-                        maxLength={5000}
-                        returnKeyType="send"
-                        onSubmitEditing={() => reply(draft)}
-                        style={[
-                          fieldStyle,
-                          { flex: 1, minWidth: 0, padding: 5, minHeight: 44, outlineWidth: 0 },
-                        ]}
-                      />
-                      <Button
-                        accessibilityLabel="Send other answer"
-                        disabled={!draft.trim() || !!busy || !!uncertain}
-                        onPress={() => reply(draft)}
-                        style={[center, { width: 44 }]}
-                      >
-                        <Icon
-                          name="send"
-                          size={19}
-                          color={draft.trim() ? '#ceb6ff' : colors.muted}
-                        />
-                      </Button>
-                    </View>
-                    <Button
-                      style={[center, { paddingHorizontal: 10 }]}
+                  <View style={wrap}>
+                    <Action title="Something else" onPress={() => customize(true)} />
+                    <Action
+                      title="Skip"
                       onPress={() => reply('Skip this question. Use what you know.')}
-                    >
-                      <Label size={14} color={colors.blue} weight="bold">
-                        Skip
-                      </Label>
-                    </Button>
+                    />
                   </View>
                 </View>
               )}

@@ -14,7 +14,7 @@ import { MissionCard, MissionLibrary, MissionOutcome } from '../missions/mission
 export function DispatchTabs() {
   const { panel, setPanel } = useSession();
   return (
-    <View style={[row, { gap: 4, backgroundColor: '#111d30', padding: 4, borderRadius: 18 }]}>
+    <View accessibilityRole="tablist" style={[row, { gap: 4, backgroundColor: '#111d30', padding: 4, borderRadius: 18 }]}>
       {sections.map((section) => {
         const active = section === panel;
         const tint =
@@ -22,6 +22,7 @@ export function DispatchTabs() {
         return (
           <Button
             key={section}
+            accessibilityRole="tab"
             accessibilityLabel={section}
             accessibilityState={{ selected: active }}
             onPress={() => setPanel(section)}
@@ -240,7 +241,9 @@ function CaseHistory() {
       {!!events.length && (
         <Label size={12} color={colors.muted}>
           {!expanded && events.length > 5
-            ? 'Latest 5 · Expand for more'
+            ? connected
+              ? 'Latest 5 · Expand for more'
+              : 'Demo · Latest 5 · May include sample events'
             : connected
               ? 'Latest 50 events plus session activity'
               : 'Demo · Session and sample events'}
