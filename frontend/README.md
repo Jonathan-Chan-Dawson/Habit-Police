@@ -390,7 +390,7 @@ In **Settings → Sound & music**, set effects to **60%** and music to **35%**. 
 
 ### Dispatch and mission editing
 
-- In Today, check the running timer and the same shift totals shown at HQ. Tap the mission to resume its workspace. Under Habit check-ins, the portrait opens the file and the status opens details. Undo reverses local notes and demo practice. A demo sighting can be undone until a recovery mission depends on it. Connected reports need server support for reversal.
+- In Today, check the running timer and the same shift totals shown at HQ. The featured mission shows the timer and first unchecked step when present. Continue opens the workspace. Check in lists pending habits. Under Logged today, tap a row to see its details and Undo when available. Tap a portrait to open the file. Undo reverses local notes and demo practice. A demo sighting can be undone until a recovery mission depends on it. Connected reports need server support for reversal.
 
 - Open Dispatch and expand Police Report to see seven days of Field Notes. Checkmarks show days with eligible check-ins. Case History separates sample activity from dated events. The Missions filter narrows history. The shield tab returns to your assignments.
 - In Missions, create a mission with an objective and two checklist steps. Use the three dots to move the second step up. Choose First step only to preview the shorter plan. Keep original cancels the change. Use just this step replaces the objective and checklist while keeping the team. Start the mission and check the step to show 1/1.

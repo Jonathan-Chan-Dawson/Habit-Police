@@ -161,23 +161,8 @@ export function QuickLog({
         overflow: 'hidden',
       }}
     >
-      {children && (
-        <View style={[row, { padding: 10, gap: 4 }]}>
-          {children}
-          {undo}
-        </View>
-      )}
-      <View
-        style={[
-          row,
-          {
-            gap: 0,
-            borderTopWidth: children ? 1 : 0,
-            borderColor: divider,
-            backgroundColor: children ? ink + '0c' : undefined,
-          },
-        ]}
-      >
+      <View style={[row, { gap: children ? 10 : 0, padding: children ? 10 : 0 }]}>
+        {children}
         <Button
           accessibilityLabel={action + (earnsXp ? ' · +25 XP' : '') + ' · ' + m.habit}
           accessibilityState={disclosure ? { expanded: more } : undefined}
@@ -188,26 +173,47 @@ export function QuickLog({
             {
               flex: 1,
               gap: 7,
-              paddingHorizontal: 14,
+              paddingHorizontal: children ? 0 : 14,
               paddingVertical: 5,
             },
           ]}
         >
-          <View
-            style={[
-              center,
-              { height: 23, width: 23, borderRadius: 12, backgroundColor: ink + '20' },
-            ]}
-          >
-            <Icon name={jail ? 'missions' : filed ? 'check' : 'plus'} size={15} color={ink} />
-          </View>
-          <Label weight="heavy" size={14} color={ink} style={{ flex: 1 }}>
-            {action}
-          </Label>
-          {earnsXp && (
-            <Label weight="heavy" size={13} color={colors.gold}>
-              +25 XP
-            </Label>
+          {children ? (
+            <View style={{ flex: 1, gap: 3 }}>
+              <Label weight="heavy" size={16}>
+                {m.habit}
+              </Label>
+              <View style={[row, { gap: 5 }]}>
+                <Icon
+                  name={filed && !jail ? 'check' : jail ? 'missions' : 'plus'}
+                  color={ink}
+                  size={15}
+                />
+                <Label weight="bold" size={14} color={ink} style={{ flexShrink: 1 }}>
+                  {action}
+                  {earnsXp ? ' · +25 XP' : ''}
+                </Label>
+              </View>
+            </View>
+          ) : (
+            <>
+              <View
+                style={[
+                  center,
+                  { height: 23, width: 23, borderRadius: 12, backgroundColor: ink + '20' },
+                ]}
+              >
+                <Icon name={jail ? 'missions' : filed ? 'check' : 'plus'} size={15} color={ink} />
+              </View>
+              <Label weight="heavy" size={14} color={ink} style={{ flex: 1 }}>
+                {action}
+              </Label>
+              {earnsXp && (
+                <Label weight="heavy" size={13} color={colors.gold}>
+                  +25 XP
+                </Label>
+              )}
+            </>
           )}
           {disclosure && <Icon name={more ? 'up' : 'down'} color={ink} size={17} />}
         </Button>
@@ -316,13 +322,24 @@ export function QuickLog({
                 : !canUndo
                   ? 'This sighting is linked to a recovery mission.'
                   : jail
-                    ? 'Undo removes this sighting and any jailbreak it triggered.'
+                    ? m.stage === 'Jailbreak'
+                      ? 'Undo removes this sighting and any jailbreak it triggered.'
+                      : 'Undo removes today’s sighting.'
                     : 'Undo restores your previous XP and streak.'
               : jail
                 ? 'Avoided and Close call stay on this device. Earn clean days with successful missions.'
                 : 'One page, one minute, one rep. Save a note without using today’s practice credit.'}
           </Label>
-          {!children && undo}
+          {!!(children || undo) && (
+            <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
+              {children && (
+                <Label size={13} color={colors.muted}>
+                  {m.name}
+                </Label>
+              )}
+              {undo}
+            </View>
+          )}
           {pins.includes(m.id) && (
             <DayPicker
               days={shift.weekdays[m.id] ?? []}
