@@ -23,7 +23,7 @@ const input = {
 
 export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
   const jail = kind === 'jail';
-  const { cue, motion, roster, connected, cases, createCharacter, busy, uncertain, showDiscovery } =
+  const { cue, motion, roster, connected, cases, createCharacter, busy, uncertain, shift } =
     useSession();
   const faces: Face[] = connected
     ? jail
@@ -33,6 +33,8 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
       ? jailPortraitChoices
       : academyPortraitChoices;
   const role = jail ? 'Suspect' : 'Recruit';
+  const [customize, expand] = useState(false);
+  const [days, select] = useState<number[]>([]);
   const [browse, setBrowse] = useState(false);
   const [customFace, setCustomFace] = useState(false);
   const [thinking, think] = useState(false);
@@ -72,22 +74,29 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
     fail('');
     if (connected) {
       if (
-        !(await createCharacter({
-          kind: jail ? 'suspect' : 'recruit',
-          habit: habit.trim(),
-          name: name.trim(),
-          portrait_key: face,
-        }))
+        !(await createCharacter(
+          {
+            kind: jail ? 'suspect' : 'recruit',
+            habit: habit.trim(),
+            name: name.trim(),
+            portrait_key: face,
+          },
+          days,
+        ))
       ) {
         fail('Couldn’t confirm the save. Check the roster or retry.');
         return;
       }
     } else {
-      showDiscovery(addCustomMember({ kind, habit, name, portrait: face }));
+      const member = addCustomMember({ kind, habit, name, portrait: face });
+      shift.watchDaily(member.id, days);
+      cue('watch');
     }
+    select([]);
+    expand(false);
     setHabit('');
     setName('');
-    setFace(faces[0]);
+    setFace(faces[(roster.length+1)%faces.length]);
     setCustomFace(false);
     setBrowse(false);
     setOpen(false);
@@ -113,7 +122,7 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
       >
         <Icon name="plus" size={20} color={colors.ink} />
         <Label weight="heavy" color={colors.ink}>
-          {jail ? 'Add suspect' : 'Add recruit'}
+          {jail ? 'Add habit to avoid' : 'Add habit to practice'}
         </Label>
       </Button>
       {open && (
@@ -215,52 +224,68 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
                   })}
                 </View>
               )}
-              <TextInput
-                accessibilityLabel={role + ' name'}
-                placeholder={role + ' name (optional)'}
-                placeholderTextColor={colors.muted}
-                value={name}
-                onChangeText={setName}
-                editable={!blocked}
-                maxLength={30}
-                style={input}
-              />
-              <Label size={14} weight="bold" color={colors.muted}>
-                Choose a face
-              </Label>
-              <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }]}>
-                {faces.map((f) => (
-                  <Button
-                    key={f}
-                    disabled={blocked}
-                    accessibilityLabel={`Face ${f}`}
-                    accessibilityState={{ selected: face === f }}
-                    onPress={() => {
-                      setFace(f);
-                      setCustomFace(true);
-                    }}
-                    style={{
-                      borderRadius: 16,
-                      borderWidth: 2,
-                      borderColor: face === f ? theme.accent : 'transparent',
-                      padding: 2,
-                    }}
-                  >
-                    <CharacterPhoto
-                      portrait={f}
-                      name={f}
-                      phase={jail ? 'Investigating' : undefined}
-                      size={46}
-                    />
-                  </Button>
-                ))}
-              </View>
-              {cases?.suggestCharacter && (
-                <Button disabled={!ready || blocked} style={center} onPress={suggest}>
-                  <Label size={14} weight="bold" color={ready ? theme.accent : colors.muted}>
-                    {thinking ? 'Checking aliases…' : 'Suggest name & face with AI'}
+              <Button
+                onPress={() => expand(!customize)}
+                accessibilityState={{ expanded: customize }}
+              >
+                <Label color={theme.accent} weight="bold">
+                  {days.length ? days.length + ' days a week' : 'Daily'} ·{' '}
+                  {customize ? 'Hide options' : 'Schedule & character settings'}
+                </Label>
+              </Button>
+              {customize && (
+                <>
+                  <DayPicker days={days} select={select} />
+                  <TextInput
+                    accessibilityLabel={role + ' name'}
+                    placeholder={role + ' name (optional)'}
+                    placeholderTextColor={colors.muted}
+                    value={name}
+                    onChangeText={setName}
+                    editable={!blocked}
+                    maxLength={30}
+                    style={input}
+                  />
+                  <Label size={14} weight="bold" color={colors.muted}>
+                    Choose a face
                   </Label>
-                </Button>
+                  <View
+                    style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }]}
+                  >
+                    {faces.map((f) => (
+                      <Button
+                        key={f}
+                        disabled={blocked}
+                        accessibilityLabel={`Face ${f}`}
+                        accessibilityState={{ selected: face === f }}
+                        onPress={() => {
+                          setFace(f);
+                          setCustomFace(true);
+                        }}
+                        style={{
+                          borderRadius: 16,
+                          borderWidth: 2,
+                          borderColor: face === f ? theme.accent : 'transparent',
+                          padding: 2,
+                        }}
+                      >
+                        <CharacterPhoto
+                          portrait={f}
+                          name={f}
+                          phase={jail ? 'Investigating' : undefined}
+                          size={46}
+                        />
+                      </Button>
+                    ))}
+                  </View>
+                  {cases?.suggestCharacter && (
+                    <Button disabled={!ready || blocked} style={center} onPress={suggest}>
+                      <Label size={14} weight="bold" color={ready ? theme.accent : colors.muted}>
+                        {thinking ? 'Checking aliases…' : 'Suggest name & face with AI'}
+                      </Label>
+                    </Button>
+                  )}
+                </>
               )}
               {!!error && (
                 <Label accessibilityRole="alert" color={colors.gold}>
@@ -301,7 +326,7 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
                   ]}
                 >
                   <Label weight="heavy" color={ready ? colors.ink : colors.muted}>
-                    Add {role.toLowerCase()}
+                    Add habit
                   </Label>
                 </Button>
               </View>
@@ -310,5 +335,43 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
         </Modal>
       )}
     </>
+  );
+}
+
+export function DayPicker({ days, select }: { days: number[]; select: (v: number[]) => void }) {
+  return (
+    <View style={{ gap: 5 }}>
+      <Label size={13} color={colors.muted}>
+        Choose practice or check-in days. Leave blank for every day.
+      </Label>
+      <View style={[row, { flexWrap: 'wrap', gap: 4 }]}>
+        {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(
+          (name, i) => {
+            const selected = days.includes(i);
+            return (
+              <Button
+                key={name}
+                accessibilityLabel={name}
+                accessibilityState={{ selected }}
+                onPress={() => select(selected ? days.filter((d) => d !== i) : [...days, i])}
+                style={[
+                  center,
+                  {
+                    flexGrow: 1,
+                    minWidth: 39,
+                    backgroundColor: selected ? colors.blue : colors.ink,
+                    borderRadius: 10,
+                  },
+                ]}
+              >
+                <Label size={13} color={selected ? colors.ink : colors.paper}>
+                  {name.slice(0, 2)}
+                </Label>
+              </Button>
+            );
+          },
+        )}
+      </View>
+    </View>
   );
 }

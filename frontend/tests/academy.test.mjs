@@ -12,3 +12,16 @@ test('demo streaks span consecutive local practice days and expire after a gap',
   date.setDate(date.getDate() - 1);
   assert.equal(activeStreak({ ...progress, day: date.toDateString() }), 0);
 });
+
+import {practiceOnce,practicedOn,undoPractice} from '../src/features/academy/demo-progress.ts';
+test('quick log and profile share a single reversible promotion',()=>{
+ const id='practice-test', initial={level:1,xp:75};
+ const next=practiceOnce(id,initial);
+ assert.equal(next.level,2);
+ assert.equal(next.xp,0);
+ assert.equal(practiceOnce(id,initial),undefined);
+ assert.equal(practicedOn(id,new Date()),true);
+ undoPractice(id);
+ assert.equal(practicedOn(id,new Date()),false);
+ assert.deepEqual(practiceOnce(id,initial),next);
+});

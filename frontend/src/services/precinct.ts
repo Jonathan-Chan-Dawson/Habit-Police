@@ -16,6 +16,7 @@ export type Portrait =
   | 'academy-cat'
   | 'academy-rabbit';
 type Character = {
+  lastSeen?: string | null;
   archived?: boolean;
   leadId?: string;
   id: string;
@@ -234,7 +235,7 @@ export type ManualCharacter = {
 };
 export interface CaseActions {
   confirmPattern?(id: string): Promise<Lead>;
-  practice?(id: string, previous: Report[]): Promise<Receipt>;
+  practice?(id: string, previous: Report[], incident?: boolean): Promise<Receipt>;
   archiveCharacter?(id: string, archived: boolean): Promise<Member>;
   createCharacter?(body: ManualCharacter): Promise<Member>;
   suggestCharacter?(

@@ -186,8 +186,8 @@ function Briefing({ compact }: { compact: boolean }) {
           <Icon name="target" color={colors.blue} size={18}/>
           <Label weight="heavy" size={15} style={{flex:1}}>Today’s Shift</Label>
           <Label size={13} color={colors.blue} weight="bold">
-            {shift.due.length || shift.watched.length || shift.completed.length
-              ? (shift.due.length+shift.watched.length)+' open · '+shift.completed.length+' done'
+            {shift.due.length || shift.watched.length || shift.completed.length || shift.recorded.length
+              ? (shift.due.length+shift.remaining.length)+' open · '+(shift.completed.length+shift.recorded.length)+' logged'
               : 'Plan your day'}
           </Label>
           <Icon name="right" color={colors.blue} size={14}/>

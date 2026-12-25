@@ -8,7 +8,7 @@ import { useCustomMembers } from '@/features/characters/custom-members';
 import {
   activeStreak,
   allPracticedToday,
-  saveDemoProgress,
+  practiceOnce,
   useDemoProgress,
 } from '@/features/academy/demo-progress';
 import { useSession } from '@/features/session';
@@ -79,25 +79,11 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
   function logPractice() {
     if (practicedToday) return;
     const today = new Date().toDateString();
-    let nextLevel = level;
-    let nextXp = xp + PRACTICE_XP;
+    const next = practiceOnce(member.id, member);
+    if (!next) return;
+    const nextLevel = next.level;
     const wins: Celebration[] = [];
-
-    if (nextXp >= 100) {
-      nextLevel = level + 1;
-      nextXp -= 100;
-      wins.push({
-        title: '🎉 Level up!',
-        message: `${member.name} reached level ${nextLevel}.`,
-      });
-    }
-
-    saveDemoProgress(member.id, {
-      level: nextLevel,
-      xp: nextXp,
-      day: today,
-      streak: activeStreak(progress) + 1,
-    });
+    if (nextLevel > level) wins.push({title:'🎉 Level up!',message:member.name+' reached level '+nextLevel+'.'});
 
     // Celebrate once every demo recruit has practiced today.
     const rosterIds = [

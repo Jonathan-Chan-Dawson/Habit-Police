@@ -59,38 +59,46 @@ def submit_report(
         return result, False
 
 
-def log_practice(user_id: UUID, character_id: UUID, today: date, settings: Settings) -> dict:
-    """An explicit roster check-in reuses the same evidence and promotion rules as HQ."""
+def log_observation(
+    user_id: UUID, character_id: UUID, today: date, settings: Settings, *, incident: bool
+) -> dict:
+    """A deliberate check-in targets one owned lead without model interpretation."""
+    kind = "suspect" if incident else "recruit"
     with transaction() as conn:
         lock_user(conn, user_id)
-        recruit = next(
+        member = next(
             (
                 c
-                for c in characters.list_for_user(conn, user_id, "recruit")
+                for c in characters.list_for_user(conn, user_id, kind)
                 if c["id"] == character_id and not c["archived"]
             ),
             None,
         )
-        if not recruit:
-            raise HTTPException(404, "Recruit not found")
-        if recruit["last_practice"] and recruit["last_practice"] >= today:
-            raise HTTPException(409, "Practice already recorded")
-        label = recruit["title"]
+        if not member:
+            raise HTTPException(404, "Character not found")
+        # A worked training mission can already have earned XP. An actual
+        # observation is still valid. next_streak and practice_dates deduplicate it.
+        if member["last_seen"] and member["last_seen"] >= today:
+            raise HTTPException(409, "Already recorded today")
+        label = member["title"]
         habit = DetectedHabit(
-            habit_key=recruit["habit_key"],
-            kind="good",
+            habit_key=member["habit_key"],
+            kind="bad" if incident else "good",
             quote=label,
             label=label,
-            matches_existing_id=str(recruit["lead_id"]),
+            matches_existing_id=str(member["lead_id"]),
             confidence=1,
         )
         analysis = ReportAnalysis(
             habits=[habit],
-            reply="Practice logged. Badge polished.",
+            reply="Sighting filed. A fresh start is always available."
+            if incident
+            else "Practice logged. Badge polished.",
             safety_flag=False,
             response_type="evidence_added",
         )
-        body = ReportCreate(text=f"Academy practice: {label}")
+        prefix = "Jail sighting" if incident else "Academy practice"
+        body = ReportCreate(text=f"{prefix}: {label}")
         result = _save_analyzed(conn, user_id, body, analysis, today, settings, None)
         reports.save_result(conn, result["report_id"], result)
         return result

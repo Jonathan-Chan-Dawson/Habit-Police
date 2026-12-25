@@ -70,3 +70,28 @@ export function saveDemoProgress(id: string, next: DemoProgress) {
 export function allPracticedToday(ids: string[], today: string) {
   return ids.length > 0 && ids.every((id) => progress.get(id)?.day === today);
 }
+
+const previous = new Map<string, DemoProgress>();
+export function practicedOn(id: string, date: Date) {
+  return progress.get(id)?.day === date.toDateString();
+}
+export function practiceOnce(id: string, initial: { level: number; xp: number }) {
+  const before = read(id, initial);
+  if (practicedOn(id, new Date())) return;
+  previous.set(id, before);
+  const xp = before.xp + 25;
+  const next = {
+    day: new Date().toDateString(),
+    xp: xp % 100,
+    level: before.level + Number(xp >= 100),
+    streak: activeStreak(before) + 1,
+  };
+  saveDemoProgress(id, next);
+  return next;
+}
+export function undoPractice(id: string) {
+  const before = previous.get(id);
+  if (!before || !practicedOn(id, new Date())) return;
+  previous.delete(id);
+  saveDemoProgress(id, before);
+}

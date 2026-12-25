@@ -1,3 +1,4 @@
+import {QuickLog} from './quick-log';
 import { linked } from '@/services/attempt';
 import { MissionLibrary } from '../missions/mission-card';
 import { AskAbout } from '@/features/hq/composer';
@@ -88,24 +89,12 @@ function Progress({ member: m }: { member: Recruit }) {
   return <DemoLevel member={m} />;
 }
 export function MemberLink({ member: m }: { member: Member }) {
-  const { pins, setPins, cue, busy, caseFailure, logPractice, testDays } = useSession();
-  const [checking, check] = useState(false);
-  const day = new Date();
-  day.setDate(day.getDate() + testDays);
-  const practiced =
-    m.kind === 'academy' &&
-    m.source === 'server' &&
-    m.lastPractice ===
-      [
-        day.getFullYear(),
-        String(day.getMonth() + 1).padStart(2, '0'),
-        String(day.getDate()).padStart(2, '0'),
-      ].join('-');
+  const { pins, setPins, cue } = useSession();
   const pinned = pins.includes(m.id);
   const pin = (
     <Button
       accessibilityLabel={pinned ? 'Remove ' + m.name + ' from Watchlist' : 'Watch ' + m.name}
-      accessibilityHint="Keep at the top for this session"
+      accessibilityHint="Include in Today’s Shift and keep at the top"
       accessibilityState={{ selected: pinned }}
       style={[
         center,
@@ -141,6 +130,7 @@ export function MemberLink({ member: m }: { member: Member }) {
           <Identity member={m} compact roster />
         </Button>
         {pin}
+        <QuickLog member={m}/>
       </View>
     );
   const theme = palette[m.kind];
@@ -188,35 +178,7 @@ export function MemberLink({ member: m }: { member: Member }) {
       </Button>
       {pin}
 
-      {m.source === 'server' && !m.archived && (
-        <>
-          <Button
-            disabled={practiced || !!busy}
-            style={[row, center, { backgroundColor: '#183c39', borderRadius: 14 }]}
-            onPress={() => check(true)}
-          >
-            <Icon name={practiced ? 'check' : 'missions'} color={theme.accent} size={16} />
-            <Label weight="heavy" size={14} color={theme.accent}>
-              {practiced ? 'Practiced today' : 'Log practice · +25 XP'}
-            </Label>
-          </Button>
-          {caseFailure?.id === m.id && <Label color={colors.gold}>{caseFailure.text}</Label>}
-          {checking && (
-            <ConfirmDialog
-              title={'Practiced ' + m.habit + '?'}
-              detail="Files one practice report for today. The same day only counts once."
-              action="Log practice"
-              icon="check"
-              cancel="Not yet"
-              onCancel={() => check(false)}
-              onConfirm={async () => {
-                check(false);
-                await logPractice(m.id);
-              }}
-            />
-          )}
-        </>
-      )}
+      <QuickLog member={m}/>
     </View>
   );
 }
@@ -627,6 +589,7 @@ export function CharacterProfile() {
           </View>
         </View>
       ) : null}
+      {section === 'Overview' && <QuickLog member={m}/>}
       {section === 'Overview' ? (
         <>
           <Label size={21} weight="heavy" color={theme.accent}>

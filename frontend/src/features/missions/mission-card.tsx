@@ -1,7 +1,15 @@
+import { QuickLog } from '../characters/quick-log';
 import Svg, { Circle } from 'react-native-svg';
 import { suggestion } from '@/services/guidance';
 import { Action, wrap, fieldStyle, StepList } from './mission-editor';
-import { missionDue, shiftGroup, available, linked, planFor, operationName } from '@/services/attempt';
+import {
+  missionDue,
+  shiftGroup,
+  available,
+  linked,
+  planFor,
+  operationName,
+} from '@/services/attempt';
 import { memberRef } from '../hq/composer';
 import { Icon } from '@/components/art/symbols';
 import { Officer } from '@/components/art/officer';
@@ -397,7 +405,8 @@ export function MissionLibrary({
   member?: Member;
   suggestion?: Plan;
 }) {
-  const { shift, openMission, setPanel, missions, editPlan, roster, featured, connected } = useSession();
+  const { shift, openMission, setPanel, missions, editPlan, roster, featured, connected } =
+    useSession();
   const escaped = roster.find(
     (m): m is Suspect =>
       m.kind === 'jail' && m.stage === 'Jailbreak' && (!member || m.id === member.id),
@@ -408,10 +417,10 @@ export function MissionLibrary({
   const today = !member && page === 0;
   const list = missions.filter((m) => !member || linked(m, member.id));
   const open = list
-    .filter((m) => m.active && (member || (shiftGroup(m,shift.today)==='upcoming')===upcoming))
+    .filter((m) => m.active && (member || (shiftGroup(m, shift.today) === 'upcoming') === upcoming))
     .sort(
       (a, b) =>
-        (upcoming ? missionDue(a)-missionDue(b) : 0) ||
+        (upcoming ? missionDue(a) - missionDue(b) : 0) ||
         Number(b === featured) - Number(a === featured) ||
         Number(!!b.startedAt && !b.pausedAt && !b.local?.pausedAt) -
           Number(!!a.startedAt && !a.pausedAt && !a.local?.pausedAt) ||
@@ -442,7 +451,10 @@ export function MissionLibrary({
       : undefined;
   const people = member ? [memberRef(member)] : [];
   const showRecovery =
-    escaped && !past && !upcoming && !list.some((m) => m.active && m.local?.plan.recovery && m.memberId === escaped.id);
+    escaped &&
+    !past &&
+    !upcoming &&
+    !list.some((m) => m.active && m.local?.plan.recovery && m.memberId === escaped.id);
   const recoveryMission =
     showRecovery && !member && connected
       ? unique.find((m) => available(m) && !m.local && m.memberId === escaped.id)
@@ -493,22 +505,49 @@ export function MissionLibrary({
           </Label>
         </Button>
       </View>
-      {today && shift.watched.map(m=>(
-        <View key={m.id} style={[row,{gap:8}]}>
-          <CasePortrait member={m} size={38}/>
-          <Button style={{flex:1}} onPress={()=>{setPanel(undefined);router.push({pathname:'/character',params:{id:m.id}})}}>
-            <Label weight="heavy">{m.habit}</Label>
-            <Label size={13} color={colors.muted}>{m.kind==='academy'?'Practice':'Check in'} · {m.name}</Label>
-          </Button>
-        </View>
-      ))}
-      {today && !shift.watched.length && <Label color={colors.muted} size={14}>Star habits in Academy or Jail to include them in today’s shift.</Label>}
-      {upcoming && !open.length && <Label color={colors.muted}>No later assignments. Choose New to schedule one.</Label>}
+      {today && featured && remaining.includes(featured) && <MissionCard mission={featured} />}
+      {today && !shift.watched.length && !shift.recorded.length && !shift.completed.length && !open.length && <View style={{backgroundColor:'#253955',borderRadius:18,padding:16,gap:6}}>
+        <Label color={colors.gold} weight="heavy" size={13}>TODAY’S SHIFT</Label>
+        <Label weight="heavy" size={19}>What would make today easier?</Label>
+        <Label color={colors.muted} size={14}>Use New for a personal task. A timer and steps are optional.</Label>
+        <Button onPress={()=>{setPanel(undefined);router.navigate('/academy')}} style={[center,{borderRadius:12,backgroundColor:'#183c39'}]}><Label weight="heavy" color="#83e5ce">Pick a habit to practice</Label></Button>
+      </View>}
+      {today &&
+        [...shift.watched, ...shift.recorded.filter((m) => !shift.watched.includes(m))].map((m) => (
+          <View key={m.id} style={{ gap: 4 }}>
+            <Button
+              style={[row, { gap: 8 }]}
+              onPress={() => {
+                setPanel(undefined);
+                router.push({ pathname: '/character', params: { id: m.id } });
+              }}
+            >
+              <CasePortrait member={m} size={38} />
+              <View style={{ flex: 1 }}>
+                <Label weight="heavy">{m.habit}</Label>
+                <Label size={13} color={colors.muted}>
+                  {m.kind === 'academy' ? 'Practice' : 'Prevention'} · {shift.weekdays[m.id]?.length?'Selected days':'Daily'}
+                </Label>
+              </View>
+              <Icon name="right" size={14} color={colors.muted} />
+            </Button>
+            <QuickLog member={m} />
+          </View>
+        ))}
+      {today && !shift.watched.length && !shift.recorded.length && !shift.completed.length && (
+        <Label color={colors.muted} size={14}>
+          Add a habit in Academy or Jail, or tap the eye on a roster card to include it here.
+        </Label>
+      )}
+      {upcoming && !open.length && (
+        <Label color={colors.muted}>No later assignments. Choose New to schedule one.</Label>
+      )}
       {showRecovery && escaped && (
         <Recovery suspect={escaped} compact={!!member} dispatchMission={recoveryMission} />
       )}
 
-      {!upcoming && !escaped &&
+      {member && !upcoming &&
+        !escaped &&
         !(member?.kind === 'jail' && member.stage === 'Closed') &&
         !past &&
         !open.length && (
@@ -545,12 +584,21 @@ export function MissionLibrary({
       {past && !sampleHistory && !shown.length && (
         <Label color={colors.muted}>No attempts filed yet.</Label>
       )}
-      {remaining.map((m) => (
+      {remaining.filter(m=>!today||m!==featured).map((m) => (
         <MissionCard key={m.id} mission={m} showMember={!member} />
       ))}
 
-      {today && shift.completed.length>0 && <Label color="#83e5ce" weight="heavy">Finished today · {shift.completed.length}</Label>}
-      {today && shift.completed.map(m=><Button key={m.id} onPress={()=>openMission(m.id)}><Label color="#83e5ce">✓  {m.title}</Label></Button>)}
+      {today && shift.completed.length > 0 && (
+        <Label color="#83e5ce" weight="heavy">
+          Finished today · {shift.completed.length}
+        </Label>
+      )}
+      {today &&
+        shift.completed.map((m) => (
+          <Button key={m.id} onPress={() => openMission(m.id)}>
+            <Label color="#83e5ce">✓ {m.title}</Label>
+          </Button>
+        ))}
       {past && sampleHistory}
       {!past && unique.length < open.length && (
         <Action
@@ -913,7 +961,13 @@ export function MissionCard({
                     { flex: 1.35, minHeight: 50, borderRadius: 15, backgroundColor: '#73e1c3' },
                   ]}
                   disabled={blocked}
-                  onPress={() => setPhase('help')}
+                  onPress={() =>
+                    details && !details.people.length
+                      ? plan
+                        ? changeLocal(m, { action: 'finish' })
+                        : controlMission(m.id, 'skip')
+                      : setPhase('help')
+                  }
                 >
                   <Icon name="check" size={21} color={colors.ink} />
                   <Label weight="heavy" color={colors.ink}>

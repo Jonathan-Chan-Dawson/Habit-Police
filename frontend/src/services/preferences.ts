@@ -98,10 +98,14 @@ export function writeChat(owner: string, turns?: BeanTurn[]) {
 
 // Resume UI state only. Server records remain authoritative for start, pause and outcomes.
 const workspace = z.object({
+  pins:z.array(z.string()).default([]),
+  weekdays:z.record(z.string(),z.array(z.number().int().min(0).max(6))).default({}),
+  notes:z.record(z.string(),z.object({day:z.string(),value:z.enum(['Small step','Avoided','Close call','It happened'])})).default({}),
   steps: z.record(z.string(), z.array(z.string().max(400)).max(40)).default({}),
   checks: z.record(z.string(), z.array(z.number().int().nonnegative())),
   offsets: z.record(z.string(), z.number().int()),
 });
+export type ShiftNote = z.infer<typeof workspace>["notes"][string];
 export async function loadWorkspace(owner: string) {
   const raw = await AsyncStorage.getItem('habit-police:missions:' + owner);
   return raw ? workspace.parse(JSON.parse(raw)) : undefined;

@@ -96,6 +96,7 @@ export const characterSchema = z
     rank: z.enum(['recruit', 'private', 'corporal', 'sergeant']).nullable(),
     streak: count,
     practice_days: count.optional(),
+    last_seen: day.nullish(),
     last_practice: z.string().nullish(),
     clean_days: count,
     created_at: timestamp,
@@ -260,6 +261,7 @@ function portrait(c: ApiCharacter): Portrait {
 export function mapMember(c: ApiCharacter): Member {
   const common = {
     id: c.id,
+    lastSeen: c.last_seen,
     leadId: c.lead_id,
     name: c.name,
     habit: c.title,

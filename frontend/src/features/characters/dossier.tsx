@@ -1,6 +1,7 @@
+import {QuickLog} from './quick-log';
 import { Icon } from '@/components/art/symbols';
 import { groupClues } from './evidence';
-import { AskAbout, memberRef } from '@/features/hq/composer';
+import { AskAbout } from '@/features/hq/composer';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, TextInput, View } from 'react-native';
 import { Identity, usePhase } from './identity';
@@ -10,7 +11,7 @@ import { useSession } from '@/features/session';
 import { explain } from '@/services/connected';
 import type { Dossier, EvidenceRow, Member, Suspect } from '@/services/precinct';
 import { Recovery, MissionLibrary } from '../missions/mission-card';
-import { linked, planFor } from '@/services/attempt';
+import { linked } from '@/services/attempt';
 
 function useDossier(id: string) {
   const { cases, data } = useSession();
@@ -400,27 +401,13 @@ export function LiveCaseFile({
   );
   const { dossier, failure, reload } = useDossier(suspect.id);
   const theme = palette.jail;
-  const { active, editPlan } = useSession();
+  const { active } = useSession();
   const mission = active.find((m) => linked(m, suspect.id));
   return (
     <Screen title="Case file" area="jail" back>
       <Identity member={suspect} compact />
-      <View style={[row, { justifyContent: 'space-between' }]}>
-        <Button
-          style={[row, { gap: 6, minHeight: 44, paddingHorizontal: 6 }]}
-          onPress={() =>
-            editPlan({
-              ...planFor(suspect.habit + ' — did I avoid it today?', [memberRef(suspect)]),
-              name: 'Daily check-in',
-              effort: 'Easy',
-            })
-          }
-        >
-          <Icon name="check" color={theme.accent} size={17} />
-          <Label weight="bold" color={theme.accent}>Quick check-in</Label>
-        </Button>
-        <AskAbout member={suspect} tab={tab} compact />
-      </View>
+      <QuickLog member={suspect}/>
+      <AskAbout member={suspect} tab={tab} compact />
       {!!dossier && !!failure && <Status failure={failure} reload={reload} />}
       <Segments items={tabs} current={tab} onChange={setTab} area="jail" />
       {!dossier ? (

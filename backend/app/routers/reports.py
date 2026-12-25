@@ -12,7 +12,7 @@ from app.config import Settings, get_settings
 from app.db import transaction
 from app.repositories import reports
 from app.schemas import Report, ReportCreate, ReportResult
-from app.services.reports import count_report, log_practice, submit_report
+from app.services.reports import count_report, log_observation, submit_report
 
 router = APIRouter(prefix="/reports", tags=["reports"])
 
@@ -54,7 +54,22 @@ def record_practice(
         day = now.astimezone(ZoneInfo(timezone)).date()
     except (KeyError, ValueError, OSError) as exc:
         raise HTTPException(422, "Invalid timezone") from exc
-    return log_practice(user_id, character_id, day, settings)
+    return log_observation(user_id, character_id, day, settings, incident=False)
+
+
+@router.post("/incident/{character_id}", response_model=ReportResult)
+def record_incident(
+    character_id: UUID,
+    user_id: UserId,
+    settings: Annotated[Settings, Depends(get_settings)],
+    now: Annotated[datetime, Depends(get_now)],
+    timezone: str = "UTC",
+):
+    try:
+        day = now.astimezone(ZoneInfo(timezone)).date()
+    except (KeyError, ValueError, OSError) as exc:
+        raise HTTPException(422, "Invalid timezone") from exc
+    return log_observation(user_id, character_id, day, settings, incident=True)
 
 
 @router.post("/{report_id}/count", response_model=ReportResult)

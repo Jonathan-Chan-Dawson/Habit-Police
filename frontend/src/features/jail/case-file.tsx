@@ -1,3 +1,4 @@
+import {QuickLog} from '../characters/quick-log';
 import { useSession } from '../session';
 import { Evidence, Finding, CaseTrail } from '../characters/dossier';
 import { AskAbout, memberRef } from '@/features/hq/composer';
@@ -339,6 +340,7 @@ export function CaseFile({
         >
           <Identity member={{ ...suspect, stage: caseStage as Suspect['stage'] }} compact />
         </Button>
+        <QuickLog member={suspect}/>
         <AskAbout member={suspect} tab={tab} compact />
       </View>
       {showPortraitChoices ? (

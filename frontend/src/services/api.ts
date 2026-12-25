@@ -101,9 +101,9 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
     leads: () => request<ApiLead[]>('/leads'),
     confirmPattern: (id: string) =>
       request<unknown>('/leads/' + encodeURIComponent(id) + '/confirm', undefined, {}),
-    practice: (id: string) =>
+    practice: (id: string, incident = false) =>
       request<unknown>(
-        '/reports/practice/' +
+        (incident ? '/reports/incident/' : '/reports/practice/') +
           encodeURIComponent(id) +
           '?timezone=' +
           encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone),

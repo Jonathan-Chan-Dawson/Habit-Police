@@ -218,8 +218,8 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
     reconcile,
     cases: {
       confirmPattern: async (id) => mapLead(leadSchema.parse(await api.confirmPattern(id))),
-      async practice(id, previous) {
-        const response = mapResult(await api.practice(id));
+      async practice(id, previous, incident) {
+        const response = mapResult(await api.practice(id, incident));
         const [reports, rest] = await Promise.all([history().catch(() => previous), extras()]);
         return { ...rest, reports, response };
       },

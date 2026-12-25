@@ -1,7 +1,17 @@
+import { practicedOn, useDemoRevision } from './academy/demo-progress';
+import type { ShiftNote } from '@/services/preferences';
 import { localDay, shiftGroup } from '@/services/attempt';
 import { useEncounterClock } from './hq/encounter-clock';
 import { router, usePathname } from 'expo-router';
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { timerLeft } from '@/services/timer';
 import { rememberOpening } from './hq/opening';
 import { loadWorkspace, saveWorkspace } from '@/services/preferences';
@@ -227,6 +237,10 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [workingSteps, setWorkingSteps] = useState<Record<string, string[]>>({});
   const [checks, setChecks] = useState<Record<string, number[]>>({});
   const [offsets, setOffsets] = useState<Record<string, number>>({});
+  useDemoRevision();
+  const [pins, setPins] = useState<string[]>([]);
+  const [weekdays, setWeekdays] = useState<Record<string, number[]>>({});
+  const [notes, setNotes] = useState<Record<string, ShiftNote>>({});
   const [hydrated, hydrate] = useState(false);
   const [selectedMission, selectMission] = useState<string>();
   const selected = missions.find((m) => m.id === selectedMission);
@@ -240,6 +254,9 @@ function useSessionState(service: PrecinctService, owner: string) {
     loadWorkspace(chatOwner)
       .then((saved) => {
         if (!live || !saved) return;
+        setPins((old) => Array.from(new Set([...saved.pins, ...old])));
+        setWeekdays((old) => ({ ...saved.weekdays, ...old }));
+        setNotes((old) => ({ ...saved.notes, ...old }));
         setWorkingSteps((old) => ({ ...saved.steps, ...old }));
         setChecks((old) => ({ ...saved.checks, ...old }));
         setOffsets((old) => ({ ...saved.offsets, ...old }));
@@ -258,8 +275,15 @@ function useSessionState(service: PrecinctService, owner: string) {
     const checksToSave = Object.fromEntries(Object.entries(checks).filter(([id]) => ids.has(id)));
     const timers = Object.fromEntries(Object.entries(offsets).filter(([id]) => ids.has(id)));
     const steps = Object.fromEntries(Object.entries(workingSteps).filter(([id]) => ids.has(id)));
-    void saveWorkspace(chatOwner, { steps, checks: checksToSave, offsets: timers }).catch(() => {});
-  }, [hydrated, data, workingSteps, checks, offsets, chatOwner]);
+    void saveWorkspace(chatOwner, {
+      pins,
+      weekdays,
+      notes,
+      steps,
+      checks: checksToSave,
+      offsets: timers,
+    }).catch(() => {});
+  }, [pins, weekdays, notes, hydrated, data, workingSteps, checks, offsets, chatOwner]);
   const running = active.find(
     (m) =>
       m.minutes &&
@@ -377,7 +401,9 @@ function useSessionState(service: PrecinctService, owner: string) {
   const visitorAvailable = !connected && process.env.EXPO_PUBLIC_VISITOR_AI === '1';
   // Keep the key out of context, persisted storage, URLs and report history.
   const visitorKey = useRef<string | null>('');
-  const [visitorMode, setVisitorMode] = useState<'demo' | 'configured' | 'personal' | 'judge'>('demo');
+  const [visitorMode, setVisitorMode] = useState<'demo' | 'configured' | 'personal' | 'judge'>(
+    'demo',
+  );
   const visitorActive = visitorMode !== 'demo';
   const [judgeStatus, setJudgeStatus] = useState<'off' | 'checking' | 'ready' | 'failed'>('off');
   const invited = judgeStatus === 'ready';
@@ -399,7 +425,11 @@ function useSessionState(service: PrecinctService, owner: string) {
         setJudgeStatus(ok ? 'ready' : 'failed');
         // Navigation can drop the fragment. Only the signed server cookie grants access.
         if (ok) {
-          try { window.sessionStorage.setItem('judgeLaunch', '1'); } catch { /* Storage disabled */ }
+          try {
+            window.sessionStorage.setItem('judgeLaunch', '1');
+          } catch {
+            /* Storage disabled */
+          }
         }
       });
   }, []);
@@ -409,10 +439,14 @@ function useSessionState(service: PrecinctService, owner: string) {
       let resume = false;
       if (!event) {
         try {
-          const nav = window.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming;
+          const nav = window.performance.getEntriesByType(
+            'navigation',
+          )[0] as PerformanceNavigationTiming;
           resume = nav?.type === 'reload' && window.sessionStorage.getItem('judgeLaunch') === '1';
           if (!resume) window.sessionStorage.removeItem('judgeLaunch');
-        } catch { /* The invitation still works without storage. */ }
+        } catch {
+          /* The invitation still works without storage. */
+        }
       }
       if (!resume && !new URLSearchParams(window.location.hash.slice(1)).has('judge')) return;
       setJudgePrompt(true);
@@ -443,15 +477,20 @@ function useSessionState(service: PrecinctService, owner: string) {
   }, [judgePrompt, launching, panel]);
 
   // A stable callback prevents quota updates from replaying an in-flight conversation.
-  const guideVisitor = useCallback((input: Parameters<typeof visitorGuide>[1], signal: AbortSignal) =>
-    visitorGuide(visitorKey.current ?? '', input, signal, setRemaining), []);
+  const guideVisitor = useCallback(
+    (input: Parameters<typeof visitorGuide>[1], signal: AbortSignal) =>
+      visitorGuide(visitorKey.current ?? '', input, signal, setRemaining),
+    [],
+  );
   function changeVisitorKey(key: string | null) {
     if (!visitorAvailable || locked.current) return;
     if (key === 'judge' && (!invited || remaining === 0)) return;
     setThread([]);
-    setReply((old) => old?.offers?.length ? { ...old, offers: [] } : old);
+    setReply((old) => (old?.offers?.length ? { ...old, offers: [] } : old));
     visitorKey.current = key;
-    setVisitorMode(key === 'judge' ? 'judge' : key === null ? 'configured' : key ? 'personal' : 'demo');
+    setVisitorMode(
+      key === 'judge' ? 'judge' : key === null ? 'configured' : key ? 'personal' : 'demo',
+    );
     setFailure('');
   }
   useEffect(() => {
@@ -545,13 +584,21 @@ function useSessionState(service: PrecinctService, owner: string) {
   function dismissOffer(habit: string) {
     setReply((old) => old && { ...old, offers: old.offers?.filter((o) => o.habit !== habit) });
   }
-  async function createCharacter(body: ManualCharacter) {
+  async function createCharacter(body: ManualCharacter, daily?: number[]) {
     let saved = false;
     await act('create-character', async () => {
       if (!connected && visitorActive) {
         const kind = body.kind === 'suspect' ? 'jail' : 'academy';
-        if (roster.some((m) => m.kind === kind && m.habit.toLowerCase() === body.habit.toLowerCase())) return;
-        const member = addCustomMember({ kind, habit: body.habit, name: body.name, portrait: body.portrait_key });
+        if (
+          roster.some((m) => m.kind === kind && m.habit.toLowerCase() === body.habit.toLowerCase())
+        )
+          return;
+        const member = addCustomMember({
+          kind,
+          habit: body.habit,
+          name: body.name,
+          portrait: body.portrait_key,
+        });
         dismissOffer(body.habit);
         saved = true;
         showDiscovery(member);
@@ -569,7 +616,10 @@ function useSessionState(service: PrecinctService, owner: string) {
       );
       setReply((old) => old && { ...old, leads: old.leads.filter((l) => l.id !== member.leadId) });
       saved = true;
-      showDiscovery(member);
+      if (daily) {
+        watchDaily(member.id, daily);
+        cue('watch');
+      } else showDiscovery(member);
     });
     return saved;
   }
@@ -618,11 +668,12 @@ function useSessionState(service: PrecinctService, owner: string) {
       if (!updated.active && panel === 'Mission') setPanel('Missions');
       cue(action === 'resume' ? 'start' : 'pause');
       setData(
-        (old) => old && {
-          ...old,
-          history: history ?? old.history,
-          missions: old.missions.map((m) => (m.id === id ? updated : m)),
-        },
+        (old) =>
+          old && {
+            ...old,
+            history: history ?? old.history,
+            missions: old.missions.map((m) => (m.id === id ? updated : m)),
+          },
       );
     });
   const startMission = (id: string) =>
@@ -699,8 +750,9 @@ function useSessionState(service: PrecinctService, owner: string) {
       const win = response.missionsDone.find((m) => m.result === 'worked');
       encounters.signal(win ? 'win' : 'report', win?.memberId ?? member?.id);
     }
-    const offers = response.offers?.filter((offer) =>
-      !roster.some((member) => member.habit.toLowerCase() === offer.habit.toLowerCase()));
+    const offers = response.offers?.filter(
+      (offer) => !roster.some((member) => member.habit.toLowerCase() === offer.habit.toLowerCase()),
+    );
     setReply({ ...response, offers });
     setUncertain(undefined);
     clearDraft(true);
@@ -753,7 +805,7 @@ function useSessionState(service: PrecinctService, owner: string) {
 
   // Explicit demo transitions are separate from server-authoritative case updates.
   const [transitions, recordTransition] = useState<CaseEvent[]>([]);
-  const [pins, setPins] = useState<string[]>([]);
+
   // Keep archived files resolvable for history, active missions and case updates.
   const [demoArchive, setDemoArchive] = useState<string[]>([]);
   async function archiveMember(member: Member, archived: boolean) {
@@ -822,10 +874,49 @@ function useSessionState(service: PrecinctService, owner: string) {
       return [entry, ...old];
     });
   }
-  const watched = roster.filter(m => !m.archived && pins.includes(m.id));
-  const completed = missions.filter(m => shiftGroup(m,today)==='done');
-  const due = missions.filter(m => shiftGroup(m,today)==='today');
-  const shift = { today, day: localDay(today), watched, completed, due };
+  const day = localDay(today);
+  function watchDaily(id: string, days: number[]) {
+    setPins((old) => (old.includes(id) ? old : [...old, id]));
+    setWeekdays((old) => ({ ...old, [id]: days }));
+  }
+  function annotate(id: string, value?: ShiftNote['value']) {
+    setNotes((old) => {
+      const next = { ...old };
+      if (value) next[id] = { day, value };
+      else delete next[id];
+      return next;
+    });
+  }
+  function status(m: Member) {
+    if (m.kind === 'academy' && m.source === 'demo' && practicedOn(m.id, today)) return 'Practiced';
+    if (m.lastSeen === day) return m.kind === 'jail' ? 'It happened' : 'Practiced';
+    return notes[m.id]?.day === day ? notes[m.id].value : undefined;
+  }
+  const logged = (m: Member) => !!status(m) && status(m) !== 'Small step';
+  const watched = roster.filter(
+    (m) =>
+      !m.archived &&
+      pins.includes(m.id) &&
+      (!weekdays[m.id]?.length || weekdays[m.id].includes(today.getDay())),
+  );
+  const recorded = roster.filter((m) => !m.archived && logged(m));
+  const pendingHabits = watched.filter((m) => !logged(m));
+  const completed = missions.filter((m) => shiftGroup(m, today) === 'done');
+  const due = missions.filter((m) => shiftGroup(m, today) === 'today');
+  const shift = {
+    today,
+    day,
+    watched,
+    completed,
+    due,
+    remaining: pendingHabits,
+    recorded,
+    status,
+    annotate,
+    watchDaily,
+    weekdays,
+    setWeekdays,
+  };
   const log = [
     ...transitions,
     ...plans
@@ -907,17 +998,19 @@ function useSessionState(service: PrecinctService, owner: string) {
         );
         cue('clue');
       }),
-    logPractice: (id: string) =>
+    logPractice: (id: string, incident = false) =>
       act(id, async () => {
         if (!cases?.practice || !data) return;
-        const { response, reports, ...rest } = await cases.practice(id, data.reports);
+        const { response, reports, ...rest } = await cases.practice(id, data.reports, incident);
         refresh(rest);
         setData((old) => old && { ...old, reports });
         if (!response.flagged) {
-          encounters.signal('practice', id);
+          if (!incident) encounters.signal('practice', id);
+          annotate(id, incident ? 'It happened' : undefined);
+          if (!rest.members) retry((n) => n + 1);
           rememberOpening(chatOwner, response.updates);
         }
-        cue(progressCue(response.updates) ?? 'worked');
+        cue(progressCue(response.updates) ?? (incident ? 'tick' : 'worked'));
         if (response.updates.length) {
           setReply(response);
           router.navigate('/');
