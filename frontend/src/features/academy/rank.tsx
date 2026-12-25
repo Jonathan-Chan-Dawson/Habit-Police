@@ -146,7 +146,8 @@ export function RankLine({ member }: { member: Extract<Recruit, { source: 'serve
             ))}
           </View>
           <Label size={12} color="#b7e2d6">
-            {next.rank} · {next.days} days
+            {next.rank} · {Math.max(0, next.days - streak)} more{' '}
+            {next.days - streak === 1 ? 'day' : 'days'}
           </Label>
         </View>
       )}

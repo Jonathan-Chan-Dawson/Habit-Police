@@ -238,7 +238,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
       current={filter}
       items={
         jail
-          ? ['All', 'Investigating', 'Contained', 'Closed']
+          ? ['All', 'At large', 'Contained', 'Closed']
           : connected
             ? ['All', 'Ready to train', 'On a streak']
             : ['All', 'Level 1–3', 'Level 4+']
@@ -283,7 +283,9 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
           <Label style={{ textAlign: 'center', maxWidth: 270 }} color={colors.muted}>
             {jail
               ? 'Report a habit you want to break. Bean will look for a pattern.'
-              : 'Tell Bean what you practiced. Repeat reports help recruit a new officer.'}
+              : connected
+                ? 'Add a habit or tell Bean what you practiced. Each practice day earns 25 XP.'
+                : 'Tell Bean what you practiced, or add a recruit above.'}
           </Label>
           <Button
             style={[
@@ -316,7 +318,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
     (m) =>
       filter === 'All' ||
       (m.kind === 'jail'
-        ? filter === 'Investigating'
+        ? filter === 'At large'
           ? ['Investigating', 'Jailbreak'].includes(stageOf(m))
           : stageOf(m) === filter
         : m.source === 'server'
@@ -350,7 +352,8 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
               {members.length} {members.length === 1 ? 'recruit' : 'recruits'}
             </Label>
             <Label size={13} color="#bfdfd4">
-              {members.filter((m) => active.some((mission) => linked(mission, m.id))).length} on assignment
+              {members.filter((m) => active.some((mission) => linked(mission, m.id))).length} on
+              assignment
             </Label>
           </View>
         </View>

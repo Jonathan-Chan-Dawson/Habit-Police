@@ -474,20 +474,6 @@ export function MissionEditor() {
             <Label weight="heavy" style={{ flex: 1, letterSpacing: 1 }} color="#904811" size={12}>
               OBJECTIVE
             </Label>
-            {!!p.objective.trim() && !proposal && !reviewing && (
-              <Button
-                style={[row, { gap: 4 }]}
-                onPress={() => {
-                  setOpen('');
-                  show(!preview);
-                }}
-              >
-                <Icon name="target" color="#375687" size={14} />
-                <Label weight="bold" size={14} color="#375687">
-                  {preview ? 'Keep original' : 'First step only'}
-                </Label>
-              </Button>
-            )}
           </View>
           {input('Mission objective', p.objective, (objective) => update({ objective }), true)}
         </View>
@@ -615,6 +601,9 @@ export function MissionEditor() {
                       {i + 1}. {step}
                     </Label>
                   ))}
+                  <Label size={13} color={colors.muted}>
+                    Replaces the goal, timer and steps. Your team stays.
+                  </Label>
                   <View style={wrap}>
                     <Action
                       title="Apply draft"
@@ -652,23 +641,6 @@ export function MissionEditor() {
               )}
             </>,
           )}
-        {preview && (
-          <View style={{ padding: 14, gap: 9, borderRadius: 15, backgroundColor: colors.ink }}>
-            <Label color="#7ae3cb" size={12} weight="heavy">
-              EASY · FIRST STEP ONLY
-            </Label>
-            <Label weight="heavy">{smaller.objective}</Label>
-            <Label size={14} color={colors.muted}>
-              {smaller.minutes ? smaller.minutes + ' min' : 'Untimed'} · Replaces the objective and
-              checklist. Your team stays.
-            </Label>
-            <Action
-              primary
-              title="Use just this step"
-              onPress={() => update({ ...smaller, steps: [first.trim()] })}
-            />
-          </View>
-        )}
         <Button
           style={[row, { minHeight: 46, paddingHorizontal: 10 }]}
           accessibilityLabel="Choose people"
@@ -820,10 +792,41 @@ export function MissionEditor() {
           p.steps.length
             ? p.steps.length + (p.steps.length === 1 ? ' step' : ' steps')
             : 'Add steps',
-          <StepList
-            items={p.steps.map((text) => ({ text, done: false }))}
-            change={(items) => update({ steps: items.map((v) => v.text) })}
-          />,
+          <>
+            {preview ? (
+              <View style={{ padding: 14, gap: 9, borderRadius: 15, backgroundColor: colors.ink }}>
+                <Label color="#7ae3cb" size={12} weight="heavy">
+                  EASY · FIRST STEP ONLY
+                </Label>
+                <Label weight="heavy">{smaller.objective}</Label>
+                <Label size={14} color={colors.muted}>
+                  {smaller.minutes ? smaller.minutes + ' min' : 'Untimed'} · Replaces the objective
+                  and checklist. Your team stays.
+                </Label>
+                <Action
+                  primary
+                  title="Use just this step"
+                  onPress={() => update({ ...smaller, steps: [first.trim()] })}
+                />
+                <Action title="Keep original" onPress={() => show(false)} />
+              </View>
+            ) : (
+              <>
+                {(p.steps.some((step) => step.trim()) || first !== p.objective) && (
+                  <Button onPress={() => show(true)} style={[row, { gap: 6 }]}>
+                    <Icon name="target" size={17} color="#7ae3cb" />
+                    <Label color="#7ae3cb" weight="bold" size={14}>
+                      Preview first step only
+                    </Label>
+                  </Button>
+                )}
+                <StepList
+                  items={p.steps.map((text) => ({ text, done: false }))}
+                  change={(items) => update({ steps: items.map((v) => v.text) })}
+                />
+              </>
+            )}
+          </>,
         )}
         <Button
           accessibilityState={{ expanded: advanced }}
@@ -835,7 +838,9 @@ export function MissionEditor() {
             Advanced
           </Label>
           <Label size={13} color={colors.muted}>
-            {scheduled ? 'Scheduled' : 'Schedule, effort & more'}
+            {[scheduled && 'Scheduled', p.effort !== 'Standard' && p.effort]
+              .filter(Boolean)
+              .join(' · ') || 'Schedule, effort & more'}
           </Label>
           <Icon name={advanced ? 'up' : 'down'} size={15} />
         </Button>

@@ -8,6 +8,29 @@ import { colors } from '@/constants/precinct';
 import type { Member, Portrait as Face } from '@/services/precinct';
 import { useSession } from '../session';
 
+// The same seal stays on the case file after the event animation finishes.
+export function CustodySeal({ broken, size = 32 }: { broken: boolean; size?: number }) {
+  const ink = broken ? '#761531' : '#104139';
+  return (
+    <Svg width={size} height={size} viewBox="0 0 48 48">
+      <Circle cx={24} cy={24} r={23} fill={ink} stroke="#fff0d2" strokeWidth={2} />
+      <Path
+        d={broken ? 'M15 23V17Q15 7 24 7M30 9l5 -4M34 14l6 1' : 'M15 23V17a9 9 0 0 1 18 0v6'}
+        fill="none"
+        stroke="#fff0d2"
+        strokeWidth={4}
+        strokeLinecap="round"
+      />
+      <Rect x={10} y={19} width={28} height={19} rx={4} fill={broken ? '#ff8c86' : '#83ebbd'} />
+      {broken ? (
+        <Path d="M27 18l-7 11h6l-4 10" stroke={ink} strokeWidth={3.5} fill="none" />
+      ) : (
+        <Path d="M18 28l4 4 8-8" fill="none" stroke={ink} strokeWidth={3} strokeLinecap="round" />
+      )}
+    </Svg>
+  );
+}
+
 const sheets = {
   Investigating: require('@/assets/images/lineup.jpg'),
   Testing: require('@/assets/images/testing.jpg'),
@@ -172,6 +195,11 @@ export function Identity({
         }}
       >
         <CasePortrait member={member} size={size} />
+        {!!phase && (red || secure) && (
+          <View style={{ position: 'absolute', right: -9, bottom: 14 }}>
+            <CustodySeal broken={red} />
+          </View>
+        )}
         <Label
           size={11}
           weight="heavy"

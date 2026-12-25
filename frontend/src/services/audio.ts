@@ -57,6 +57,7 @@ export function usePrecinctAudio({ effects, musicVolume, radio }: Preferences) {
   const enabled = interacted && radio !== 'Off' && musicVolume > 0;
   const playlist = useRef<ReturnType<typeof createAudioPlaylist> | null>(null);
   const radioLevel = useRef(0);
+  const restore = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // A pending request may finish after the user muted effects.
   const cueCount = useRef(0);
   const quietUntil = useRef(0);
@@ -92,6 +93,22 @@ export function usePrecinctAudio({ effects, musicVolume, radio }: Preferences) {
       currentCue.current = player;
       player.volume = (soundFor(name).gain * volume) / 100;
       player.play();
+      // Duck only the current playlist, never restart it or override a change to mute.
+      const music = playlist.current;
+      if (
+        music &&
+        (name === 'return' ||
+          name === 'promotion' ||
+          name === 'lock' ||
+          name === 'badge' ||
+          name === 'clue')
+      ) {
+        clearTimeout(restore.current);
+        music.volume = radioLevel.current * 0.38;
+        restore.current = setTimeout(() => {
+          if (playlist.current === music) music.volume = radioLevel.current;
+        }, 850);
+      }
     } catch {
       // Playback is optional. An unavailable output must never block a save.
     }
@@ -141,6 +158,7 @@ export function usePrecinctAudio({ effects, musicVolume, radio }: Preferences) {
     return () => {
       listener.remove();
       transition.remove();
+      clearTimeout(restore.current);
       playlist.current = null;
       music.destroy();
     };

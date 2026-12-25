@@ -52,6 +52,9 @@ export function DiscoveryOffer({
       )}
       <View style={row}>
         <Button
+          accessibilityLabel={
+            'Add ' + offer.name + (offer.kind === 'suspect' ? ' to Jail' : ' to Academy')
+          }
           disabled={!!busy || !!uncertain}
           style={[center, { flex: 1, backgroundColor: accent, borderRadius: 13 }]}
           onPress={() => {

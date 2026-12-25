@@ -1,8 +1,9 @@
 import { Officer } from '@/components/art/officer';
 import { useSession } from '../session';
-import { Animated, View } from 'react-native';
+import { useState, useEffect } from 'react';
+import { Animated, Platform, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { CasePortrait, CharacterPhoto } from './identity';
+import { CasePortrait, CharacterPhoto, CustodySeal } from './identity';
 import { Insignia } from '@/components/art/symbols';
 import { Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
@@ -186,7 +187,25 @@ export function Spotlight({
 }) {
   const scale = useRevealScale(motion);
   const alarm = event === 'jailbreak';
-  const accent = alarm ? '#ff8399' : event === 'wanted' ? colors.gold : palette.academy.accent;
+  const seal = alarm || event === 'contained' || event === 'closed';
+  const accent = alarm
+    ? '#ff8399'
+    : event === 'wanted' || event === 'rank_up'
+      ? colors.gold
+      : palette.academy.accent;
+  // A single sweep, then leave the card still. No flashing or blocking the next action.
+  const [pass] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    if (!motion) return;
+    pass.setValue(0);
+    const animation = Animated.timing(pass, {
+      toValue: 1,
+      duration: 850,
+      useNativeDriver: Platform.OS !== 'web',
+    });
+    animation.start();
+    return () => animation.stop();
+  }, [motion, pass, event, member.id]);
   const detail =
     event === 'rank_up' && member.kind === 'academy' && member.source === 'server'
       ? member.rank
@@ -267,6 +286,53 @@ export function Spotlight({
               member={member}
               size={event === 'wanted' || event === 'arrival' ? 158 : 116}
             />
+            {motion && (
+              <Animated.View
+                pointerEvents="none"
+                style={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 0,
+                  right: 0,
+                  height: alarm ? 32 : 4,
+                  backgroundColor: alarm ? '#ff4a64' : accent,
+                  opacity: pass.interpolate({
+                    inputRange: [0, 0.2, 0.8, 1],
+                    outputRange: [0, alarm ? 0.5 : 0.85, 0.5, 0],
+                  }),
+                  transform: [
+                    {
+                      translateY: pass.interpolate({
+                        inputRange: [0, 1],
+                        outputRange: [0, event === 'wanted' || event === 'arrival' ? 158 : 116],
+                      }),
+                    },
+                  ],
+                }}
+              />
+            )}
+            {seal && (
+              <Animated.View
+                style={{
+                  position: 'absolute',
+                  right: -24,
+                  bottom: 18,
+                  transform: [
+                    {
+                      scale: motion
+                        ? pass.interpolate({
+                            inputRange: [0, 0.45, 0.75, 1],
+                            outputRange: [0, 0, 1.22, 1],
+                          })
+                        : 1,
+                    },
+                    { rotate: alarm ? '14deg' : '-8deg' },
+                  ],
+                }}
+              >
+                <CustodySeal broken={alarm} size={52} />
+              </Animated.View>
+            )}
           </Animated.View>
           <View
             style={{

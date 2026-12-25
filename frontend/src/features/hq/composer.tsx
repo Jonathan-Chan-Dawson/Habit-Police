@@ -569,11 +569,13 @@ export function ComposerPanel() {
 
 export function Composer({
   onReply,
-  focusAnswer = false,
+  focusAnswer = 0,
+  answering = false,
   focused = false,
 }: {
   onReply?: (text: string) => void;
-  focusAnswer?: boolean;
+  focusAnswer?: number;
+  answering?: boolean;
   focused?: boolean;
 }) {
   const {
@@ -842,7 +844,13 @@ export function Composer({
                 : (e) => setHeight(Math.ceil(e.nativeEvent.contentSize.height))
             }
             accessibilityLabel={onReply ? 'Reply to Bean' : (mode?.hint ?? 'Report anything')}
-            placeholder={onReply ? 'Reply to Bean…' : (mode?.hint ?? 'Report anything…')}
+            placeholder={
+              answering
+                ? 'Your answer…'
+                : onReply
+                  ? 'Reply to Bean…'
+                  : (mode?.hint ?? 'Report anything…')
+            }
             placeholderTextColor={colors.muted}
             style={{
               fontSize: 17,

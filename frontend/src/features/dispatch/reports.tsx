@@ -72,9 +72,8 @@ export function Reply() {
       !reply.leads.some((l) => l.id === h.leadId) &&
       !reply.updates.some((u) => u.member.leadId === h.leadId),
   );
-  const escaped =
-    (possible?.kind === 'jail' && possible.stage === 'Jailbreak') ||
-    reply.updates.some((u) => u.event === 'jailbreak');
+  // An old open recovery case is not a new jailbreak.
+  const escaped = !reply.flagged && reply.updates.some((u) => u.event === 'jailbreak');
   const celebrate =
     !!reply.leads.length ||
     reply.updates.some((u) => u.event !== 'jailbreak') ||
@@ -103,7 +102,7 @@ export function Reply() {
           }}
         >
           <Label weight="bold" color={escaped ? '#ff9aaa' : colors.blue} size={12}>
-            {escaped ? 'Officer Bean · Dispatch' : connected ? 'Officer Bean · Live AI' : modeLabel}
+            {escaped ? 'Officer Bean · Dispatch' : connected ? 'Officer Bean · HQ' : modeLabel}
           </Label>
           <Label style={{ lineHeight: 22 }} size={16}>
             {escaped && !reply.flagged
@@ -115,7 +114,9 @@ export function Reply() {
       {!reply.flagged && (
         <>
           {original && <CountReport report={original} />}
-          {possible?.kind === 'jail' && <Recovery suspect={possible} reportId={reply.id} />}
+          {possible?.kind === 'jail' && !reply.updates.some((u) => u.member.id === possible.id) && (
+            <Recovery suspect={possible} reportId={reply.id} />
+          )}
           {reply.updates.length + reply.leads.length > 1 && (
             <Label weight="heavy" color={colors.gold}>
               {reply.updates.length + reply.leads.length} developments

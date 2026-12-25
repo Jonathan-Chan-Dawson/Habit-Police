@@ -64,7 +64,7 @@ export function Conversation({ height }: { height?: number }) {
   const showSteps = useRef(false);
   const [more, setMore] = useState(false);
   const [approval, renew] = useState(newKey);
-  const [custom, customize] = useState(false);
+  const [focusRequest, focusReply] = useState(0);
   const [confirmSave, confirm] = useState(false);
   const [local, setLocal] = useState(false);
   const [showHistory, show] = useState(false);
@@ -154,7 +154,24 @@ export function Conversation({ height }: { height?: number }) {
       askBean(JSON.parse(payload), controller.signal).then(
         (answer) => {
           if (controller.signal.aborted) return;
+          // Some providers return Markdown despite the plain-text reply contract.
+          answer = { ...answer, reply: answer.reply.replace(/\*\*([^*]+)\*\*/g, '$1') };
           const lead = answer.discovery;
+          // A suggestion is not a write. Keep premature confirmation out of chat history too.
+          if (
+            lead &&
+            /\b(?:case opened|opened (?:a |the )?case|(?:added|enlisted|recruited|filed|saved|booked|arrested)\b)/i.test(
+              answer.reply,
+            )
+          ) {
+            answer = {
+              ...answer,
+              reply:
+                lead.kind === 'suspect'
+                  ? 'I see a pattern. Shall we open a case for ' + lead.name + '?'
+                  : lead.name + ' could be good backup. Ready to invite them?',
+            };
+          }
           const spotted =
             lead &&
             cases?.createCharacter &&
@@ -175,7 +192,7 @@ export function Conversation({ height }: { height?: number }) {
           setMore(false);
           confirm(false);
           renew(newKey());
-          customize(false);
+          focusReply(0);
           send('');
           show(false);
         },
@@ -332,6 +349,8 @@ export function Conversation({ height }: { height?: number }) {
           JSON.stringify(proposed.steps.map((v) => v.trim()).filter(Boolean)),
     );
   const primary = roster.find((m) => m.id === people[0]?.id);
+  const compactQuestion = !!question && !offer && !request && (height ?? 700) < 540;
+  const shortAnswers = compactQuestion && !!draft.trim() && !showHistory;
   const choices = question ? [...new Set(answer?.choices?.filter(Boolean))] : [];
   return (
     <View style={{ gap: 8, height }}>
@@ -355,13 +374,13 @@ export function Conversation({ height }: { height?: number }) {
         }}
       >
         <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-          {previous.length || offer ? (
+          {previous.length || offer || compactQuestion ? (
             <Button onPress={() => show(!showHistory)} style={[row, { gap: 5 }]}>
               <Icon name={showHistory ? 'up' : 'history'} size={16} color={colors.blue} />
               <Label color={colors.blue} weight="bold" size={13}>
                 {showHistory
                   ? 'Hide earlier'
-                  : compactOffer
+                  : compactOffer || compactQuestion
                     ? 'See full exchange'
                     : previous.length
                       ? 'Earlier · ' + previous.length
@@ -381,6 +400,25 @@ export function Conversation({ height }: { height?: number }) {
           previous.map(({ note, answer: a }, i) => (
             <View key={i} style={{ gap: 5 }}>
               <Label color={colors.muted}>{directions.get(note) ?? note}</Label>
+              {!draft && !waiting && !isDirection(note) && (
+                <Button
+                  style={[row, { gap: 5, alignSelf: 'flex-start' }]}
+                  onPress={() => {
+                    setDraft(
+                      'Correction to “' +
+                        (note.length > 34 ? note.slice(0, 33) + '…' : note) +
+                        '” — I meant ',
+                    );
+                    show(false);
+                    focusReply((n) => n + 1);
+                  }}
+                >
+                  <Icon name="pencil" color={colors.blue} size={15} />
+                  <Label size={14} color={colors.blue} weight="bold">
+                    Clarify this answer
+                  </Label>
+                </Button>
+              )}
               <Label>
                 {a.reply} {a.question} {a.goal}
               </Label>
@@ -388,7 +426,7 @@ export function Conversation({ height }: { height?: number }) {
           ))}
         {!!visibleNote &&
           !isDirection(visibleNote) &&
-          ((!task && !offer) || showHistory || !!request) && (
+          ((!task && !offer && !compactQuestion) || showHistory || !!request) && (
             <View
               style={{
                 alignSelf: 'flex-end',
@@ -406,7 +444,7 @@ export function Conversation({ height }: { height?: number }) {
           style={spacious ? { alignItems: 'center', gap: 12 } : [row, { alignItems: 'flex-start' }]}
         >
           <Officer
-            size={spacious ? 154 : compactOffer ? 48 : 76}
+            size={spacious ? 154 : compactOffer || compactQuestion ? 48 : 76}
             motion={motion}
             thinking={waiting}
             happy={!question && !error && intent !== 'Listen'}
@@ -415,24 +453,26 @@ export function Conversation({ height }: { height?: number }) {
           <View
             style={{
               flex: spacious ? undefined : 1,
-              padding: compactOffer ? 7 : 13,
+              padding: compactOffer || compactQuestion ? 7 : 13,
               borderRadius: 18,
               borderTopLeftRadius: spacious ? 18 : 4,
               backgroundColor: '#293c59',
               gap: 8,
             }}
           >
-            <Label
-              numberOfLines={compactOffer ? 3 : undefined}
-              size={compactOffer ? 14 : 15}
-              accessibilityLiveRegion="polite"
-            >
-              {waiting
-                ? 'Checking the clues…'
-                : error
-                  ? error + ' Your draft is still here.'
-                  : answer?.reply}
-            </Label>
+            {(!compactQuestion || showHistory) && (
+              <Label
+                numberOfLines={compactOffer ? 3 : undefined}
+                size={compactOffer ? 14 : 15}
+                accessibilityLiveRegion="polite"
+              >
+                {waiting
+                  ? 'Checking the clues…'
+                  : error
+                    ? error + ' Your draft is still here.'
+                    : answer?.reply}
+              </Label>
+            )}
             {!request && !!question && !offer && <Label weight="heavy">{question}</Label>}
           </View>
         </View>
@@ -569,38 +609,60 @@ export function Conversation({ height }: { height?: number }) {
                   )}
                 </View>
               )}
-              {!offer && !draft && !custom && (!!question || !!choices?.length) && (
-                <View style={{ gap: 5 }}>
+              {!offer && !!question && (
+                <View style={[shortAnswers && wrap, { gap: 5 }]}>
                   {choices.map((c, i) => (
                     <Button
                       key={c}
+                      accessibilityLabel={draft.trim() ? 'Add to answer: ' + c : c}
+                      disabled={
+                        !!draft.trim() && (draft.includes(c) || draft.length + c.length + 1 > 5000)
+                      }
                       style={[
                         row,
                         {
-                          paddingHorizontal: 13,
+                          paddingHorizontal: shortAnswers ? 8 : 13,
+                          ...(shortAnswers ? { flexBasis: '48%', flexGrow: 1 } : {}),
                           backgroundColor: '#263855',
                           borderRadius: 13,
                           gap: 10,
                         },
                       ]}
-                      onPress={() => reply(c)}
+                      onPress={() => {
+                        if (!draft.trim()) return reply(c);
+                        // Once the user starts writing, suggestions can only add to the draft.
+                        setDraft(draft.trimEnd() + ' ' + c);
+                        focusReply((n) => n + 1);
+                      }}
                     >
-                      <Label size={14} weight="heavy" color="#c5adff">
-                        {String.fromCharCode(65 + i)}
-                      </Label>
-                      <Label style={{ flex: 1 }} size={15} weight="bold">
+                      {!shortAnswers && (
+                        <Label size={14} weight="heavy" color="#c5adff">
+                          {String.fromCharCode(65 + i)}
+                        </Label>
+                      )}
+                      <Label style={{ flex: 1 }} size={shortAnswers ? 14 : 15} weight="bold">
                         {c}
                       </Label>
-                      <Icon name="right" size={15} color={colors.blue} />
+                      <Icon
+                        name={draft.trim() ? (draft.includes(c) ? 'check' : 'plus') : 'right'}
+                        size={15}
+                        color={colors.blue}
+                      />
                     </Button>
                   ))}
-                  <View style={wrap}>
-                    <Action title="Something else" onPress={() => customize(true)} />
-                    <Action
-                      title="Skip"
-                      onPress={() => reply('Skip this question. Use what you know.')}
-                    />
-                  </View>
+                  {!draft.trim() && (
+                    <View style={wrap}>
+                      <Action
+                        icon="pencil"
+                        title="Other…"
+                        onPress={() => focusReply((n) => n + 1)}
+                      />
+                      <Action
+                        title="Skip"
+                        onPress={() => reply('Skip this question. Use what you know.')}
+                      />
+                    </View>
+                  )}
                 </View>
               )}
 
@@ -660,7 +722,7 @@ export function Conversation({ height }: { height?: number }) {
           )
         )}
       </ScrollView>
-      {answer && !waiting && !error && !request && (
+      {answer && !waiting && !error && !request && !shortAnswers && (
         <>
           {!!chatError && <Label color={colors.gold}>{chatError}</Label>}
           <View style={[row, { justifyContent: 'space-between', gap: 4 }]}>
@@ -673,7 +735,7 @@ export function Conversation({ height }: { height?: number }) {
                 onPress={() => {
                   setMore(false);
                   confirm(false);
-                  customize(true);
+                  focusReply((n) => n + 1);
                   setDraft('What I meant was ');
                 }}
               >
@@ -780,7 +842,9 @@ export function Conversation({ height }: { height?: number }) {
           )}
         </>
       )}
-      {!waiting && !error && <Composer onReply={reply} focusAnswer={custom} />}
+      {!waiting && !error && (
+        <Composer onReply={reply} focusAnswer={focusRequest} answering={!!question} />
+      )}
     </View>
   );
 }
