@@ -87,8 +87,8 @@ export type Lead = {
   days: number;
   count: number;
   announcement: string;
-  firstSeen: string;
-  lastSeen: string;
+  firstSeen: string | null;
+  lastSeen: string | null;
 };
 export type Update = { event: 'contained' | 'closed' | 'jailbreak' | 'rank_up'; member: Member };
 // Everything about one server character that the roster does not carry.
@@ -247,6 +247,7 @@ export type BeanQuestion = {
   history?: { note: string; reply: string; question?: string }[];
 };
 export type Guidance = {
+  discovery?: (ManualCharacter & { quote: string; frequency: string }) | null;
   findings?: { label: string; quote: string }[];
   steps?: string[];
   question?: string;

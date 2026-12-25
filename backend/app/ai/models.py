@@ -31,7 +31,19 @@ class Finding(BaseModel):
     quote: Text = Field(max_length=160)
 
 
+class Discovery(BaseModel):
+    """A read-only invitation. Only the user can submit a character."""
+
+    kind: Literal["suspect", "recruit"]
+    habit: Text = Field(max_length=40)
+    name: Text = Field(max_length=30)
+    portrait_key: Literal["later", "snooze", "cloud", "scroll", "focus", "books", "riff", "strong"]
+    quote: Text = Field(max_length=160, description="Exact user words describing their action")
+    frequency: Text = Field(max_length=100, description="Exact user words showing repetition")
+
+
 class Guidance(BaseModel):
+    discovery: Discovery | None = None
     findings: list[Finding] = Field(default_factory=list, max_length=3)
     steps: list[Annotated[str, Field(max_length=180)]] = Field(default_factory=list, max_length=6)
     question: str = Field(default="", max_length=240)

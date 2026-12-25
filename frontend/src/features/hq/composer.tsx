@@ -29,7 +29,7 @@ export const modes = {
   },
   General: {
     title: 'Smart Bean',
-    detail: 'Talk freely. Bean follows your lead.',
+    detail: 'Bean adapts. Nothing filed.',
     hint: 'Talk to Bean…',
     icon: 'ask',
     accent: colors.blue,
@@ -379,7 +379,8 @@ export function ContextPicker() {
 export function ComposerPanel() {
   const {
     cue,
-    panel,
+    choosingStyle,
+    setChoosingStyle,
     savedChat,
     saveChat,
     chatError,
@@ -398,61 +399,71 @@ export function ComposerPanel() {
   const [deleting, confirmDelete] = useState(false);
   const close = () => setPanel(undefined);
 
-  if (panel === 'Ask Bean')
+  if (choosingStyle)
     return (
       <>
         <View accessibilityRole="radiogroup" style={{ gap: 3 }}>
-          {(Object.keys(modes) as (keyof typeof modes)[]).map((key) => {
-            if (key === 'Report') return null;
-            const m = modes[key],
-              checked = intent === key,
-              detail = m.detail;
-            return (
-              <View key={key}>
-                <Button
-                  accessibilityRole="radio"
-                  aria-checked={checked}
-                  accessibilityLabel={m.title}
-                  accessibilityHint={detail}
-                  onPress={() => {
-                    if (!checked) cue('tick');
-                    setIntent(key);
-                    close();
-                  }}
-                  style={[
-                    row,
-                    {
-                      paddingHorizontal: 10,
-                      paddingVertical: 10,
-                      gap: 11,
-                      borderRadius: 16,
-                      borderWidth: 1,
-                      borderColor: checked ? m.accent + '90' : 'transparent',
-                      backgroundColor: checked ? m.accent + '14' : 'transparent',
-                    },
-                  ]}
-                >
-                  <View
+          {(['General', 'Report', 'Investigate', 'Mission', 'Advice', 'Listen'] as const).map(
+            (key) => {
+              const m = modes[key],
+                checked = (intent ?? 'Report') === key,
+                detail = m.detail;
+              return (
+                <View key={key}>
+                  <Button
+                    accessibilityRole="radio"
+                    aria-checked={checked}
+                    accessibilityLabel={m.title}
+                    accessibilityHint={detail}
+                    onPress={() => {
+                      if (!checked) cue('tick');
+                      if (key === 'Report') {
+                        // Leave the read-only thread intact. The report needs its own explicit send.
+                        setPanel(undefined);
+                        setIntent(undefined);
+                      } else setIntent(key);
+                      setChoosingStyle(false);
+                    }}
                     style={[
-                      center,
-                      { width: 36, height: 36, borderRadius: 12, backgroundColor: m.accent + '19' },
+                      row,
+                      {
+                        paddingHorizontal: 10,
+                        paddingVertical: 10,
+                        gap: 11,
+                        borderRadius: 16,
+                        borderWidth: 1,
+                        borderColor: checked ? m.accent + '90' : 'transparent',
+                        backgroundColor: checked ? m.accent + '14' : 'transparent',
+                      },
                     ]}
                   >
-                    <Icon name={m.icon} size={21} color={m.accent} />
-                  </View>
-                  <View style={{ flex: 1, gap: 1 }}>
-                    <Label weight="heavy" color={checked ? m.accent : colors.paper}>
-                      {m.title}
-                    </Label>
-                    <Label color={colors.muted} size={13}>
-                      {detail}
-                    </Label>
-                  </View>
-                  {checked && <Icon name="check" size={20} color={m.accent} />}
-                </Button>
-              </View>
-            );
-          })}
+                    <View
+                      style={[
+                        center,
+                        {
+                          width: 36,
+                          height: 36,
+                          borderRadius: 12,
+                          backgroundColor: m.accent + '19',
+                        },
+                      ]}
+                    >
+                      <Icon name={m.icon} size={21} color={m.accent} />
+                    </View>
+                    <View style={{ flex: 1, gap: 1 }}>
+                      <Label weight="heavy" color={checked ? m.accent : colors.paper}>
+                        {m.title}
+                      </Label>
+                      <Label color={colors.muted} size={13}>
+                        {detail}
+                      </Label>
+                    </View>
+                    {checked && <Icon name="check" size={20} color={m.accent} />}
+                  </Button>
+                </View>
+              );
+            },
+          )}
         </View>
         {askBean && (savedChat || chatError) && (
           <View
@@ -465,6 +476,7 @@ export function ComposerPanel() {
               disabled={!savedChat || !!draft || !!references.length}
               style={[row, { flex: 1 }]}
               onPress={() => {
+                setChoosingStyle(false);
                 setThread(savedChat!);
                 setIntent(savedChat?.at(-1)?.mode ?? 'General');
                 setPanel('Conversation');
@@ -502,7 +514,7 @@ export function ComposerPanel() {
           />
         )}
         <Label color={colors.muted} size={13} style={{ textAlign: 'center', paddingVertical: 8 }}>
-          {askBean ? 'Live AI · Optional mood · No report' : 'Local chat · No AI requests'}
+          {askBean ? 'Live AI · Only reports update case files' : 'Local chat · No AI requests'}
         </Label>
       </>
     );
@@ -570,6 +582,7 @@ export function Composer({
     setDraft,
     askBean,
     suggestions,
+    setChoosingStyle,
     submit,
     mood,
     setMood,
@@ -580,7 +593,6 @@ export function Composer({
     references,
     setReferences,
     intent,
-    setIntent,
     running,
     onDuty,
     connected,
@@ -593,7 +605,8 @@ export function Composer({
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const { width, fontScale } = useWindowDimensions();
   const mode = intent && modes[intent];
-  const accent = mode?.accent ?? colors.blue;
+  const chosen = mode || modes.Report;
+  const accent = chosen.accent;
   const locked = pending || !!uncertain;
   const disabled = !!busy || pending || !draft.trim();
   const [height, setHeight] = useState(44);
@@ -623,31 +636,26 @@ export function Composer({
   const first = references[0];
   const hour = new Date().getHours();
   const activeCase = onDuty.find((m) => m.kind === 'jail' && m.stage === 'Jailbreak');
-  const actions = first
-    ? ['I noticed…', 'What helped was…']
-    : low
-      ? ['I feel overwhelmed.', 'I’m stuck.']
-      : intent === 'Mission'
-        ? ['I have five minutes.', 'Help me start.']
-        : intent === 'Investigate'
-          ? ['I keep putting it off.', 'I noticed a pattern.']
-          : intent === 'Listen'
-            ? ['I need to vent.', 'I had a hard day.']
-            : intent === 'Advice'
-              ? ['I have five minutes.', 'What else could I try?']
-              : intent
-                ? ['I’m stuck.', 'What can I try?']
-                : running
-                  ? ['I finished early.', 'Something got in the way.']
-                  : mood !== undefined && mood >= 4
-                    ? ['I made progress.', 'I studied.']
-                    : activeCase
-                      ? ['I tried a new approach.', 'I noticed a trigger.']
-                      : hour < 11
-                        ? ['I woke up feeling…', 'I went for a walk.']
-                        : hour >= 20
-                          ? ['I kept scrolling.', 'Today I managed…']
-                          : ['I kept scrolling.', 'I studied.'];
+  const actions = () => {
+    if (intent === 'Listen') return ['I need to vent.', 'I had a hard day.'];
+    if (first?.kind === 'suspect') return ['It happened again.', 'I resisted it.'];
+    if (first?.kind === 'recruit') return ['I practiced today.', 'What helped was…'];
+    if (first?.kind === 'mission' || (running && intent === 'General'))
+      return ['I made progress.', 'I got stuck.'];
+    if (first) return ['I noticed…', 'What changed was…'];
+    if (low) return ['I feel overwhelmed.', 'I’m stuck.'];
+    if (intent === 'Mission') return ['I have five minutes.', 'Help me start.'];
+    if (intent === 'Investigate') return ['I keep putting it off.', 'I noticed a pattern.'];
+
+    if (intent === 'Advice') return ['I have five minutes.', 'What else could I try?'];
+    if (activeCase) return ['I tried again.', 'I noticed a trigger.'];
+    if (mood !== undefined && mood >= 4) return ['I made progress.', 'I kept it up!'];
+    if (intent) return ['I’m stuck.', 'I made progress.', 'I have five minutes.'];
+    if (running) return ['I finished early.', 'Something got in the way.'];
+    return hour < 11
+      ? ['I woke up feeling…', 'I went for a walk.']
+      : ['I kept scrolling.', 'Today I managed…'];
+  };
   const showPrompts =
     !focused &&
     !onReply &&
@@ -666,27 +674,23 @@ export function Composer({
         : mockAI
           ? 'Mock report'
           : 'Saves to your case files';
-  const picker = mode ? (
+  const picker = (
     <Button
       disabled={locked}
-      accessibilityLabel={'Chat style, ' + mode.title}
+      accessibilityLabel={'Chat style, ' + chosen.title}
       onPress={() => {
         Keyboard.dismiss();
         cue('tick');
-        setPanel('Ask Bean');
+        setChoosingStyle(true);
       }}
       style={[row, { gap: 5, paddingHorizontal: 6, flexShrink: 1 }]}
     >
-      <Icon name={mode.icon} color={accent} size={16} />
+      <Icon name={chosen.icon} color={accent} size={16} />
       <Label weight="bold" size={14} style={{ flexShrink: 1 }} color={accent}>
-        {mode.title}
+        {chosen.title}
       </Label>
       <Icon name="down" size={14} color={accent} />
     </Button>
-  ) : (
-    <Label size={13} style={{ paddingLeft: 7, flexShrink: 1 }} color={colors.muted}>
-      {status}
-    </Label>
   );
   useLayoutEffect(() => {
     if (focusAnswer) input.current?.focus();
@@ -704,56 +708,6 @@ export function Composer({
           backgroundColor: '#21314a',
         }}
       >
-        {!onReply && (
-          <View
-            accessibilityRole="radiogroup"
-            style={[row, { backgroundColor: '#131e31', gap: 3, padding: 3, borderRadius: 16 }]}
-          >
-            {(['Report', 'Ask Bean'] as const).map((title, i) => {
-              const checked = i ? !!intent : !intent;
-              const tint = i ? colors.blue : colors.gold;
-              return (
-                <Button
-                  key={title}
-                  accessibilityRole="radio"
-                  aria-checked={checked}
-                  accessibilityLabel={title}
-                  disabled={locked}
-                  onPress={() => {
-                    if (checked) return;
-                    cue('tick');
-                    if (focused) setPanel(undefined);
-                    setIntent(i ? 'General' : undefined);
-                  }}
-                  style={[
-                    row,
-                    center,
-                    {
-                      flex: 1,
-                      gap: 6,
-                      borderRadius: 13,
-                      backgroundColor: checked ? tint + '24' : 'transparent',
-                    },
-                  ]}
-                >
-                  <Icon
-                    name={i ? 'ask' : 'missions'}
-                    size={18}
-                    color={checked ? tint : colors.muted}
-                  />
-                  <Label
-                    size={15}
-                    style={{ flexShrink: 1 }}
-                    weight="heavy"
-                    color={checked ? tint : colors.muted}
-                  >
-                    {title}
-                  </Label>
-                </Button>
-              );
-            })}
-          </View>
-        )}
         <MoodPicker
           mode={picker}
           value={mood}
@@ -765,8 +719,17 @@ export function Composer({
             }
           }}
           disabled={locked}
-          expandedByDefault={!intent && !focused}
+          expandedByDefault={!onReply && !focused}
         />
+        {(!intent || (!onReply && (!connected || visitorActive))) && (
+          <Label
+            size={13}
+            color={!intent ? colors.gold : colors.muted}
+            style={{ paddingHorizontal: 6 }}
+          >
+            {status}
+          </Label>
+        )}
         {!!failure && (
           <Label accessibilityRole="alert" size={14} color={colors.gold}>
             {failure}
@@ -943,37 +906,39 @@ export function Composer({
             {draft.length}/5000
           </Label>
         )}
+        {showPrompts && (
+          <View style={[row, center, { gap: 5 }]}>
+            {actions()
+              .slice(0, width >= 420 ? 3 : 2)
+              .map((label) => (
+                <Button
+                  key={label}
+                  onPress={() => {
+                    setDraft(label);
+                    input.current?.focus();
+                  }}
+                  style={[
+                    row,
+                    center,
+                    {
+                      flexShrink: 1,
+                      gap: 4,
+                      paddingHorizontal: width < 370 ? 6 : 10,
+                      borderRadius: 17,
+                      backgroundColor: '#18263d',
+                      maxWidth: '49%',
+                    },
+                  ]}
+                >
+                  <Icon name="pencil" color={colors.blue} size={14} />
+                  <Label size={13} weight="bold" style={{ flexShrink: 1, textAlign: 'center' }}>
+                    {label}
+                  </Label>
+                </Button>
+              ))}
+          </View>
+        )}
       </View>
-      {showPrompts && (
-        <View style={[row, center, { gap: 5 }]}>
-          {actions.map((label, i) => (
-            <Button
-              key={label}
-              onPress={() => {
-                setDraft(label);
-                input.current?.focus();
-              }}
-              style={[
-                row,
-                center,
-                {
-                  flexShrink: 1,
-                  gap: 4,
-                  paddingHorizontal: width < 370 ? 6 : 10,
-                  borderRadius: 17,
-                  backgroundColor: '#202e46',
-                  maxWidth: '49%',
-                },
-              ]}
-            >
-              <Icon name={i ? 'idea' : 'ask'} color={i ? colors.gold : colors.blue} size={16} />
-              <Label size={13} weight="bold" style={{ flexShrink: 1, textAlign: 'center' }}>
-                {label}
-              </Label>
-            </Button>
-          ))}
-        </View>
-      )}
     </View>
   );
 }

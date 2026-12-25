@@ -1,4 +1,4 @@
-import { LeadCard } from '../characters/lead-card';
+import { LeadCard, DiscoveryOffer } from '../characters/lead-card';
 import { useEffect, useState } from 'react';
 import { TextInput, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/art/symbols';
@@ -6,12 +6,11 @@ import { Officer } from '@/components/art/officer';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
 import { explain, newKey } from '@/services/connected';
-import { CasePortrait } from '../characters/identity';
-import { planFor, operationName, tomorrowMorning } from '@/services/attempt';
+import { planFor, tomorrowMorning } from '@/services/attempt';
 import { missionDraft, observations, sensitive, support, suggestion } from '@/services/guidance';
 import { Composer, modes } from './composer';
 import { Action, wrap, fieldStyle } from '../missions/mission-editor';
-import { resultLabel } from '../missions/mission-card';
+import { MissionBrief, resultLabel } from '../missions/mission-card';
 import { useSession } from '../session';
 
 // Actions sent to the model guide the exchange but are never user observations.
@@ -32,6 +31,7 @@ export function Conversation({ height }: { height?: number }) {
     panel,
     motion,
     askBean,
+    cases,
     reply: receipt,
     cue,
     intent,
@@ -61,7 +61,6 @@ export function Conversation({ height }: { height?: number }) {
     caseFailure,
   } = useSession();
   const [more, setMore] = useState(false);
-  const [details, expand] = useState(false);
   const [approval, renew] = useState(newKey);
   const [custom, customize] = useState(false);
   const [confirmSave, confirm] = useState(false);
@@ -153,7 +152,15 @@ export function Conversation({ height }: { height?: number }) {
       askBean(JSON.parse(payload), controller.signal).then(
         (answer) => {
           if (controller.signal.aborted) return;
-          cue('reply');
+          const lead = answer.discovery;
+          const spotted =
+            lead &&
+            cases?.createCharacter &&
+            !patternLead &&
+            (intent === 'Investigate' || intent === 'General') &&
+            !isDirection(request) &&
+            !data?.members.some((m) => m.habit.toLowerCase() === lead.habit.toLowerCase());
+          cue(spotted ? (lead.kind === 'suspect' ? 'clue' : 'worked') : 'reply');
           if (!allowQuestion || intent === 'Listen')
             answer = { ...answer, question: '', choices: [] };
           // Some providers echo the question at the end of the acknowledgment.
@@ -163,8 +170,8 @@ export function Conversation({ height }: { height?: number }) {
           }
           setThread((old) => [...old, { mode: intent, note: request, answer }].slice(-6));
           setDraft('');
-          expand(false);
           setMore(false);
+          confirm(false);
           renew(newKey());
           customize(false);
           send('');
@@ -179,7 +186,47 @@ export function Conversation({ height }: { height?: number }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [askBean, cue, intent, local, payload, request, setDraft, setThread, waiting, allowQuestion]);
+  }, [
+    askBean,
+    cue,
+    intent,
+    local,
+    payload,
+    request,
+    setDraft,
+    setThread,
+    waiting,
+    allowQuestion,
+    cases,
+    patternLead,
+    data?.members,
+  ]);
+  // The blue shortcut opens a conversation without submitting an existing HQ draft.
+  if (panel === 'Bean chat' && !last && !request && !local) {
+    return (
+      <View style={{ height, gap: 10 }}>
+        <ScrollView
+          contentContainerStyle={{
+            flexGrow: 1,
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 12,
+          }}
+        >
+          <Officer size={Math.min(220, (height ?? 520) * 0.38)} happy motion={motion} />
+          <Label weight="heavy" size={19} style={{ textAlign: 'center' }}>
+            {intent === 'Investigate'
+              ? 'What keeps happening, Detective?'
+              : 'What’s on your mind, Detective?'}
+          </Label>
+          <Label size={13} color={colors.muted}>
+            {askBean ? 'AI chat · Nothing filed' : 'Local guide · Nothing filed'}
+          </Label>
+        </ScrollView>
+        <Composer onReply={askBean ? reply : () => setPanel('Conversation')} />
+      </View>
+    );
+  }
   if (!askBean || local || !intent) return <LocalConversation />;
   if (guarded)
     return (
@@ -216,16 +263,45 @@ export function Conversation({ height }: { height?: number }) {
     send(text.trim());
   }
   const answer = last?.answer;
+  const candidate = answer?.discovery;
+  const offer =
+    candidate &&
+    cases?.createCharacter &&
+    !patternLead &&
+    !draft &&
+    !request &&
+    (intent === 'General' || intent === 'Investigate') &&
+    last.mode === intent &&
+    !isDirection(last.note) &&
+    !data?.members.some((m) => m.habit.toLowerCase() === candidate.habit.toLowerCase())
+      ? candidate
+      : undefined;
+  const compactOffer = !!offer && !showHistory && (height ?? 700) < 610;
   const visibleNote = request || last?.note || '';
   const reportText = thread
     .map((t) => t.note)
     .filter((note) => !isDirection(note))
     .join('\n')
     .slice(0, 5000);
+  // Only suggest a draft. The user still reviews the exact text and taps Send report.
+  const suggestReport =
+    intent === 'General' &&
+    last?.mode === 'General' &&
+    !/[?]/.test(last.note) &&
+    /\bI (?:just |finally )?(?:practiced|did|finished|completed|studied|resisted|went|read|skipped|spent|stayed|kept|worked|managed|made progress)\b/i.test(
+      last.note,
+    );
+  function reviewReport(text: string) {
+    setDraft(text);
+    setIntent(undefined);
+    setPanel(undefined);
+  }
   const listening = intent === 'Listen';
   const spacious =
     (height ?? 0) > 530 &&
-    (waiting || listening || (!answer?.goal && !answer?.question && !answer?.findings?.length));
+    (waiting ||
+      listening ||
+      (!offer && !answer?.goal && !answer?.question && !answer?.findings?.length));
   const findings = answer?.findings?.filter((f) =>
     thread.some((t) => !isDirection(t.note) && t.note.includes(f.quote)),
   );
@@ -236,7 +312,6 @@ export function Conversation({ height }: { height?: number }) {
   const proposed = task
     ? {
         ...planFor(task, people, answer.steps),
-        name: operationName(task),
         when,
         minutes:
           /\b\d+[- ]seconds?\b/i.test(task) && !/\b\d+[- ]min/i.test(task) ? 0 : answer.minutes,
@@ -270,11 +345,17 @@ export function Conversation({ height }: { height?: number }) {
         }}
       >
         <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-          {previous.length ? (
+          {previous.length || offer ? (
             <Button onPress={() => show(!showHistory)} style={[row, { gap: 5 }]}>
               <Icon name={showHistory ? 'up' : 'history'} size={16} color={colors.blue} />
               <Label color={colors.blue} weight="bold" size={13}>
-                {showHistory ? 'Hide earlier' : 'Earlier · ' + previous.length}
+                {showHistory
+                  ? 'Hide earlier'
+                  : compactOffer
+                    ? 'See full exchange'
+                    : previous.length
+                      ? 'Earlier · ' + previous.length
+                      : 'Your note'}
               </Label>
             </Button>
           ) : (
@@ -295,47 +376,54 @@ export function Conversation({ height }: { height?: number }) {
               </Label>
             </View>
           ))}
-        {!!visibleNote && !isDirection(visibleNote) && (!task || showHistory || !!request) && (
-          <View
-            style={{
-              alignSelf: 'flex-end',
-              maxWidth: '90%',
-              backgroundColor: '#314f71',
-              borderRadius: 18,
-              borderBottomRightRadius: 4,
-              padding: 12,
-            }}
-          >
-            <Label numberOfLines={showHistory ? undefined : 3}>{visibleNote}</Label>
-          </View>
-        )}
+        {!!visibleNote &&
+          !isDirection(visibleNote) &&
+          ((!task && !offer) || showHistory || !!request) && (
+            <View
+              style={{
+                alignSelf: 'flex-end',
+                maxWidth: '90%',
+                backgroundColor: '#314f71',
+                borderRadius: 18,
+                borderBottomRightRadius: 4,
+                padding: 12,
+              }}
+            >
+              <Label numberOfLines={showHistory ? undefined : 3}>{visibleNote}</Label>
+            </View>
+          )}
         <View
           style={spacious ? { alignItems: 'center', gap: 12 } : [row, { alignItems: 'flex-start' }]}
         >
           <Officer
-            size={spacious ? 154 : 76}
+            size={spacious ? 154 : compactOffer ? 48 : 76}
             motion={motion}
             thinking={waiting}
             happy={!question && !error && intent !== 'Listen'}
+            reaction={offer ? 'stars' : undefined}
           />
           <View
             style={{
               flex: spacious ? undefined : 1,
-              padding: 13,
+              padding: compactOffer ? 7 : 13,
               borderRadius: 18,
               borderTopLeftRadius: spacious ? 18 : 4,
               backgroundColor: '#293c59',
               gap: 8,
             }}
           >
-            <Label size={15} accessibilityLiveRegion="polite">
+            <Label
+              numberOfLines={compactOffer ? 3 : undefined}
+              size={compactOffer ? 14 : 15}
+              accessibilityLiveRegion="polite"
+            >
               {waiting
                 ? 'Checking the clues…'
                 : error
                   ? error + ' Your draft is still here.'
                   : answer?.reply}
             </Label>
-            {!request && !!question && <Label weight="heavy">{question}</Label>}
+            {!request && !!question && !offer && <Label weight="heavy">{question}</Label>}
           </View>
         </View>
         {error ? (
@@ -347,7 +435,22 @@ export function Conversation({ height }: { height?: number }) {
           !waiting &&
           answer && (
             <>
-              {last.mode === 'Investigate' && !question && !!findings?.length && (
+              {offer && (
+                <DiscoveryOffer
+                  compact={compactOffer}
+                  offer={offer}
+                  onDismiss={() =>
+                    setThread((old) =>
+                      old.map((turn) =>
+                        turn === last
+                          ? { ...turn, answer: { ...turn.answer, discovery: null } }
+                          : turn,
+                      ),
+                    )
+                  }
+                />
+              )}
+              {!offer && last.mode === 'Investigate' && !question && !!findings?.length && (
                 <View
                   style={{ gap: 6, borderLeftWidth: 3, borderColor: colors.gold, paddingLeft: 12 }}
                 >
@@ -366,41 +469,9 @@ export function Conversation({ height }: { height?: number }) {
                   ))}
                 </View>
               )}
-              {proposed && (
-                <View
-                  style={{
-                    gap: 8,
-                    padding: 11,
-                    borderRadius: 18,
-                    backgroundColor: '#25334b',
-                    borderColor: '#806a40',
-                    borderWidth: 1,
-                  }}
-                >
-                  <View style={row}>
-                    {primary ? (
-                      <CasePortrait member={primary} size={42} />
-                    ) : (
-                      <Icon name="target" color={colors.gold} size={27} />
-                    )}
-                    <View style={{ flex: 1 }}>
-                      <Label weight="heavy" color={colors.gold} size={17}>
-                        {proposed.name}
-                      </Label>
-                      <Label color={colors.muted} size={13}>
-                        {primary?.name ?? 'Personal'} ·{' '}
-                        {proposed.minutes ? proposed.minutes + ' min' : 'Untimed'}
-                      </Label>
-                    </View>
-                  </View>
-                  {!!when && (
-                    <Label color={colors.blue} size={14}>
-                      Tomorrow · 9 AM local
-                    </Label>
-                  )}
-                  <Label weight="bold" size={16}>
-                    {proposed.objective}
-                  </Label>
+              {!offer && proposed && (
+                <View style={{ gap: 10 }}>
+                  <MissionBrief plan={proposed} member={primary} />
                   {caseFailure?.id === 'approve' && (
                     <Label color={colors.gold}>{caseFailure.text}</Label>
                   )}
@@ -412,70 +483,66 @@ export function Conversation({ height }: { height?: number }) {
                     />
                   ) : (
                     <>
-                      <View style={wrap}>
-                        {when ? (
-                          <Action
-                            primary
-                            title="Review schedule"
-                            onPress={() => editPlan(proposed)}
-                          />
-                        ) : running && !!proposed.minutes ? (
-                          <Action
-                            title="View running timer"
-                            onPress={() => openMission(running.id)}
-                          />
-                        ) : (
-                          <Action
-                            primary
-                            title="Start mission"
-                            disabled={!!busy || !!uncertain}
-                            onPress={() => storePlan(proposed, true, approval)}
-                          />
-                        )}
-                        {!when && <Action title="Edit" onPress={() => editPlan(proposed)} />}
+                      {when ? (
                         <Action
-                          title={when ? 'Schedule' : 'Later'}
-                          disabled={!!busy || !!uncertain}
-                          onPress={() => storePlan(proposed, false, approval)}
+                          primary
+                          title="Review schedule"
+                          onPress={() => editPlan(proposed)}
                         />
-                      </View>
-                      {!draft && (
+                      ) : running && proposed.minutes > 0 ? (
+                        <Action
+                          primary
+                          title="View running timer"
+                          onPress={() => openMission(running.id)}
+                        />
+                      ) : (
+                        <Action
+                          primary
+                          title="Start mission"
+                          disabled={!!busy || !!uncertain}
+                          onPress={() => storePlan(proposed, true, approval)}
+                        />
+                      )}
+                      <View style={[wrap, { justifyContent: 'space-around', gap: 4 }]}>
+                        {!when && (
+                          <Button style={[row, { gap: 5 }]} onPress={() => editPlan(proposed)}>
+                            <Icon name="pencil" size={16} color={colors.blue} />
+                            <Label size={14} weight="bold" color={colors.blue}>
+                              Edit
+                            </Label>
+                          </Button>
+                        )}
                         <Button
-                          style={[row, center]}
-                          disabled={!!busy}
-                          onPress={() => {
-                            setIntent('Mission');
-                            reply('Give me another approach to this goal.');
-                          }}
+                          disabled={!!busy || !!uncertain}
+                          style={[row, { gap: 5 }]}
+                          onPress={() => storePlan(proposed, false, approval)}
                         >
-                          <Label weight="bold" color={colors.blue}>
-                            Another idea
+                          <Icon name={when ? 'calendar' : 'bookmark'} size={16} color="#78e4c7" />
+                          <Label size={14} weight="bold" color="#78e4c7">
+                            {when ? 'Schedule' : 'Save for later'}
                           </Label>
                         </Button>
-                      )}
+                        {!draft && (
+                          <Button
+                            disabled={!!busy}
+                            style={[row, { gap: 5 }]}
+                            onPress={() => {
+                              setIntent('Mission');
+                              reply('Give me another approach to this goal.');
+                            }}
+                          >
+                            <Icon name="idea" size={17} color={colors.gold} />
+                            <Label size={14} weight="bold" color={colors.gold}>
+                              Another idea
+                            </Label>
+                          </Button>
+                        )}
+                      </View>
                     </>
                   )}
-                  {!!proposed.steps.length && (
-                    <Button
-                      accessibilityState={{ expanded: details }}
-                      style={row}
-                      onPress={() => expand(!details)}
-                    >
-                      <Icon name={details ? 'up' : 'down'} size={15} color={colors.blue} />
-                      <Label weight="bold" color={colors.blue}>
-                        {proposed.steps.length} steps
-                      </Label>
-                    </Button>
-                  )}
-                  {details &&
-                    proposed.steps.map((text, i) => (
-                      <Label key={i} size={14}>
-                        {i + 1}. {text}
-                      </Label>
-                    ))}
                 </View>
               )}
-              {!draft && !custom && (!!question || !!choices?.length) && (
+              {!offer && !draft && !custom && (!!question || !!choices?.length) && (
                 <View style={{ gap: 5 }}>
                   {choices.map((c, i) => (
                     <Button
@@ -513,111 +580,179 @@ export function Conversation({ height }: { height?: number }) {
               {!draft && !task && !question && intent === 'Investigate' && patternLead && (
                 <LeadCard lead={patternLead} />
               )}
-              {!draft && !question && (
+              {!offer && !draft && !question && !task && intent !== 'Listen' && (
                 <View style={wrap}>
-                  {!task && !question && intent !== 'Listen' && (
-                    <Action
-                      title="Explore further"
-                      onPress={() => {
-                        setIntent('Investigate');
-                        reply('Ask me one helpful follow-up question about this.');
-                      }}
-                    />
-                  )}
-                  {!task && intent !== 'Listen' && (
-                    <Action
-                      title="Make a mission"
-                      onPress={() => {
-                        setIntent('Mission');
-                        reply('Turn this into one practical mission.');
-                      }}
-                    />
-                  )}
-                  <Action
-                    title="Let me clarify"
+                  <Button
+                    style={[
+                      row,
+                      {
+                        gap: 5,
+                        paddingHorizontal: 10,
+                        borderRadius: 13,
+                        backgroundColor: '#c5adff14',
+                      },
+                    ]}
                     onPress={() => {
-                      customize(true);
-                      setDraft('What I meant was ');
+                      setIntent('Investigate');
+                      reply('Ask me one helpful follow-up question about this.');
                     }}
-                  />
+                  >
+                    <Icon name="search" size={16} color="#c5adff" />
+                    <Label color="#c5adff" weight="bold" size={14}>
+                      Explore further
+                    </Label>
+                  </Button>
+                  <Button
+                    style={[
+                      row,
+                      {
+                        gap: 5,
+                        paddingHorizontal: 10,
+                        borderRadius: 13,
+                        backgroundColor: colors.gold + '13',
+                      },
+                    ]}
+                    onPress={() => {
+                      if (suggestReport) return reviewReport(last.note);
+                      setIntent('Mission');
+                      reply('Turn this into one practical mission.');
+                    }}
+                  >
+                    <Icon
+                      name={suggestReport ? 'missions' : 'target'}
+                      size={16}
+                      color={colors.gold}
+                    />
+                    <Label color={colors.gold} weight="bold" size={14}>
+                      {suggestReport ? 'Draft report' : 'Make a mission'}
+                    </Label>
+                  </Button>
                 </View>
-              )}
-              {!!chatError && <Label color={colors.gold}>{chatError}</Label>}
-              <Button
-                style={[row, { alignSelf: 'center' }]}
-                accessibilityState={{ expanded: more }}
-                onPress={() => setMore(!more)}
-              >
-                <Icon name={more ? 'up' : 'down'} size={15} color={colors.muted} />
-                <Label size={14} color={colors.muted}>
-                  Chat options
-                </Label>
-              </Button>
-              {more && (
-                <>
-                  {confirmSave && (
-                    <View
-                      style={{ gap: 8, backgroundColor: colors.ink, padding: 12, borderRadius: 16 }}
-                    >
-                      <Label weight="heavy">Keep a copy on this device?</Label>
-                      <Label size={14} color={colors.muted}>
-                        The last six exchanges may include personal details. Anyone using this
-                        profile can read them. Saving replaces the previous copy.
-                      </Label>
-                      <View style={wrap}>
-                        <Action
-                          title="Save copy"
-                          primary
-                          onPress={() => {
-                            confirm(false);
-                            void saveChat(thread);
-                          }}
-                        />
-                        <Action title="Cancel" onPress={() => confirm(false)} />
-                      </View>
-                    </View>
-                  )}
-                  <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-                    <Button
-                      style={row}
-                      onPress={() => {
-                        setThread([]);
-                        setReferences([]);
-                        setPanel(undefined);
-                      }}
-                    >
-                      <Label color={colors.muted} size={14}>
-                        New chat
-                      </Label>
-                    </Button>
-                    <Button disabled={thread === savedChat} onPress={() => confirm(!confirmSave)}>
-                      <Label color={colors.blue} size={14}>
-                        {thread === savedChat ? 'Saved' : 'Save chat'}
-                      </Label>
-                    </Button>
-                    {!draft && !!reportText && (
-                      <Button
-                        style={row}
-                        onPress={() => {
-                          setDraft(reportText);
-                          setIntent(undefined);
-                          setReferences([]);
-                          setPanel(undefined);
-                        }}
-                      >
-                        <Icon name="missions" size={16} color={colors.gold} />
-                        <Label size={14} color={colors.gold} weight="bold">
-                          Review & file
-                        </Label>
-                      </Button>
-                    )}
-                  </View>
-                </>
               )}
             </>
           )
         )}
       </ScrollView>
+      {answer && !waiting && !error && !request && (
+        <>
+          {!!chatError && <Label color={colors.gold}>{chatError}</Label>}
+          <View style={[row, { justifyContent: 'space-between', gap: 4 }]}>
+            {!draft ? (
+              <Button
+                style={[
+                  row,
+                  { gap: 6, paddingHorizontal: 10, backgroundColor: '#c5adff14', borderRadius: 14 },
+                ]}
+                onPress={() => {
+                  setMore(false);
+                  confirm(false);
+                  customize(true);
+                  setDraft('What I meant was ');
+                }}
+              >
+                <Icon name="pencil" size={17} color="#c5adff" />
+                <Label weight="bold" color="#d3beff" size={14}>
+                  Clarify
+                </Label>
+              </Button>
+            ) : (
+              <View />
+            )}
+            <Button
+              style={[row, { gap: 6, paddingHorizontal: 8 }]}
+              accessibilityState={{ expanded: more }}
+              onPress={() => {
+                confirm(false);
+                setMore(!more);
+              }}
+            >
+              <Icon name="ask" size={17} color={colors.blue} />
+              <Label weight="bold" size={14} color={colors.blue}>
+                Manage chat
+              </Label>
+              <Icon name={more ? 'down' : 'up'} size={16} color={colors.blue} />
+            </Button>
+          </View>
+          {more && (
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              style={{
+                flexGrow: 0,
+                maxHeight: Math.max(88, (height ?? 600) * 0.42),
+                borderRadius: 16,
+                backgroundColor: colors.ink,
+              }}
+            >
+              {confirmSave && (
+                <View
+                  style={{ gap: 8, backgroundColor: colors.ink, padding: 12, borderRadius: 16 }}
+                >
+                  <Label weight="heavy">Keep a copy on this device?</Label>
+                  <Label size={14} color={colors.muted}>
+                    The last six exchanges may include personal details. Anyone using this profile
+                    can read them. Saving replaces the previous copy.
+                  </Label>
+                  <View style={wrap}>
+                    <Action
+                      title="Save copy"
+                      primary
+                      onPress={() => {
+                        confirm(false);
+                        setMore(false);
+                        void saveChat(thread);
+                      }}
+                    />
+                    <Action title="Cancel" onPress={() => confirm(false)} />
+                  </View>
+                </View>
+              )}
+
+              {!confirmSave && (
+                <View style={[row, { gap: 3, padding: 6 }]}>
+                  <Button
+                    style={[center, { flex: 1, gap: 4, minHeight: 56 }]}
+                    onPress={() => {
+                      setThread([]);
+                      setReferences([]);
+                      setPanel(undefined);
+                    }}
+                  >
+                    <Icon name="plus" size={19} color="#79e3ca" />
+                    <Label weight="bold" size={13} color="#79e3ca">
+                      New chat
+                    </Label>
+                  </Button>
+                  <Button
+                    style={[center, { flex: 1, gap: 4, minHeight: 56 }]}
+                    disabled={thread === savedChat}
+                    onPress={() => confirm(true)}
+                  >
+                    <Icon
+                      name={thread === savedChat ? 'check' : 'history'}
+                      size={19}
+                      color={colors.blue}
+                    />
+                    <Label weight="bold" size={13} color={colors.blue}>
+                      {thread === savedChat ? 'Saved' : 'Save chat'}
+                    </Label>
+                  </Button>
+                  {!draft && !!reportText && (
+                    <Button
+                      style={[center, { flex: 1.2, gap: 4, minHeight: 56 }]}
+                      onPress={() => reviewReport(reportText)}
+                    >
+                      <Icon name="missions" size={19} color={colors.gold} />
+                      <Label weight="bold" size={13} color={colors.gold}>
+                        Review & file
+                      </Label>
+                    </Button>
+                  )}
+                </View>
+              )}
+            </ScrollView>
+          )}
+        </>
+      )}
       {!waiting && !error && <Composer onReply={reply} focusAnswer={custom} />}
     </View>
   );
@@ -644,7 +779,7 @@ function LocalConversation() {
   const [deeper, explore] = useState(false);
   const stop = () => {
     cue('exit');
-    setIntent(undefined);
+    setIntent('General');
     setPanel(undefined);
   };
   const report = data?.reports.find(

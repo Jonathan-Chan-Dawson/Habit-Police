@@ -1,14 +1,86 @@
 import { router } from 'expo-router';
-import { Spotlight } from './update-card';
+import { Spotlight, IdentityStrip, EventBean } from './update-card';
 import { ActivityIndicator, View } from 'react-native';
 import { useState } from 'react';
 import { Icon, Insignia } from '@/components/art/symbols';
 import { ConfirmDialog, Button, Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { useSession } from '@/features/session';
-import type { Lead, Member } from '@/services/precinct';
+import type { Lead, Member, Guidance } from '@/services/precinct';
 
-/** A habit with enough evidence. The user decides whether it becomes a character. */
+/** Ask Bean stays read-only until this invitation is accepted. */
+export function DiscoveryOffer({
+  offer,
+  compact,
+  onDismiss,
+}: {
+  compact: boolean;
+  offer: NonNullable<Guidance['discovery']>;
+  onDismiss: () => void;
+}) {
+  const { motion, createCharacter, busy, uncertain, caseFailure } = useSession();
+  const accent = offer.kind === 'suspect' ? colors.gold : palette.academy.accent;
+  return (
+    <View
+      style={{
+        gap: 9,
+        padding: 10,
+        borderRadius: 18,
+        backgroundColor: colors.ink,
+        borderColor: accent + '65',
+        borderWidth: 1,
+      }}
+    >
+      <IdentityStrip
+        kind={offer.kind === 'suspect' ? 'jail' : 'academy'}
+        face={offer.portrait_key}
+        title={offer.kind === 'suspect' ? 'Suspect spotted' : 'Recruit spotted'}
+        name={offer.name}
+        habit={offer.habit}
+        motion={motion}
+      />
+      {!compact && (
+        <>
+          <Label numberOfLines={2} size={14} color={colors.muted}>
+            “{offer.quote}”
+            {!offer.quote.includes(offer.frequency) && ' · “' + offer.frequency + '”'}
+          </Label>
+          <Label size={14}>
+            Add to {offer.kind === 'suspect' ? 'Jail' : 'the Academy'}? No report will be filed.
+          </Label>
+        </>
+      )}
+      <View style={row}>
+        <Button
+          disabled={!!busy || !!uncertain}
+          style={[center, { flex: 1, backgroundColor: accent, borderRadius: 13 }]}
+          onPress={() => {
+            // Send only the same fields as manual creation. No chat text or practice credit.
+            const { kind, habit, name, portrait_key } = offer;
+            void createCharacter({ kind, habit, name, portrait_key });
+          }}
+        >
+          <Label weight="heavy" color={colors.ink}>
+            {busy === 'create-character'
+              ? 'Adding…'
+              : offer.kind === 'suspect'
+                ? 'Add suspect'
+                : 'Add recruit'}
+          </Label>
+        </Button>
+        <Button disabled={!!busy} style={[center, { paddingHorizontal: 10 }]} onPress={onDismiss}>
+          <Label color={colors.muted} weight="bold">
+            Not now
+          </Label>
+        </Button>
+      </View>
+      {caseFailure?.id === 'create-character' && (
+        <Label color={colors.gold}>{caseFailure.text}</Label>
+      )}
+    </View>
+  );
+}
+
 export function PatternCheck({ lead }: { lead: Lead }) {
   const { confirmPattern, busy, caseFailure } = useSession();
   const [open, toggle] = useState(false);
@@ -18,7 +90,11 @@ export function PatternCheck({ lead }: { lead: Lead }) {
       <Button style={row} onPress={() => toggle(!open)} accessibilityState={{ expanded: open }}>
         <Icon name="search" size={17} color={color} />
         <Label style={{ flex: 1 }} color={color} weight="bold" size={14}>
-          {open ? 'Does this happen regularly?' : 'More than a one-off?'}
+          {open
+            ? 'Does this happen regularly?'
+            : lead.kind === 'bad'
+              ? 'Happens often? Unlock a suspect'
+              : 'Practice regularly? Unlock a recruit'}
         </Label>
         <Icon name={open ? 'up' : 'down'} size={16} color={color} />
       </Button>
@@ -173,10 +249,11 @@ export function LeadCard({ lead, onOpen }: { lead: Lead; onOpen?: () => void }) 
 
 export function Reveal({ member, onOpen }: { member: Member; onOpen?: () => void }) {
   const theme = palette[member.kind];
-  const { motion } = useSession();
+  const { motion, panel } = useSession();
 
   return (
     <View accessibilityLiveRegion="polite" style={[center, { gap: 12 }]}>
+      {panel === 'Discovery' && <EventBean event={member.kind === 'jail' ? 'wanted' : 'arrival'} />}
       <Spotlight
         member={member}
         event={member.kind === 'jail' ? 'wanted' : 'arrival'}

@@ -96,13 +96,13 @@ export function Reply() {
           style={{
             flex: 1,
             gap: 5,
-            backgroundColor: '#293c59',
+            backgroundColor: escaped && !reply.flagged ? '#572036' : '#293c59',
             borderRadius: 18,
             borderTopLeftRadius: 4,
             padding: 14,
           }}
         >
-          <Label weight="bold" color={colors.blue} size={12}>
+          <Label weight="bold" color={escaped ? '#ff9aaa' : colors.blue} size={12}>
             {escaped ? 'Officer Bean · Dispatch' : connected ? 'Officer Bean · Live AI' : modeLabel}
           </Label>
           <Label style={{ lineHeight: 22 }} size={16}>

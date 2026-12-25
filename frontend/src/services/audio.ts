@@ -24,8 +24,9 @@ const cues = {
   badge: { source: require('../../assets/audio/rewards/badge-earned.wav'), gain: 0.4 },
 };
 const loops = {
-  Patrol: { source: require('../../assets/audio/music/patrol.mp3'), gain: 0.26 },
-  Night: { source: require('../../assets/audio/music/night.mp3'), gain: 0.26 },
+  Footprints: { source: require('../../assets/audio/music/footprints.mp3'), gain: 0.34 },
+  'Blue Hour': { source: require('../../assets/audio/music/bluehour.mp3'), gain: 0.34 },
+  Pursuit: { source: require('../../assets/audio/music/pursuit.mp3'), gain: 0.34 },
   Stakeout: { source: require('../../assets/audio/music/stakeout.wav'), gain: 0.34 },
   Lamplight: { source: require('../../assets/audio/music/lamplight.wav'), gain: 0.26 },
 };
@@ -38,7 +39,7 @@ export function progressCue(updates: Update[]) {
   if (updates.some((u) => u.event === 'contained')) return 'lock';
 }
 
-// Wait for an interaction and saved preferences before loading either song.
+// Wait for an interaction and saved preferences before loading music.
 export function usePrecinctAudio({ effects, musicVolume, radio }: Preferences) {
   const players = useRef(new Map<keyof typeof cues, AudioPlayer>());
   const [interacted, start] = useState(false);
@@ -102,7 +103,9 @@ export function usePrecinctAudio({ effects, musicVolume, radio }: Preferences) {
     let music: ReturnType<typeof createAudioPlaylist>;
     try {
       music = createAudioPlaylist({
-        sources: mix ? [loops.Patrol.source, loops.Night.source] : [loops[radio].source],
+        sources: mix
+          ? [loops.Footprints.source, loops['Blue Hour'].source, loops.Pursuit.source]
+          : [loops[radio].source],
         loop: 'all',
       });
     } catch {
@@ -134,7 +137,7 @@ export function usePrecinctAudio({ effects, musicVolume, radio }: Preferences) {
   // Volume changes should never restart the track.
   useEffect(() => {
     if (!enabled || !playlist.current) return;
-    const gain = radio === 'Mix' ? 0.22 : loops[radio].gain;
+    const gain = radio === 'Mix' ? 0.34 : loops[radio].gain;
     radioLevel.current = (gain * musicVolume) / 100;
     playlist.current.volume = radioLevel.current;
   }, [enabled, radio, musicVolume]);

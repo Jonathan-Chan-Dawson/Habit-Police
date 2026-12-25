@@ -223,6 +223,38 @@ def test_findings_only_quote_user_notes(world):
     assert world.leads() == []
 
 
+def test_chat_discovery_needs_user_quotes_and_never_writes(world):
+    from app.ai.models import Discovery, Guidance
+
+    offer = Discovery(
+        kind="recruit",
+        habit="Reading",
+        name="Agent Page",
+        portrait_key="books",
+        quote="I read before bed",
+        frequency="Every night",
+    )
+    world.model.analysis = Guidance(reply="A pattern!", goal="", minutes=0, discovery=offer)
+    body = {
+        "text": "Every night",
+        "mode": "Investigate",
+        "answers": [],
+        "history": [{"note": "I read before bed", "reply": "How often?"}],
+    }
+    assert world.client.post("/ask", json=body).json()["discovery"] == offer.model_dump()
+    smart = world.client.post("/ask", json={**body, "mode": "General"})
+    assert smart.json()["discovery"] == offer.model_dump()
+    for change in (
+        {"mode": "Advice"},
+        {"mode": "Listen"},
+        {"text": "Only once", "context": ["Every night"]},
+        {"history": [{"note": "Hi", "reply": "I read before bed"}]},
+    ):
+        assert not world.client.post("/ask", json={**body, **change}).json()["discovery"]
+    for path in ("/reports", "/leads", "/jail", "/academy", "/missions"):
+        assert not world.client.get(path).json()
+
+
 def test_explicit_pattern_invites_without_inventing_days(world):
     result = world.report(habit("walking", "good", "walking"), text="I'm walking every morning.")
     lead = result["newly_ready_leads"][0]

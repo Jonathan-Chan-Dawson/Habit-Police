@@ -50,7 +50,6 @@ export type Panel =
   | 'Discovery'
   | 'Reaction'
   | 'Demo & AI'
-  | 'Ask Bean'
   | 'Officer Hotline'
   | 'Jail'
   | 'Academy'
@@ -73,10 +72,13 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [expanded, setExpanded] = useState(false);
   const [testDays, setTestDays] = useState(0);
   const [panel, changePanel] = useState<Panel>();
+  // Chat style overlays HQ. Replacing the current panel would unmount the exchange.
+  const [choosingStyle, setChoosingStyle] = useState(false);
   const backToChat = useRef(false);
-  // Closing these pickers should resume the exchange without sending the draft.
+  // Return from attachments without sending the draft.
   function setPanel(next?: Panel) {
-    const picker = next === 'Ask Bean' || next === 'Context';
+    setChoosingStyle(false);
+    const picker = next === 'Context';
     if (!next && backToChat.current) next = 'Bean chat';
     backToChat.current = picker && (panel === 'Conversation' || panel === 'Bean chat');
     changePanel(next);
@@ -114,7 +116,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     }
   }
   const [thread, setThread] = useState<BeanTurn[]>([]);
-  const [intent, setIntent] = useState<Intent>();
+  const [intent, setIntent] = useState<Intent | undefined>('General');
   const [orders, setOrders] = useState<Record<string, string>>({});
   const [reviews, setReviews] = useState<Record<string, { status: string; correction?: string }>>(
     {},
@@ -125,7 +127,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     if (!keepChat) setThread([]);
     setDraft('');
     setReferences([]);
-    setIntent(undefined);
+    setIntent('General');
     setMood(undefined);
     setOrigin(undefined);
     setFailure('');
@@ -396,6 +398,12 @@ function useSessionState(service: PrecinctService, owner: string) {
     }
   }
   const { cases } = service;
+  function showDiscovery(member: Member) {
+    cue(member.kind === 'academy' ? 'promotion' : 'badge');
+    setReveal(member);
+    router.navigate('/');
+    setPanel('Discovery');
+  }
   async function createCharacter(body: ManualCharacter) {
     let saved = false;
     await act('create-character', async () => {
@@ -411,10 +419,7 @@ function useSessionState(service: PrecinctService, owner: string) {
       );
       setReply((old) => old && { ...old, leads: old.leads.filter((l) => l.id !== member.leadId) });
       saved = true;
-      cue('badge');
-      setReveal(member);
-      router.navigate('/');
-      setPanel('Discovery');
+      showDiscovery(member);
     });
     return saved;
   }
@@ -435,13 +440,9 @@ function useSessionState(service: PrecinctService, owner: string) {
           ...(data?.missions ?? []).filter((m) => m.memberId !== member.id),
         ],
       });
-      cue('badge');
       setDiscovered((old) => ({ ...old, [leadId]: member }));
-      if (panel !== 'Reaction') {
-        setReveal(member);
-        router.navigate('/');
-        setPanel('Discovery');
-      }
+      if (panel === 'Reaction') cue(member.kind === 'academy' ? 'promotion' : 'badge');
+      else showDiscovery(member);
     });
   const dismiss = (leadId: string) =>
     act(leadId, async () => {
@@ -524,7 +525,14 @@ function useSessionState(service: PrecinctService, owner: string) {
     );
     setOutcome(undefined);
     if (!response.flagged)
-      cue(progressCue(response.updates) ?? (response.leads.length ? 'clue' : 'reply'));
+      cue(
+        progressCue(response.updates) ??
+          (response.leads.some((l) => l.kind === 'bad')
+            ? 'clue'
+            : response.leads.length
+              ? 'worked'
+              : 'reply'),
+      );
     setReply(response);
     setUncertain(undefined);
     clearDraft(true);
@@ -711,6 +719,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     outcome,
     clearOutcome: () => setOutcome(undefined),
     createCharacter,
+    showDiscovery,
     confirmPattern: (id: string) =>
       act(id, async () => {
         if (!cases?.confirmPattern) return;
@@ -751,6 +760,8 @@ function useSessionState(service: PrecinctService, owner: string) {
       retry((n) => n + 1);
     },
     panel,
+    choosingStyle,
+    setChoosingStyle,
     testDays,
     setTestDays,
     playtest: __DEV__ && service.mode === 'local' && process.env.EXPO_PUBLIC_PLAYTEST === '1',

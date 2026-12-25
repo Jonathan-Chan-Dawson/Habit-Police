@@ -5,7 +5,7 @@ import { available, linked, planFor, operationName } from '@/services/attempt';
 import { memberRef } from '../hq/composer';
 import { Icon } from '@/components/art/symbols';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, View, TextInput } from 'react-native';
+import { ActivityIndicator, View, TextInput, Animated } from 'react-native';
 import { CasePortrait } from '../characters/identity';
 import { router } from 'expo-router';
 import { ConfirmDialog, Button, Label, center, row } from '@/components/ui';
@@ -13,7 +13,107 @@ import { colors, palette } from '@/constants/precinct';
 import { useSession } from '@/features/session';
 import type { Mission, MissionResult, Member, Plan, Suspect } from '@/services/precinct';
 import { clock, timerLeft, timerStep } from '@/services/timer';
-import { UpdateCard } from '../characters/update-card';
+import { useRevealScale } from '../academy/rank';
+import { EventBean, UpdateCard } from '../characters/update-card';
+
+// An unsigned brief stays read-only until the detective starts or saves it.
+export function MissionBrief({ plan, member }: { plan: Plan; member?: Member }) {
+  const [open, toggle] = useState(false);
+  const { motion } = useSession();
+  const scale = useRevealScale(motion);
+  const ink = '#23334b';
+  return (
+    <Animated.View style={{ transform: [{ scale }] }}>
+      <View
+        style={[
+          row,
+          {
+            alignSelf: 'flex-start',
+            gap: 6,
+            backgroundColor: colors.gold,
+            paddingHorizontal: 14,
+            paddingVertical: 6,
+            borderTopLeftRadius: 13,
+            borderTopRightRadius: 18,
+          },
+        ]}
+      >
+        <Icon name="missions" size={16} color={ink} />
+        <Label size={12} weight="heavy" color={ink} style={{ letterSpacing: 1.4 }}>
+          MISSION BRIEF
+        </Label>
+      </View>
+      <View
+        style={{
+          gap: 9,
+          backgroundColor: '#fff0d3',
+          borderRadius: 16,
+          borderTopLeftRadius: 0,
+          padding: 14,
+          paddingBottom: plan.steps.length ? 4 : 14,
+          borderBottomWidth: 4,
+          borderColor: '#daaa65',
+        }}
+      >
+        <View style={[row, { gap: 6 }]}>
+          {member ? (
+            <CasePortrait member={member} size={32} />
+          ) : (
+            <Icon name="target" color="#9e5216" size={19} />
+          )}
+          <Label size={14} color="#804313" weight="heavy" style={{ flex: 1 }}>
+            {member?.name ?? plan.purpose}
+          </Label>
+          <Icon name="history" color={ink} size={16} />
+          <Label size={14} color={ink} weight="bold">
+            {plan.minutes ? plan.minutes + ' min' : 'Untimed'}
+          </Label>
+        </View>
+        <Label weight="heavy" color={ink} size={20}>
+          {plan.objective}
+        </Label>
+        {!!plan.when && (
+          <Label size={14} weight="bold" color="#804313">
+            Tomorrow · 9 AM local
+          </Label>
+        )}
+        {!!plan.steps.length && (
+          <View style={{ borderTopWidth: 1, borderColor: '#dbc79f' }}>
+            <Button
+              style={[row, { gap: 6 }]}
+              accessibilityState={{ expanded: open }}
+              onPress={() => toggle(!open)}
+            >
+              <Icon name="missions" size={17} color={ink} />
+              <Label weight="bold" size={15} color={ink} style={{ flex: 1 }}>
+                {plan.steps.length} {plan.steps.length === 1 ? 'step' : 'steps'}
+              </Label>
+              <Icon name={open ? 'up' : 'down'} size={17} color={ink} />
+            </Button>
+            {open &&
+              plan.steps.map((step, i) => (
+                <View key={i} style={[row, { alignItems: 'flex-start', marginBottom: 9 }]}>
+                  <View
+                    style={[
+                      center,
+                      { borderRadius: 11, width: 22, height: 22, backgroundColor: '#f5dba7' },
+                    ]}
+                  >
+                    <Label size={13} color={ink} weight="heavy">
+                      {i + 1}
+                    </Label>
+                  </View>
+                  <Label size={15} color={ink} style={{ flex: 1 }}>
+                    {step}
+                  </Label>
+                </View>
+              ))}
+          </View>
+        )}
+      </View>
+    </Animated.View>
+  );
+}
 
 export const verdict = {
   worked: { color: '#71e3bd', icon: 'check' },
@@ -457,7 +557,11 @@ export function MissionCard({
         : available(m)
           ? 'Ready'
           : 'Scheduled';
-  const title = details?.name || operationName(m.title);
+  // Hide the old auto-generated operation captions. Keep names the user chose.
+  const title =
+    details?.name && details.name !== operationName(m.title) && details.name !== m.title
+      ? details.name
+      : '';
   const started = !!m.startedAt && !paused && !expired;
   if (!workspace)
     return (
@@ -497,10 +601,16 @@ export function MissionCard({
               ? '  ·  ' + checked.length + '/' + steps.length + ' steps'
               : ''}
           </Label>
-          <Label weight="heavy" size={featured?.id === m.id && started && m.active ? 18 : 16}>
-            {title}
-          </Label>
-          <Label size={14} numberOfLines={started ? 3 : 2} color={colors.muted}>
+          {!!title && (
+            <Label weight="bold" size={14} color={colors.muted}>
+              {title}
+            </Label>
+          )}
+          <Label
+            weight="heavy"
+            size={featured?.id === m.id && started && m.active ? 18 : 16}
+            numberOfLines={started ? 4 : 3}
+          >
             {m.title}
           </Label>
           {!!details?.when && (
@@ -555,10 +665,12 @@ export function MissionCard({
           {m.minutes && !expired ? ' · ' + duration : ''}
         </Label>
       </View>
-      <Label weight="heavy" size={21} color={marker.color}>
-        {title}
-      </Label>
-      <Label weight="heavy" size={17}>
+      {!!title && (
+        <Label weight="bold" size={15} color={marker.color}>
+          {title}
+        </Label>
+      )}
+      <Label weight="heavy" size={20}>
         {m.title}
       </Label>
       {!!details?.when && (
@@ -965,6 +1077,7 @@ export function MissionOutcome({ memberId }: { memberId?: string }) {
           <OrderOffer key={outcome.id} id={outcome.id} title={outcome.title} />
         )}
       </View>
+      {!!outcome.updates.length && <EventBean event={outcome.updates[0].event} />}
       {outcome.updates.map((update) => (
         <UpdateCard key={update.member.id + update.event} update={update} motion={motion} />
       ))}

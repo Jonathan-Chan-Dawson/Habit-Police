@@ -1,9 +1,10 @@
+import { IdentityStrip } from './update-card';
 import { academyPortraitChoices, jailPortraitChoices } from '../jail/mission-state';
 import { useSession } from '../session';
 import { useState } from 'react';
 import { ScrollView, Modal, TextInput, View } from 'react-native';
 
-import { Portrait } from '@/components/art/portrait';
+import { CharacterPhoto } from './identity';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors, palette, typeface } from '@/constants/precinct';
 import type { Portrait as Face } from '@/services/precinct';
@@ -20,7 +21,8 @@ const input = {
 
 export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
   const jail = kind === 'jail';
-  const { motion, roster, connected, cases, createCharacter, busy, uncertain, cue } = useSession();
+  const { motion, roster, connected, cases, createCharacter, busy, uncertain, showDiscovery } =
+    useSession();
   const faces: Face[] = connected
     ? jail
       ? ['later', 'snooze', 'cloud', 'scroll']
@@ -77,8 +79,7 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
         return;
       }
     } else {
-      addCustomMember({ kind, habit, name, portrait: face });
-      cue('badge');
+      showDiscovery(addCustomMember({ kind, habit, name, portrait: face }));
     }
     setHabit('');
     setName('');
@@ -111,25 +112,31 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
             if (!busy && !thinking) setOpen(false);
           }}
         >
-          <View style={[center, { flex: 1, backgroundColor: '#0a1420cc', padding: 24 }]}>
+          <View style={[center, { flex: 1, backgroundColor: '#0a1420cc', padding: 14 }]}>
             <ScrollView
               keyboardShouldPersistTaps="handled"
               style={{ flexGrow: 0, width: '100%', maxWidth: 420, borderRadius: 22 }}
               contentContainerStyle={{
                 width: '100%',
                 maxWidth: 420,
-                padding: 22,
+                padding: 16,
                 borderRadius: 22,
                 backgroundColor: theme.panel,
-                gap: 12,
+                gap: 9,
               }}
             >
-              <Label size={22} weight="heavy" color={theme.accent}>
-                New {role.toLowerCase()}
-              </Label>
+              <IdentityStrip
+                key={face}
+                face={face}
+                kind={kind}
+                motion={motion}
+                title={jail ? 'Jail · Intake' : 'Academy · Intake'}
+                name={name.trim() || 'New ' + role.toLowerCase()}
+                habit={habit.trim() || (jail ? 'Identify the habit' : 'Choose a skill to train')}
+              />
               <Label size={14} color={colors.muted}>
                 {connected
-                  ? 'Saved to your roster. No progress is awarded.'
+                  ? 'Starts with a blank record.'
                   : 'Demo · This character stays in this session.'}
               </Label>
               <TextInput
@@ -193,7 +200,12 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
                       padding: 2,
                     }}
                   >
-                    <Portrait face={f} size={46} />
+                    <CharacterPhoto
+                      portrait={f}
+                      name={f}
+                      phase={jail ? 'Investigating' : undefined}
+                      size={46}
+                    />
                   </Button>
                 ))}
               </View>
@@ -214,7 +226,7 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
                 disabled={!ready || blocked}
                 style={[
                   center,
-                  { borderRadius: 14, backgroundColor: ready ? theme.accent : '#2c4d48' },
+                  { borderRadius: 14, backgroundColor: ready ? theme.accent : '#ffffff10' },
                 ]}
               >
                 <Label weight="heavy" color={ready ? colors.ink : colors.muted}>

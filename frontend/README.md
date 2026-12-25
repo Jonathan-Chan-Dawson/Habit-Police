@@ -280,7 +280,7 @@ just because a report or result was saved.
 ### Sound & music
 
 Audio uses expo-audio for playback only. The original cues and loops live in
-`assets/audio`. Effects default to 60% and music to 35%. New profiles start the six-minute Patrol and Night mix on interaction. Older profiles default to Off. Music pauses in the background. Track and volume choices persist locally.
+`assets/audio`. Effects default to 60% and music to 35%. New profiles start Stakeout on interaction. Profiles without a saved radio preference stay off. Former Patrol and Night selections use Footprints and Blue Hour. Music pauses in the background. Track and volume choices persist locally.
 
 ### V3 · Dispatch
 Expand Missions to see all assignments or history. Police Report counts distinct nonvisitor entries over the last seven local calendar days in the loaded page. Helpful means worked divided by rated attempts. Partly and negative results stay in the denominator. Cancellations are excluded. Standing orders clear on reload. Forget removes only the order. Case History follows source IDs and marks missing sources. Connected lists need server pagination beyond 50 records.
@@ -314,7 +314,7 @@ Start from `habit-police-v3` on Node 24. Run `npm ci`, set `EXPO_PUBLIC_REPORT_M
 
 ### Sound check for the demo
 
-In Settings → Sound & music, start with **Sound effects 60%** and **Music volume 35%**. Pick Mix, Patrol, Night, Stakeout or Lamplight, then tap **Preview effect** to hear the clue over the music. For narration, try music at 20%. Both sliders save independently on this device. Zero mutes that channel. Choose Off to keep the radio silent across sessions.
+In Settings → Sound & music, start with **Sound effects 60%** and **Music volume 35%**. Pick Stakeout (default), Lamplight, Footprints, Blue Hour, Pursuit or Mix (the three longer tracks), then tap **Preview effect** to hear the clue over the music. For narration, try music at 20%. Both sliders save independently on this device. Zero mutes that channel. Choose Off to keep the radio silent across sessions.
 
 - **Buttons and navigation** — Tap Jail, HQ and Academy. Shared buttons, tabs and saves use a quiet, dry click. A specific cue takes its place for actions such as opening a file. Clicks less than 300 ms apart play at 75% of their usual gain. Rapid taps do not affect rewards. Level-ups use a softer snap and badges play at a lower volume.
 - **Modes and Hotline** — Switch Report → Ask Bean, open Adaptive and choose Just listen. Open the handset for a radio chirp, then close for a soft release click. It’s a preview with no live call. The paperclip uses the file sound. Menu, Dispatch and Expand use a quieter header click. Back, Close and Compact use a distinct release click.

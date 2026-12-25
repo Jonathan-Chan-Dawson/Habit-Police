@@ -59,4 +59,5 @@ export function addCustomMember(input: {
   // A new array each time, so React notices the change.
   recruits = [...recruits, recruit];
   listeners.forEach((listener) => listener());
+  return recruit;
 }

@@ -128,14 +128,14 @@ function Briefing({ compact }: { compact: boolean }) {
                 paddingVertical: 9,
                 borderRadius: 18,
                 borderWidth: 1,
-                borderColor: color + '52',
-                backgroundColor: jail ? '#302e37' : '#173638',
+                borderColor: escaped ? '#ff526f' : color + '52',
+                backgroundColor: escaped ? '#542137' : jail ? '#302e37' : '#173638',
               }}
             >
               <View style={[row, { gap: 5 }]}>
                 <Insignia kind={kind} size={25} />
                 <Label weight="heavy" size={15} color={color}>
-                  {title}
+                  {compact && escaped ? 'Jailbreak' : title}
                 </Label>
                 <Label weight="bold" size={14}>
                   {members.length}
@@ -359,8 +359,8 @@ function Bean({ size, side }: { size: number; side: boolean }) {
           Keyboard.dismiss();
           if (chat) {
             cue('tick');
-            setIntent(thread.at(-1)?.mode ?? intent ?? 'General');
-            if (thread.length) setPanel('Bean chat');
+            setIntent(intent ?? thread.at(-1)?.mode ?? 'General');
+            setPanel('Bean chat');
           } else {
             cue('radio');
             setPanel('Officer Hotline');
@@ -581,6 +581,8 @@ export default function Headquarters() {
   const [composerHeight, setComposerHeight] = useState(0);
   const space = available - composerHeight - (visitorAvailable ? 54 : testDays ? 26 : 0);
   const chat = panel === 'Conversation' || panel === 'Bean chat';
+  const alarm =
+    panel === 'Reaction' && !reply?.flagged && reply?.updates.some((u) => u.event === 'jailbreak');
   const major = !!reply?.updates.length || !!reply?.leads.length;
   const focused = chat || panel === 'Reaction';
 
@@ -591,7 +593,14 @@ export default function Headquarters() {
     : Math.max(82, Math.min(412, width * 0.94, (stage || 280) - (compact ? 66 : 84) * fontScale));
   return (
     <Screen
-      style={{ marginBottom: inset }}
+      style={{
+        marginBottom: inset,
+        ...(alarm
+          ? { backgroundColor: '#301629' }
+          : panel === 'Discovery'
+            ? { backgroundColor: reveal?.kind === 'academy' ? '#102d32' : '#241f32' }
+            : {}),
+      }}
       scrollRef={scroll}
       onLayout={(e) => setViewport(e.nativeEvent.layout.height)}
       title="Habit Police"
@@ -620,8 +629,8 @@ export default function Headquarters() {
       ) : focused ? (
         <>
           <View style={[row, { justifyContent: 'space-between' }]}>
-            <Label weight="heavy" size={18}>
-              {chat ? 'Ask Bean' : 'Report received'}
+            <Label weight="heavy" size={18} color={alarm ? '#ff98a9' : colors.paper}>
+              {chat ? 'Ask Bean' : alarm ? 'Dispatch alert' : 'Report received'}
             </Label>
             <Button style={[row, { paddingHorizontal: 8 }]} onPress={() => setPanel(undefined)}>
               <Label weight="bold" color={colors.blue}>

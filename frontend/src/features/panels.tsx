@@ -23,7 +23,9 @@ import { MissionEditor } from './missions/mission-editor';
 
 export function Panels() {
   const {
-    panel,
+    panel: currentPanel,
+    choosingStyle: picker,
+    setChoosingStyle,
     cue,
     setPanel,
     expanded,
@@ -45,9 +47,11 @@ export function Panels() {
         (require('./settings/dev-tools') as typeof import('./settings/dev-tools')).DevTools
       : null;
   const { bottom, top } = useSafeAreaInsets();
+  const panel = picker ? 'Chat style' : currentPanel;
   const editing = panel === 'Mission editor';
   function close() {
     cue('exit');
+    if (picker) return setChoosingStyle(false);
     if (!editing) return setPanel(undefined);
     if (picking) return setPicking(false);
     if (
@@ -81,19 +85,16 @@ export function Panels() {
     panel === 'Reaction'
   )
     return null;
-  const picker = panel === 'Ask Bean';
-  const composer = panel === 'Ask Bean' || panel === 'Review send';
+  const composer = picker || panel === 'Review send';
   const menu = panel === 'Menu';
   const dispatch = panel === 'Missions' || panel === 'Case History' || panel === 'Police Report';
-  const title = picker
-    ? 'Chat style'
-    : dispatch
-      ? 'Dispatch'
-      : panel === 'Review send'
-        ? 'Review report'
-        : panel === 'Context'
-          ? 'Attach context'
-          : panel;
+  const title = dispatch
+    ? 'Dispatch'
+    : panel === 'Review send'
+      ? 'Review report'
+      : panel === 'Context'
+        ? 'Attach context'
+        : panel;
   const compact = dispatch && !expanded;
   const full = editing || (dispatch && !compact) || panel === 'Context';
   return (

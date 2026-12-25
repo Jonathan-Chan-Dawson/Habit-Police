@@ -15,6 +15,25 @@ import type {
 
 // Only this boundary knows the server's field names. Unrecognized extra fields are safe to ignore.
 export const guidanceSchema = z.object({
+  discovery: z
+    .object({
+      kind: z.enum(['suspect', 'recruit']),
+      habit: z.string().trim().min(1).max(40),
+      name: z.string().trim().min(1).max(30),
+      portrait_key: z.enum([
+        'later',
+        'snooze',
+        'cloud',
+        'scroll',
+        'focus',
+        'books',
+        'riff',
+        'strong',
+      ]),
+      quote: z.string().min(1).max(160),
+      frequency: z.string().min(1).max(100),
+    })
+    .nullish(),
   findings: z
     .array(z.object({ label: z.string(), quote: z.string().max(160) }))
     .max(3)
@@ -91,8 +110,8 @@ export const leadSchema = z.object({
   kind,
   evidence_count: count,
   distinct_days: count,
-  first_seen: day,
-  last_seen: day,
+  first_seen: day.nullable(),
+  last_seen: day.nullable(),
   status: z.enum(['tracking', 'ready', 'promoted', 'dismissed']),
 });
 const updateSchema = z.object({

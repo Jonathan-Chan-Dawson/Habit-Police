@@ -335,11 +335,13 @@ export function Settings() {
         <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
           <Label weight="bold">HQ radio</Label>
           <Label size={13} color={colors.muted}>
-            Mix · Patrol + Night · 6 min
+            Mix · 3 longer tracks · ~6 min
           </Label>
         </View>
         <View style={[row, { flexWrap: 'wrap', gap: 6 }]}>
-          {(['Off', 'Mix', 'Patrol', 'Night', 'Stakeout', 'Lamplight'] as const).map((radio) => {
+          {(
+            ['Stakeout', 'Lamplight', 'Mix', 'Footprints', 'Blue Hour', 'Pursuit', 'Off'] as const
+          ).map((radio) => {
             const selected = preferences.radio === radio;
             return (
               <Button
@@ -440,7 +442,7 @@ export function Settings() {
           />
           {!pending &&
             !uncertain &&
-            !!(draft || mood !== undefined || references.length || intent) && (
+            !!(draft || mood !== undefined || references.length || intent !== 'General') && (
               <ListLink
                 title="Discard HQ draft"
                 icon={<Icon name="close" />}

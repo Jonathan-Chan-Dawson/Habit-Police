@@ -4,7 +4,7 @@ import { connectedService, Unconfirmed, explain } from '../src/services/connecte
 import { ApiError, NetworkError } from '../src/services/api.ts';
 import { demo } from '../src/services/demo.ts';
 import { userToken } from '../src/services/auth.ts';
-import { mapResult } from '../src/services/wire.ts';
+import { leadSchema, mapResult } from '../src/services/wire.ts';
 import storage from '@react-native-async-storage/async-storage';
 import { defaults, loadPreferences, savePreferences, readChat, writeChat } from '../src/services/preferences.ts';
 
@@ -52,7 +52,7 @@ test('older preferences migrate per detective without persisting unrelated field
   assert.equal((await loadPreferences('legacy')).effects, 72);
   assert.equal((await loadPreferences('legacy')).musicVolume, 0);
   assert.deepEqual(await loadPreferences('guest'), defaults);
-  assert.equal(defaults.radio, 'Mix');
+  assert.equal(defaults.radio, 'Stakeout');
   savePreferences('guest', { ...defaults, radio: 'Off' });
   assert.equal((await loadPreferences('guest')).radio, 'Off');
 });
@@ -362,4 +362,19 @@ test('draft context keeps order and scopes duplicate IDs by source', async () =>
   const items = [...rows, rows[0], rows[1]].reduce(addReference, []);
   assert.deepEqual(items, rows);
   assert.equal(new Set(items.map(referenceKey)).size, 4);
+});
+
+test('a roster member created from chat has no sighting dates before their first report', () => {
+  const lead = leadSchema.parse({
+    id: 'e39eb783-2dad-4ad9-b865-1a5ea97295a0',
+    kind: 'good',
+    status: 'promoted',
+    habit_key: 'reading',
+    label: 'Reading',
+    evidence_count: 0,
+    distinct_days: 0,
+    first_seen: null,
+    last_seen: null,
+  });
+  assert.equal(lead.last_seen, null);
 });

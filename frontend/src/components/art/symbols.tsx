@@ -9,6 +9,8 @@ export function Star({ x, y, size, color }: { x: number; y: number; size: number
   );
 }
 const paths = {
+  bookmark: 'M5 21V5q0-2 2-2h10q2 0 2 2v16l-7-5z',
+  pencil: 'M4 16 16 4q2-2 4 0t0 4L8 20l-5 1zM14 6l4 4M13 21h8',
   mood: 'M2 12a10 10 0 1 0 20 0 10 10 0 1 0-20 0M8 14q4 5 8 0M8.5 9h.1m6.8 0h.1',
   heart: 'M12 21 3.7 12.5C-2 5.8 6 0 12 6.3 18 0 26 5.8 20.3 12.5Z',
   trash: 'M3 6h18M9 6V3h6v3M5 6l1 13q0 2 2 2h8q2 0 2-2l1-13M10 10v7m4-7v7',

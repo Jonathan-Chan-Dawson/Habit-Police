@@ -20,11 +20,16 @@ const schema = z.object({
   effects: volume(60),
   musicVolume: volume(35),
   // Older profiles only stored volume. Never assume they opted into playback.
-  radio: z.enum(['Off', 'Mix', 'Patrol', 'Night', 'Stakeout', 'Lamplight']).catch('Off'),
+  radio: z.preprocess(
+    (v) => (v === 'Patrol' ? 'Footprints' : v === 'Night' ? 'Blue Hour' : v),
+    z
+      .enum(['Off', 'Mix', 'Stakeout', 'Lamplight', 'Footprints', 'Blue Hour', 'Pursuit'])
+      .catch('Off'),
+  ),
   suggestions: z.boolean().catch(true),
 });
 export type Preferences = z.infer<typeof schema>;
-export const defaults: Preferences = schema.parse({ radio: 'Mix' });
+export const defaults: Preferences = schema.parse({ radio: 'Stakeout' });
 
 const key = (owner: string) => 'habit-police:preferences:' + owner;
 

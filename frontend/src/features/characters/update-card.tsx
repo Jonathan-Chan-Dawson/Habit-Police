@@ -1,10 +1,117 @@
+import { Officer } from '@/components/art/officer';
+import { useSession } from '../session';
 import { Animated, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { CasePortrait } from './identity';
-import { Label, center } from '@/components/ui';
+import { CasePortrait, CharacterPhoto } from './identity';
+import { Insignia } from '@/components/art/symbols';
+import { Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { useRevealScale } from '../academy/rank';
-import type { Member, Update } from '@/services/precinct';
+import type { Member, Update, Portrait as Face } from '@/services/precinct';
+
+// The same ID strip previews Bean's suggestion and the detective's own character.
+export function IdentityStrip({
+  kind,
+  face,
+  title,
+  name,
+  habit,
+  motion,
+}: {
+  kind: Member['kind'];
+  face: Face;
+  title: string;
+  name: string;
+  habit?: string;
+  motion: boolean;
+}) {
+  const scale = useRevealScale(motion);
+  const jail = kind === 'jail';
+  const accent = palette[kind].accent;
+  return (
+    <View
+      style={[
+        row,
+        {
+          padding: 12,
+          gap: 16,
+          borderRadius: 16,
+          backgroundColor: jail ? '#3b3040' : '#103d3b',
+          overflow: 'hidden',
+        },
+      ]}
+    >
+      <View style={{ position: 'absolute', inset: 0 }}>
+        <Svg width="100%" height="100%" viewBox="0 0 340 112" preserveAspectRatio="xMinYMid slice">
+          {jail ? (
+            <Path
+              d="M0 14h114M0 34h114M0 54h114M0 74h114M0 94h114"
+              stroke={accent}
+              opacity={0.24}
+              strokeWidth={2}
+            />
+          ) : (
+            Array.from({ length: 16 }, (_, i) => (
+              <Path
+                key={i}
+                d="M54 56L42 -38h20Z"
+                transform={`rotate(${i * 22.5} 54 56)`}
+                fill={accent}
+                opacity={0.13}
+              />
+            ))
+          )}
+          <Path
+            d="M292 0l22 23 22-23M292 -14l22 23 22-23"
+            stroke={accent}
+            strokeWidth={6}
+            opacity={0.18}
+            fill="none"
+          />
+        </Svg>
+      </View>
+      <Animated.View
+        style={{
+          transform: [
+            { scale },
+            {
+              rotate: scale.interpolate({
+                inputRange: [0.8, 1],
+                outputRange: ['-17deg', jail ? '-6deg' : '4deg'],
+              }),
+            },
+          ],
+          padding: 3,
+          borderRadius: 6,
+          backgroundColor: jail ? '#ffedca' : '#aff5df',
+        }}
+      >
+        <CharacterPhoto
+          portrait={face}
+          name={name}
+          phase={jail ? 'Investigating' : undefined}
+          size={72}
+        />
+        <View style={{ position: 'absolute', bottom: -6, right: -10 }}>
+          <Insignia kind={kind} size={30} />
+        </View>
+      </Animated.View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Label color={accent} size={11} weight="heavy" style={{ letterSpacing: 1 }}>
+          {title.toUpperCase()}
+        </Label>
+        <Label size={19} weight="heavy" numberOfLines={2}>
+          {name}
+        </Label>
+        {!!habit && (
+          <Label size={14} color={jail ? '#ffdfaf' : '#acf3db'}>
+            {habit}
+          </Label>
+        )}
+      </View>
+    </View>
+  );
+}
 
 const titles = {
   contained: 'CONTAINED',
@@ -14,6 +121,58 @@ const titles = {
   arrival: 'ON THE FORCE',
   wanted: 'NEW SUSPECT',
 };
+
+// Report receipts already feature Bean. Standalone reveals and debriefs need their own reaction.
+export function EventBean({ event }: { event: keyof typeof titles }) {
+  const { motion, preferences } = useSession();
+  const scale = useRevealScale(motion);
+  const alarm = event === 'jailbreak';
+  const reaction = alarm
+    ? 'startled'
+    : event === 'wanted'
+      ? 'shades'
+      : event === 'arrival'
+        ? 'stars'
+        : event === 'rank_up'
+          ? 'gold'
+          : 'wink';
+  const playful = preferences.humor !== 'Off';
+  const lines = {
+    wanted: playful
+      ? 'Mugshot ready. Let’s find the first clue.'
+      : 'New case opened. Watch for the first clue.',
+    arrival: playful
+      ? 'Backup has arrived! I saved them a locker.'
+      : 'Your new recruit is ready to train.',
+    rank_up: 'That badge was earned, Detective!',
+    jailbreak: 'They’re back. Your earlier wins are safe.',
+    contained: 'Back under control. Keep that strategy handy.',
+    closed: 'Case closed. Outstanding work, Detective.',
+  };
+  return (
+    <View style={[row, { width: '100%', marginBottom: 4 }]}>
+      <Animated.View style={{ transform: [{ scale }] }}>
+        <Officer size={72} happy={!alarm} reaction={reaction} motion={motion} />
+      </Animated.View>
+      <View
+        style={{
+          flex: 1,
+          padding: 12,
+          borderRadius: 18,
+          borderBottomLeftRadius: 4,
+          backgroundColor: alarm ? '#572036' : '#293c59',
+        }}
+      >
+        <Label weight="heavy" color={alarm ? '#ff9aaa' : colors.blue} size={12}>
+          Officer Bean
+        </Label>
+        <Label size={15} weight="bold">
+          {lines[event]}
+        </Label>
+      </View>
+    </View>
+  );
+}
 
 // Keep the result readable after the entrance, including with motion disabled.
 export function Spotlight({
@@ -27,7 +186,7 @@ export function Spotlight({
 }) {
   const scale = useRevealScale(motion);
   const alarm = event === 'jailbreak';
-  const accent = alarm ? '#ff906e' : event === 'wanted' ? colors.gold : palette.academy.accent;
+  const accent = alarm ? '#ff8399' : event === 'wanted' ? colors.gold : palette.academy.accent;
   const detail =
     event === 'rank_up' && member.kind === 'academy' && member.source === 'server'
       ? member.rank
@@ -38,11 +197,11 @@ export function Spotlight({
         style={[
           center,
           {
-            height: 164,
+            height: event === 'wanted' || event === 'arrival' ? 218 : 164,
             width: '100%',
             overflow: 'hidden',
             borderRadius: 22,
-            backgroundColor: alarm ? '#381f32' : member.kind === 'academy' ? '#103532' : '#1f314c',
+            backgroundColor: alarm ? '#820f37' : member.kind === 'academy' ? '#103532' : '#1f314c',
           },
         ]}
       >
@@ -51,7 +210,7 @@ export function Spotlight({
             width="100%"
             height="100%"
             viewBox="0 0 340 164"
-            preserveAspectRatio="xMidYMid slice"
+            preserveAspectRatio={alarm ? 'none' : 'xMidYMid slice'}
           >
             {Array.from({ length: 18 }, (_, i) => (
               <Path
@@ -92,13 +251,27 @@ export function Spotlight({
           </Svg>
         </View>
         <Animated.View style={[center, { transform: [{ scale }] }]}>
-          <View style={{ transform: [{ rotate: alarm ? '6deg' : '-4deg' }] }}>
-            <CasePortrait member={member} size={116} />
-          </View>
+          <Animated.View
+            style={{
+              transform: [
+                {
+                  rotate: scale.interpolate({
+                    inputRange: [0.8, 1],
+                    outputRange: [alarm ? '-18deg' : '17deg', alarm ? '6deg' : '-4deg'],
+                  }),
+                },
+              ],
+            }}
+          >
+            <CasePortrait
+              member={member}
+              size={event === 'wanted' || event === 'arrival' ? 158 : 116}
+            />
+          </Animated.View>
           <View
             style={{
               marginTop: -14,
-              backgroundColor: accent,
+              backgroundColor: alarm ? '#ffefde' : accent,
               paddingHorizontal: 20,
               paddingVertical: 3,
               borderRadius: 5,

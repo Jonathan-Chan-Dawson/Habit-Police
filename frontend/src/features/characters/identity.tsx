@@ -4,7 +4,7 @@ import { Image, View } from 'react-native';
 import { Portrait } from '@/components/art/portrait';
 import { Label, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
-import type { Member } from '@/services/precinct';
+import type { Member, Portrait as Face } from '@/services/precinct';
 import { useSession } from '../session';
 
 const sheets = {
@@ -33,13 +33,27 @@ export function CasePortrait({ member, size }: { member: Member; size: number })
       : member.kind === 'jail'
         ? getJailPortrait(member.id, member.portrait)
         : getAcademyPortrait(member.id, member.portrait);
+  return <CharacterPhoto portrait={portrait} phase={phase} name={member.name} size={size} />;
+}
+
+export function CharacterPhoto({
+  portrait,
+  phase,
+  name,
+  size,
+}: {
+  portrait: Face;
+  phase?: keyof typeof sheets;
+  name: string;
+  size: number;
+}) {
   // Each sprite sheet uses the same quadrants. User-selected portraits take precedence.
   const cell = ['later', 'snooze', 'cloud', 'scroll'].indexOf(portrait);
   if (!phase || cell < 0) return <Portrait face={portrait} size={size} />;
   return (
     <View style={{ width: size, height: size, overflow: 'hidden' }}>
       <Image
-        accessibilityLabel={member.name + ' · ' + phase}
+        accessibilityLabel={name + ' · ' + phase}
         source={sheets[phase]}
         resizeMode="stretch"
         style={{
