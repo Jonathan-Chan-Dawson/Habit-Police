@@ -17,6 +17,21 @@ import { clock, timerLeft, adjustedOffset } from '@/services/timer';
 import { useRevealScale } from '../academy/rank';
 import { EventBean, UpdateCard } from '../characters/update-card';
 
+// Plans store a wall-clock value with a separate zone. Keep the displayed hour as entered.
+function plannedTime(when: string) {
+  const d = new Date(when.replace(' ', 'T') + 'Z');
+  if (!Number.isFinite(d.getTime())) return when;
+  return d.toLocaleString(undefined, {
+    timeZone: 'UTC',
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: d.getUTCFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 // Existing assignments open in the workspace. Only unsigned briefs allow inline editing.
 export function MissionBrief({
   plan,
@@ -86,7 +101,7 @@ export function MissionBrief({
         </Label>
         {!!plan.when && (
           <Label size={14} weight="bold" color="#804313">
-            Tomorrow · 9 AM local
+            {plannedTime(plan.when)}
           </Label>
         )}
         {(!!plan.steps.length || onEdit) && (
@@ -367,15 +382,13 @@ export function replayPlan(m: Mission, roster: Member[], steps: string[] = []): 
 export function MissionLibrary({
   member,
   suggestion,
-  compact = false,
   sampleHistory,
 }: {
-  compact?: boolean;
   sampleHistory?: React.ReactNode;
   member?: Member;
   suggestion?: Plan;
 }) {
-  const { missions, editPlan, roster, featured, connected, setExpanded } = useSession();
+  const { missions, editPlan, roster, featured, connected } = useSession();
   const escaped = roster.find(
     (m): m is Suspect =>
       m.kind === 'jail' && m.stage === 'Jailbreak' && (!member || m.id === member.id),
@@ -416,43 +429,37 @@ export function MissionLibrary({
       : undefined;
   const people = member ? [memberRef(member)] : [];
   const showRecovery =
-    escaped &&
-    (!past || compact) &&
-    !open.some((m) => m.local?.plan.recovery && m.memberId === escaped.id);
+    escaped && !past && !open.some((m) => m.local?.plan.recovery && m.memberId === escaped.id);
   const recoveryMission =
     showRecovery && !member && connected
       ? unique.find((m) => available(m) && !m.local && m.memberId === escaped.id)
       : undefined;
-  const remaining = (compact ? unique : shown).filter(
-    (m) => m !== priority && m !== recoveryMission,
-  );
-  const limit = recoveryMission ? 1 : 2;
+  const remaining = shown.filter((m) => m !== priority && m !== recoveryMission);
   return (
     <View style={{ gap: 10 }}>
       {member && <MissionOutcome memberId={member.id} />}
       {priority && <MissionCard key={priority.id} mission={priority} showMember={false} />}
       <View style={[row, { gap: 6 }]}>
-        {!compact &&
-          (['Open', 'History'] as const).map((label, i) => (
-            <Button
-              key={label}
-              accessibilityState={{ selected: past === !!i }}
-              onPress={() => toggle(!!i)}
-              style={[
-                center,
-                {
-                  flex: 1,
-                  backgroundColor: past === !!i ? '#ffffff15' : 'transparent',
-                  borderRadius: 13,
-                },
-              ]}
-            >
-              <Label size={14} weight="heavy" color={past === !!i ? colors.blue : colors.muted}>
-                {label}
-                {!i ? ' · ' + unique.length : ''}
-              </Label>
-            </Button>
-          ))}
+        {(['Open', 'History'] as const).map((label, i) => (
+          <Button
+            key={label}
+            accessibilityState={{ selected: past === !!i }}
+            onPress={() => toggle(!!i)}
+            style={[
+              center,
+              {
+                flex: 1,
+                backgroundColor: past === !!i ? '#ffffff15' : 'transparent',
+                borderRadius: 13,
+              },
+            ]}
+          >
+            <Label size={14} weight="heavy" color={past === !!i ? colors.blue : colors.muted}>
+              {label}
+              {!i ? ' · ' + unique.length : ''}
+            </Label>
+          </Button>
+        ))}
         <Button
           accessibilityLabel="+ Create a mission"
           onPress={() => editPlan(planFor('', people))}
@@ -460,7 +467,6 @@ export function MissionLibrary({
             row,
             center,
             {
-              flex: compact ? 1 : undefined,
               backgroundColor: colors.blue,
               borderRadius: 13,
               gap: 4,
@@ -470,7 +476,7 @@ export function MissionLibrary({
         >
           <Icon name="plus" color={colors.ink} size={17} />
           <Label weight="heavy" color={colors.ink} size={14}>
-            {compact ? 'Create a mission' : 'New'}
+            New
           </Label>
         </Button>
       </View>
@@ -480,7 +486,7 @@ export function MissionLibrary({
 
       {!escaped &&
         !(member?.kind === 'jail' && member.stage === 'Closed') &&
-        (!past || compact) &&
+        !past &&
         !open.length && (
           <View
             style={{ gap: 8, padding: 14, borderRadius: 16, backgroundColor: palette.hq.panel }}
@@ -512,23 +518,15 @@ export function MissionLibrary({
             />
           </View>
         )}
-      {!compact && past && !sampleHistory && !shown.length && (
+      {past && !sampleHistory && !shown.length && (
         <Label color={colors.muted}>No attempts filed yet.</Label>
       )}
-      {(compact ? remaining.slice(0, limit) : remaining).map((m) => (
+      {remaining.map((m) => (
         <MissionCard key={m.id} mission={m} showMember={!member} />
       ))}
-      {compact && !member && remaining.length > limit && (
-        <Action
-          title={'Show all ' + unique.length + ' missions'}
-          onPress={() => {
-            toggle(false);
-            setExpanded(true);
-          }}
-        />
-      )}
-      {!compact && past && sampleHistory}
-      {!compact && !past && unique.length < open.length && (
+
+      {past && sampleHistory}
+      {!past && unique.length < open.length && (
         <Action
           title={
             duplicates
@@ -593,6 +591,8 @@ export function MissionCard({
   const { motion } = useSession();
   const paused = !!(m.pausedAt || m.local?.pausedAt);
   const details = plan ?? m.plan;
+  const scheduled = !!details?.when && !m.startedAt && m.active;
+  const early = scheduled && !available(m);
   const checked = checks[m.id] ?? [];
   const [editingSteps, editSteps] = useState(false);
   const parts = m.title.split(/(?<=[.!?])\s+|\n/).filter(Boolean);
@@ -697,9 +697,9 @@ export function MissionCard({
           >
             {m.title}
           </Label>
-          {!!details?.when && (
-            <Label size={12} color={colors.gold}>
-              {details.when}
+          {scheduled && details && (
+            <Label size={13} color="#d4bdff">
+              {plannedTime(details.when)}
             </Label>
           )}
           {clash && (!m.startedAt || paused) && m.active && (
@@ -753,10 +753,18 @@ export function MissionCard({
       <Label weight="heavy" size={20}>
         {m.title}
       </Label>
-      {!!details?.when && (
-        <Label>
-          {details.when} · {details.zone}
-        </Label>
+      {scheduled && details && (
+        <View style={[row, { backgroundColor: '#302f50', borderRadius: 14, padding: 12, gap: 11 }]}>
+          <Icon name="calendar" size={22} color="#ceb4ff" />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Label weight="heavy" color="#e4d6ff">
+              {plannedTime(details.when)}
+            </Label>
+            <Label color="#c0bedc" size={13}>
+              {details.zone.replaceAll('_', ' ').split('/').pop()} time
+            </Label>
+          </View>
+        </View>
       )}
       {!!details?.resource && <Label>{details.resource}</Label>}
       {!!members.length && (showMember || members.length > 1) && (
@@ -790,23 +798,53 @@ export function MissionCard({
           clash={clash}
         />
       )}
-      {m.active && phase === 'run' && !editingSteps && (
+      {clash && (!m.startedAt || paused) && m.active && phase === 'run' && !editingSteps && (
+        <View style={{ gap: 5, backgroundColor: colors.ink, borderRadius: 15, padding: 12 }}>
+          <Label size={14} color={colors.gold} weight="bold">
+            Another timer is running
+          </Label>
+          <Button
+            style={row}
+            onPress={() => openMission(running.id)}
+            accessibilityLabel="View running timer"
+          >
+            <Label style={{ flex: 1 }} numberOfLines={2} weight="bold">
+              {running.title}
+            </Label>
+            <Icon name="right" size={16} color={colors.blue} />
+          </Button>
+          <Action
+            title="Pause current timer"
+            icon="pause"
+            disabled={blocked}
+            onPress={() =>
+              running.local
+                ? changeLocal(running, { action: 'pause' })
+                : controlMission(running.id, 'pause')
+            }
+          />
+          {caseFailure?.id === running.id && (
+            <Label accessibilityRole="alert">{caseFailure.text}</Label>
+          )}
+        </View>
+      )}
+      {m.active && phase === 'run' && !editingSteps && (!clash || (m.startedAt && !paused)) && (
         <View style={row}>
           {!m.startedAt ? (
-            available(m) &&
-            !clash && (
-              <View style={{ flex: 1 }}>
-                <Action
-                  primary
-                  disabled={blocked}
-                  title="Start mission"
-                  onPress={() => (plan ? changeLocal(m, { action: 'start' }) : startMission(m.id))}
-                />
-              </View>
-            )
+            <View style={{ flex: 1 }}>
+              <Action
+                primary
+                disabled={blocked}
+                icon="play"
+                title={early ? 'Start now' : 'Start mission'}
+                onPress={() =>
+                  plan ? changeLocal(m, { action: 'start', early }) : startMission(m.id)
+                }
+              />
+            </View>
           ) : (
             <>
-              {!expired && (!clash || !paused) && (
+              {!expired && (
                 <Button
                   style={[
                     row,
@@ -818,7 +856,7 @@ export function MissionCard({
                       backgroundColor: paused ? colors.blue : '#304462',
                     },
                   ]}
-                  disabled={blocked || (paused && clash)}
+                  disabled={blocked}
                   onPress={() =>
                     !plan
                       ? controlMission(m.id, paused ? 'resume' : 'pause')
@@ -881,7 +919,32 @@ export function MissionCard({
             <Icon name={steps.length ? 'pencil' : 'plus'} color={colors.blue} size={18} />
           </Button>
         ))}
+      {m.active && !m.startedAt && !!steps.length && phase === 'run' && (
+        <View style={{ gap: 10 }}>
+          <Label size={14} weight="heavy" color={colors.muted}>
+            Mission steps · {steps.length}
+          </Label>
+          {steps.map((step, i) => (
+            <View key={i} style={[row, { gap: 10 }]}>
+              <View
+                style={[
+                  center,
+                  { width: 25, height: 25, backgroundColor: '#2b4460', borderRadius: 8 },
+                ]}
+              >
+                <Label weight="heavy" color={colors.blue} size={13}>
+                  {i + 1}
+                </Label>
+              </View>
+              <Label style={{ flex: 1 }} size={15}>
+                {step}
+              </Label>
+            </View>
+          ))}
+        </View>
+      )}
       {m.active &&
+        !!m.startedAt &&
         !editingSteps &&
         (phase === 'run' || phase === 'cancel') &&
         steps.map((step, i) => (
@@ -1067,14 +1130,6 @@ export function MissionCard({
         </>
       ) : (
         <>
-          {clash && (!m.startedAt || paused) && (
-            <View style={{ gap: 6 }}>
-              <Label color={colors.gold}>
-                One timer at a time. Pause or finish the current one.
-              </Label>
-              <Action title="View running timer" onPress={() => openMission(running.id)} />
-            </View>
-          )}
           <View
             style={[
               wrap,

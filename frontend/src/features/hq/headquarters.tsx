@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   AppState,
+  Easing,
   Keyboard,
   Platform,
   ScrollView,
@@ -229,6 +230,62 @@ const tapReactions = [
   { at: 1, sound: 'bean', face: 'wink', line: 'Fingerprint received, Detective.' },
 ] as const;
 
+// A single clock for the whole snowfall. Keep the desk and all controls clear.
+function Snow({ size }: { size: number }) {
+  const [fall] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    const animation = Animated.loop(
+      Animated.timing(fall, {
+        toValue: 1,
+        duration: 10500,
+        easing: Easing.linear,
+        isInteraction: false,
+        useNativeDriver: Platform.OS !== 'web',
+      }),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [fall]);
+  return (
+    <View
+      pointerEvents="none"
+      accessible={false}
+      style={{ position: 'absolute', width: '100%', height: size, overflow: 'hidden' }}
+    >
+      {[4, 90, 22, 76, 12, 94, 32, 6, 85, 16, 96, 65].map((x, i) => {
+        const t = Animated.modulo(Animated.add(fall, i / 12), 1);
+        const diameter = 3 + (i % 4);
+        return (
+          <Animated.View
+            key={x}
+            style={{
+              position: 'absolute',
+              left: `${x}%`,
+              width: diameter,
+              height: diameter,
+              borderRadius: 5,
+              backgroundColor: '#d5efff',
+              opacity: t.interpolate({
+                inputRange: [0, 0.15, 0.75, 1],
+                outputRange: [0, 0.7, 0.42, 0],
+              }),
+              transform: [
+                { translateY: Animated.multiply(t, size) },
+                {
+                  translateX: t.interpolate({
+                    inputRange: [0, 0.5, 1],
+                    outputRange: [0, i % 2 ? 9 : -9, 0],
+                  }),
+                },
+              ],
+            }}
+          />
+        );
+      })}
+    </View>
+  );
+}
+
 function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit?: Visit }) {
   const {
     motion: allowMotion,
@@ -317,6 +374,7 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
   function currentLine() {
     if (!tap && !failure && !uncertain && !reply?.flagged) {
       if (mood !== undefined && mood < 2) return 'No pressure. I’m here.';
+      if (!intent && draft.trim() && !pending) return 'Ready for your review, Detective.';
       if (references.length) return intent ? 'What should we look into?' : 'What’s the latest?';
       if (!draft.trim()) {
         if (!intent && mood !== undefined && mood >= 4) return 'What went right today?';
@@ -496,6 +554,7 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
   return (
     <>
       <View style={[center, { width: side ? size : Math.max(235, size), maxWidth: '100%' }]}>
+        {theme === 'Christmas' && motion && size > 120 && <Snow size={size} />}
         <Pressable
           style={{ zIndex: 1 }}
           accessibilityRole="button"

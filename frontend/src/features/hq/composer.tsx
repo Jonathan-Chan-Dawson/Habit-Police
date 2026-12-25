@@ -572,11 +572,13 @@ export function Composer({
   onReply,
   focusAnswer = 0,
   answering = false,
+  contextApproved = false,
   focused = false,
 }: {
   onReply?: (text: string) => void;
   focusAnswer?: number;
   answering?: boolean;
+  contextApproved?: boolean;
   focused?: boolean;
 }) {
   const {
@@ -669,6 +671,8 @@ export function Composer({
     suggestions &&
     guidance !== 'Quick' &&
     !reply?.flagged;
+  const reviewNext = !!(mode && askBean && references.length && !contextApproved);
+  const reportDraft = !intent && !!draft.trim() && !failure && !uncertain && !pending;
   const status = visitorActive
     ? 'AI reply · No save'
     : !connected
@@ -725,13 +729,14 @@ export function Composer({
           expandedByDefault={!onReply && !focused}
         />
         {(!intent || (!onReply && (!connected || visitorActive))) && (
-          <Label
-            size={13}
-            color={!intent ? colors.gold : colors.muted}
-            style={{ paddingHorizontal: 6 }}
-          >
-            {status}
-          </Label>
+          reportDraft ? (
+            <View style={[row,{paddingHorizontal:6,gap:6}]}>
+              <Icon name="pencil" color={colors.gold} size={15}/>
+              <Label accessibilityLiveRegion="polite" weight="bold" size={13} color={colors.gold} style={{flex:1}}>
+                Report drafted · {visitorActive||!connected||mockAI?status:references.length?'Not filed · Text only':'Not filed'}
+              </Label>
+            </View>
+          ) : <Label size={13} color={!intent ? colors.gold : colors.muted} style={{paddingHorizontal:6}}>{status}</Label>
         )}
         {!!failure && (
           <Label accessibilityRole="alert" size={14} color={colors.gold}>
@@ -871,14 +876,14 @@ export function Composer({
           <Button
             disabled={disabled || !!uncertain}
             accessibilityLabel={
-              mode
+              reviewNext ? 'Review before sharing' : mode
                 ? (askBean ? 'Ask Bean · ' : 'Ask locally · ') + intent
                 : references.length
                   ? 'Review report'
                   : 'Send report'
             }
             accessibilityHint={
-              mode
+              reviewNext ? 'Check the message and attachments before sharing them with live AI' : mode
                 ? askBean
                   ? 'Send your note for AI guidance'
                   : 'Enter text for local guidance'
@@ -891,15 +896,15 @@ export function Composer({
                 backgroundColor: mode ? accent : disabled || uncertain ? '#365fa6' : colors.primary,
                 opacity: mode && disabled ? 0.55 : 1,
                 borderRadius: 23,
-                width: 46,
-                height: 46,
+                width: reviewNext?72:46,
+                minHeight: 46,
               },
             ]}
           >
             {pending && !uncertain ? (
               <ActivityIndicator accessibilityLabel="Sending report" color={colors.paper} />
             ) : (
-              <Icon
+              reviewNext ? <Label weight="heavy" color={colors.ink} size={14}>Review</Label> : <Icon
                 name="send"
                 color={mode ? colors.ink : !disabled ? 'white' : '#c4daff'}
                 size={25}

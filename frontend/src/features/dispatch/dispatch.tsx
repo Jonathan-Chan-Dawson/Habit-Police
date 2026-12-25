@@ -1,6 +1,6 @@
-import {recordDay,type CaseEvent} from '@/services/precinct';
+import { recordDay, type CaseEvent } from '@/services/precinct';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
-import { View } from 'react-native';
+import { View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Icon } from '@/components/art/symbols';
 import { Button, Label, row, center, Segments } from '@/components/ui';
@@ -13,9 +13,14 @@ import { LeadCard } from '../characters/lead-card';
 import { MissionCard, MissionLibrary, MissionOutcome } from '../missions/mission-card';
 
 export function DispatchTabs() {
+  const { width, fontScale } = useWindowDimensions();
+  const inline = width / fontScale >= 480;
   const { panel, setPanel } = useSession();
   return (
-    <View accessibilityRole="tablist" style={[row, { gap: 4, backgroundColor: '#111d30', padding: 4, borderRadius: 18 }]}>
+    <View
+      accessibilityRole="tablist"
+      style={[row, { gap: 4, backgroundColor: '#111d30', padding: 4, borderRadius: 18 }]}
+    >
       {sections.map((section) => {
         const active = section === panel;
         const tint =
@@ -30,15 +35,16 @@ export function DispatchTabs() {
             style={[
               center,
               {
-                flex: 1,
-                paddingVertical: 6,
-                gap: 3,
+                flex: !inline && section === 'Missions' ? 0.84 : 1,
+                paddingVertical: 5,
+                flexDirection: inline ? 'row' : 'column',
+                gap: inline ? 6 : 2,
                 borderRadius: 14,
                 backgroundColor: active ? tint + '22' : 'transparent',
               },
             ]}
           >
-            <Svg width={31} height={29} viewBox="0 0 36 34">
+            <Svg width={22} height={21} viewBox="0 0 36 34">
               {section === 'Missions' ? (
                 <>
                   <Path
@@ -86,7 +92,7 @@ export function DispatchTabs() {
 }
 
 export function Dispatch() {
-  const { panel, setPanel, data, expanded } = useSession();
+  const { panel, setPanel, data } = useSession();
   if (!data) return <Label>Reconnect to load reports.</Label>;
   if (!panel) return null;
   return (
@@ -96,15 +102,14 @@ export function Dispatch() {
         data.leads
           .filter((l) => !l.tracking)
           .map((lead) => <LeadCard key={lead.id} lead={lead} onOpen={() => setPanel(undefined)} />)}
-      {panel === 'Missions' && <MissionLibrary compact={!expanded} />}
-      {panel === 'Police Report' && <ReportHistory compact={!expanded} />}
+      {panel === 'Missions' && <MissionLibrary />}
+      {panel === 'Police Report' && <ReportHistory />}
       {panel === 'Case History' && <CaseHistory />}
     </View>
   );
 }
 function CaseHistory() {
   const {
-    expanded,
     caseLog,
     roster,
     missions,
@@ -119,9 +124,9 @@ function CaseHistory() {
   const events = caseLog.filter(
     (e) => historyFilter === 'All' || (historyFilter === 'Missions' ? e.mission : !e.mission),
   );
-  const day = (e:CaseEvent) =>
+  const day = (e: CaseEvent) =>
     e.day || e.at
-      ? recordDay(e.day,e.at).toLocaleDateString(undefined, {
+      ? recordDay(e.day, e.at).toLocaleDateString(undefined, {
           weekday: 'short',
           month: 'short',
           day: 'numeric',
@@ -144,7 +149,7 @@ function CaseHistory() {
           </Label>
         </View>
       )}
-      {(expanded ? events : events.slice(0, 5)).map((event, i) => {
+      {events.map((event, i) => {
         const person = roster.find((m) => m.id === event.memberId);
         const mission = missions.find((m) => m.id === event.missionId);
         const report = data?.reports.find((r) => r.id === event.reportId);
@@ -241,13 +246,9 @@ function CaseHistory() {
       })}
       {!!events.length && (
         <Label size={12} color={colors.muted}>
-          {!expanded && events.length > 5
-            ? connected
-              ? 'Latest 5 · Expand for more'
-              : 'Demo · Latest 5 · May include sample events'
-            : connected
-              ? 'Latest 50 events plus session activity'
-              : 'Demo · Session and sample events'}
+          {connected
+            ? 'Latest 50 events plus session activity'
+            : 'Demo · Session and sample events'}
         </Label>
       )}
     </View>

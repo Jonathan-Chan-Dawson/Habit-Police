@@ -27,7 +27,8 @@ export function scheduleTime(value: string) {
 }
 export function available(m: Mission, now = Date.now()) {
   const when = m.plan?.when ?? m.local?.plan.when;
-  return m.active && (!when || scheduleTime(when) <= now);
+  // A manual early start takes precedence over the planned time, including while paused.
+  return m.active && (!!m.startedAt || !when || scheduleTime(when) <= now);
 }
 export function linked(m: Mission, id: string) {
   if (m.plan) return m.plan.people.includes(id);
@@ -51,7 +52,8 @@ export function savePlan(plan: Plan, id: string, start: boolean, at: string): Mi
   };
 }
 export type Change =
-  | { action: 'start' | 'pause' | 'resume' | 'cancel' }
+  | { action: 'start'; early?: boolean }
+  | { action: 'pause' | 'resume' | 'cancel' }
   | { action: 'finish'; result?: MissionResult; note?: string; difficulty?: number };
 // Never mutate a completed snapshot. Paused time shifts the running clock,
 // so backgrounding the app never relies on a count of interval callbacks.
@@ -61,7 +63,9 @@ export function changeAttempt(m: Mission, change: Change, at: string): Mission {
   if (change.action === 'cancel')
     return { ...m, active: false, local: { ...local, cancelled: true, endedAt: at } };
   if (!m.startedAt)
-    return change.action === 'start' && available(m, Date.parse(at)) ? { ...m, startedAt: at } : m;
+    return change.action === 'start' && (change.early || available(m, Date.parse(at)))
+      ? { ...m, startedAt: at }
+      : m;
   if (change.action === 'pause' && !local.pausedAt)
     return { ...m, local: { ...local, pausedAt: at } };
   if (change.action === 'resume' && local.pausedAt)

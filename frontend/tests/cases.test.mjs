@@ -205,12 +205,18 @@ test('group attempt pauses without drift and records a result only once',()=>{
  assert.equal(change(saved,'cancel',1).local.cancelled,true)
  assert.equal(available(done),false)
 })
-test('future plans stay off badge and cannot start early',()=>{
+test('future plans stay off the badge until due or explicitly started',()=>{
  assert.ok(Number.isNaN(scheduleTime('2026-02-30 00:10')))
  const scheduled=savePlan({...planFor('Read'),when:'2030-01-01 13:00'},'a',false,stamp)
  assert.equal(available(scheduled,Date.parse(stamp)),false)
  assert.equal(changeAttempt(scheduled,{action:'start'},stamp),scheduled)
  assert.equal(available(scheduled,scheduleTime(scheduled.local.plan.when)),true)
+ const started=changeAttempt(scheduled,{action:'start',early:true},stamp)
+ assert.equal(started.startedAt,stamp)
+ assert.equal(available(started,Date.parse(stamp)),true)
+ assert.equal(available(changeAttempt(started,{action:'pause'},stamp),Date.parse(stamp)),true)
+ assert.equal(available(changeAttempt(started,{action:'finish'},stamp),Date.parse(stamp)),false)
+ assert.equal(available({...scheduled,plan:scheduled.local.plan,local:undefined,startedAt:stamp},Date.parse(stamp)),true)
 })
 
 import {missionDraft,suggestion,observations,sensitive,support,sharedClues} from '../src/services/guidance.ts';

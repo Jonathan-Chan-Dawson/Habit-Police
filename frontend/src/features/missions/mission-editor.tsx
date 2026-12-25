@@ -900,7 +900,7 @@ export function MissionEditor() {
                     onPress={() => update({ when: format(new Date(Date.now() + 3600000)) })}
                   />
                   <Action
-                    title="Tomorrow"
+                    title="Tomorrow · 9 AM"
                     onPress={() => {
                       const d = new Date();
                       d.setDate(d.getDate() + 1);
@@ -939,7 +939,7 @@ export function MissionEditor() {
                   </View>
                 )}
                 <Label size={13} color={colors.muted}>
-                  {p.zone} · No reminders
+                  {p.zone.replaceAll('_', ' ').split('/').pop()} time · No reminders
                 </Label>
               </>,
             )}
@@ -1009,7 +1009,7 @@ export function MissionEditor() {
       <View style={[row, { borderTopWidth: 1, borderColor: colors.line, paddingTop: 10 }]}>
         <View style={{ flex: 1 }}>
           <Action
-            primary={scheduled}
+            primary={false}
             title={
               busy === 'approve'
                 ? 'Saving…'
@@ -1031,16 +1031,17 @@ export function MissionEditor() {
             }}
           />
         </View>
-        {!scheduled && (
-          <View style={{ flex: 1 }}>
-            <Action
-              primary
-              title={running && p.minutes ? 'Start untimed' : 'Start mission'}
-              disabled={blocked}
-              onPress={() => storePlan(running && p.minutes ? { ...p, minutes: 0 } : p, true)}
-            />
-          </View>
-        )}
+        <View style={{ flex: 1 }}>
+          <Action
+            primary
+            icon="play"
+            title={
+              running && p.minutes ? 'Start untimed' : scheduled ? 'Start now' : 'Start mission'
+            }
+            disabled={blocked}
+            onPress={() => storePlan({ ...p, when: '', minutes: running ? 0 : p.minutes }, true)}
+          />
+        </View>
       </View>
     </View>
   );

@@ -70,7 +70,6 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [error, setError] = useState('');
   const [historyFilter, filterHistory] = useState<'All' | 'Missions' | 'Cases'>('All');
   const [selectedEvent, selectEvent] = useState<string>();
-  const [expanded, setExpanded] = useState(false);
   const [previewEntrance, setPreviewEntrance] = useState<string>();
   const [testDays, setTestDays] = useState(0);
   const [panel, changePanel] = useState<Panel>();
@@ -232,7 +231,6 @@ function useSessionState(service: PrecinctService, owner: string) {
   function editPlan(draft: Plan) {
     approval.current = newKey();
     setCaseFailure(undefined);
-    setExpanded(true);
     setEditor(draft);
     setDiscard(false);
     setPicking(false);
@@ -684,8 +682,6 @@ function useSessionState(service: PrecinctService, owner: string) {
   return {
     cue,
     withClick,
-    expanded,
-    setExpanded,
     historyFilter,
     filterHistory,
     selectedEvent,

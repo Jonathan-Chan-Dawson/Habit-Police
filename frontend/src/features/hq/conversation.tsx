@@ -303,12 +303,11 @@ export function Conversation({ height }: { height?: number }) {
     const edit = () => setEditingRefs(true);
     const compact = (height ?? 600) < 510;
     return (
-      <View style={{ height, gap: 6 }}>
+      <View style={{ height, gap: 10, justifyContent: 'center' }}>
         <ScrollView
           nestedScrollEnabled
+          style={{ flexGrow: 0, flexShrink: 1 }}
           contentContainerStyle={{
-            flexGrow: 1,
-            justifyContent: 'center',
             paddingVertical: compact ? 0 : 8,
             gap: compact ? 4 : 10,
           }}
@@ -317,10 +316,10 @@ export function Conversation({ height }: { height?: number }) {
             <Officer size={(height ?? 600) < 510 ? 56 : 78} happy motion={motion} />
             <View style={{ flex: 1, gap: 4 }}>
               <Label size={21} weight="heavy">
-                Share with Bean?
+                Review before sharing
               </Label>
               <Label size={14} color={colors.muted}>
-                Live AI sees the details below. No report filed.
+                Live AI will see these details. No report will be filed.
               </Label>
             </View>
           </View>
@@ -407,7 +406,7 @@ export function Conversation({ height }: { height?: number }) {
                     )}
                     <View style={{ flex: 1, gap: 2 }}>
                       <Label size={16} weight="heavy" color="#172b45">
-                        {report ? 'Report · ' + r.title : heading}
+                        {report ? r.title : heading}
                       </Label>
                       {!!summary && (
                         <Label size={14} color="#475366">
@@ -510,7 +509,7 @@ export function Conversation({ height }: { height?: number }) {
           >
             <Icon name={overLimit ? 'clip' : 'send'} size={19} color={colors.ink} />
             <Label color={colors.ink} weight="heavy">
-              {overLimit ? 'Edit attachments' : 'Share and ask'}
+              {overLimit ? 'Edit attachments' : 'Send to Bean'}
             </Label>
           </Button>
         </View>
@@ -554,6 +553,7 @@ export function Conversation({ height }: { height?: number }) {
       last.note,
     );
   function reviewReport(text: string) {
+    cue('file');
     setDraft(text);
     setIntent(undefined);
     setPanel(undefined);
@@ -1219,17 +1219,25 @@ export function Conversation({ height }: { height?: number }) {
                         {thread === savedChat ? 'Saved' : 'Save chat'}
                       </Label>
                     </Button>
-                    {!draft && !!reportText && (
-                      <Button
-                        style={[center, { flex: 1.2, gap: 4, minHeight: 56 }]}
-                        onPress={() => reviewReport(reportText)}
-                      >
-                        <Icon name="missions" size={19} color={colors.gold} />
-                        <Label weight="bold" size={13} color={colors.gold}>
-                          Review & file
-                        </Label>
-                      </Button>
-                    )}
+                    {!draft &&
+                      !!reportText &&
+                      !(
+                        suggestReport &&
+                        reportText === last.note &&
+                        !question &&
+                        !task &&
+                        !offer
+                      ) && (
+                        <Button
+                          style={[center, { flex: 1.2, gap: 4, minHeight: 56 }]}
+                          onPress={() => reviewReport(reportText)}
+                        >
+                          <Icon name="missions" size={19} color={colors.gold} />
+                          <Label weight="bold" size={13} color={colors.gold}>
+                            Draft report
+                          </Label>
+                        </Button>
+                      )}
                   </View>
                 )}
               </View>
@@ -1238,7 +1246,12 @@ export function Conversation({ height }: { height?: number }) {
         )}
       </ScrollView>
       {!waiting && !error && (
-        <Composer onReply={reply} focusAnswer={focusRequest} answering={!!question} />
+        <Composer
+          onReply={reply}
+          contextApproved={approved === selection}
+          focusAnswer={focusRequest}
+          answering={!!question}
+        />
       )}
     </View>
   );

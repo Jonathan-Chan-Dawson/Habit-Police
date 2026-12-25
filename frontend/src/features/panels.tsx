@@ -30,8 +30,6 @@ export function Panels() {
     setChoosingStyle,
     cue,
     setPanel,
-    expanded,
-    setExpanded,
     picking,
     setPicking,
     editor,
@@ -86,7 +84,7 @@ export function Panels() {
     setDiscard(true);
   }
   const { width, height } = useWindowDimensions();
-  const wide = width >= 680;
+  const gutter = width < 370 ? 6 : 12;
 
   if (
     !panel ||
@@ -103,25 +101,26 @@ export function Panels() {
   const title =
     mission && sound
       ? 'Sound & music'
-      : dispatch
-        ? 'Dispatch'
-        : panel === 'Review send'
-          ? 'Review report'
-          : panel === 'Context'
-            ? 'Attach context'
-            : panel;
-  const compact = dispatch && !expanded;
-  const full = editing || (dispatch && !compact) || panel === 'Context';
+      : editing && picking
+        ? 'Choose your team'
+        : dispatch
+          ? 'Dispatch'
+          : panel === 'Review send'
+            ? 'Review report'
+            : panel === 'Context'
+              ? 'Attach context'
+              : panel;
+  const full = dispatch || panel === 'Context';
   return (
     <Modal transparent animationType={motion ? 'fade' : 'none'} onRequestClose={close}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{
           flex: 1,
-          justifyContent: wide || picker ? 'center' : 'flex-end',
+          justifyContent: 'center',
           paddingTop: fullscreen ? 0 : top + 12,
-          paddingBottom: fullscreen ? 0 : picker ? bottom + 12 : wide ? 12 : 0,
-          paddingHorizontal: picker ? 14 : 0,
+          paddingBottom: fullscreen ? 0 : bottom + 12,
+          paddingHorizontal: fullscreen ? 0 : gutter,
           backgroundColor: '#060d1bc9',
         }}
       >
@@ -139,18 +138,13 @@ export function Panels() {
               backgroundColor: '#1d2c44',
               borderWidth: 1,
               borderColor: '#344962',
-              maxWidth: picker ? 410 : wide ? (full || panel === 'Mission' ? 590 : 440) : '100%',
-              borderRadius: wide || picker ? 26 : 0,
-              height:
-                full && !editing
-                  ? Math.min(height - top - 24, wide ? 710 : height * 0.9)
-                  : undefined,
-              borderTopLeftRadius: 26,
-              borderTopRightRadius: 26,
-              maxHeight: compact ? '85%' : '100%',
-              paddingHorizontal: picker ? 12 : 18,
-              paddingTop: 14,
-              paddingBottom: picker ? 12 : bottom + 16,
+              maxWidth: picker ? 410 : full || mission || editing ? 590 : 440,
+              borderRadius: 24,
+              height: full ? Math.min(730, height * 0.9, height - top - bottom - 24) : undefined,
+              maxHeight: '100%',
+              paddingHorizontal: width < 370 ? 10 : width < 480 ? 14 : 18,
+              paddingTop: 10,
+              paddingBottom: fullscreen ? bottom + 16 : 14,
               ...(fullscreen
                 ? {
                     height: '100%',
@@ -170,7 +164,7 @@ export function Panels() {
               row,
               {
                 justifyContent: 'space-between',
-                marginBottom: picker ? 6 : 12,
+                marginBottom: picker || dispatch ? 6 : 12,
                 paddingLeft: picker ? 8 : 0,
               },
             ]}
@@ -218,20 +212,6 @@ export function Panels() {
                   <Icon name={fullscreen ? 'shrink' : 'enlarge'} color={colors.blue} size={20} />
                 </Button>
               </>
-            )}
-            {dispatch && (
-              <Button
-                style={[row, { paddingHorizontal: 10, gap: 4 }]}
-                onPress={() => {
-                  cue(expanded ? 'exit' : 'header');
-                  setExpanded(!expanded);
-                }}
-              >
-                <Icon name={expanded ? 'down' : 'up'} color={colors.blue} size={17} />
-                <Label size={14} weight="bold" color={colors.blue}>
-                  {expanded ? 'Compact' : 'Expand'}
-                </Label>
-              </Button>
             )}
             <Button
               style={[center, { width: 44, backgroundColor: '#ff73851c', borderRadius: 22 }]}
