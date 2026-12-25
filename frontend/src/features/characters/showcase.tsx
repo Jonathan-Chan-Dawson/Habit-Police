@@ -88,8 +88,30 @@ function Scenery({ jail, alarm }: { jail: boolean; alarm: boolean }) {
 }
 function DemoStats({ m }: { m: Extract<Recruit, { source: 'demo' }> }) {
   const { level, xp } = useDemoProgress(m.id, m);
+  const [arrivalLevel, dismiss] = useState(level);
   return (
     <View style={{ gap: 7 }}>
+      {level > arrivalLevel && (
+        <Button
+          accessibilityLiveRegion="polite"
+          accessibilityLabel="Dismiss level announcement"
+          onPress={() => dismiss(level)}
+          style={{
+            padding: 12,
+            borderColor: colors.gold,
+            borderWidth: 1,
+            borderRadius: 15,
+            backgroundColor: '#384532',
+          }}
+        >
+          <Label color={colors.gold} weight="heavy">
+            {demoRank(level) !== demoRank(arrivalLevel)
+              ? '★ Promoted to ' + demoRank(level)
+              : '★ Level ' + level + ' reached'}
+          </Label>
+          <Label size={14}>Bean salutes. “I’ve already updated the duty board.”</Label>
+        </Button>
+      )}
       <Label weight="heavy" color={colors.gold}>
         {demoRank(level)} · Level {level} · {xp}/100 XP
       </Label>
@@ -109,6 +131,18 @@ function DemoStats({ m }: { m: Extract<Recruit, { source: 'demo' }> }) {
     </View>
   );
 }
+const responses: Record<string, string> = {
+  later: 'I prepared a statement. I’ll finish it tomorrow.',
+  snooze: 'I asked the alarm for five minutes. It gave me forty.',
+  cloud: 'Sorry, I was counting the ceiling tiles. What was the question?',
+  scroll: 'One more swipe and I’ll tell you everything.',
+  midnight: 'Midnight is technically very early in the morning.',
+  cart: 'I was only looking. The cart followed me home.',
+  focus: 'Salute! I put my phone in protective custody.',
+  books: 'Page marked, Officer. The next chapter is on standby.',
+  strong: 'I did a warm-up for this salute.',
+  riff: 'That salute was in perfect time.',
+};
 function Encounter({ m, close }: { m: Member; close: () => void }) {
   const { width, height } = useWindowDimensions();
   const { motion, cue, shift } = useSession();
@@ -125,12 +159,14 @@ function Encounter({ m, close }: { m: Member; close: () => void }) {
           ? 'The tunnel? That was here when I arrived.'
           : m.stage === 'Closed'
             ? 'My alibi retired with full benefits.'
-            : 'My lawyer is a very busy pigeon.',
-        'Check the tape. I was just here for the snacks.',
+            : (responses[m.id] ?? 'My lawyer is a very busy pigeon.'),
+        m.stage === 'Contained'
+          ? 'I’m staying put. They’ve got good coffee here.'
+          : 'Check the tape. I was just here for the snacks.',
       ]
     : [
         shift.status(m) ? 'Showing up counts. Salute, Officer!' : m.quote,
-        'Salute! My badge is polished. My boots are a work in progress.',
+        responses[m.id] ?? 'Salute! My badge is polished. My boots are a work in progress.',
         m.tip || 'One small rep. I’ll count.',
       ];
   return (
