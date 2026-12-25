@@ -15,7 +15,7 @@ export function Officer({
 }: {
   glance?: number;
   season?: Season;
-  reaction?: 'wink' | 'laugh' | 'startled' | 'dizzy' | 'shades' | 'stars' | 'disguise' | 'sleepy' | 'gold' | 'vip' | 'crown';
+  reaction?: 'wink' | 'laugh' | 'startled' | 'dizzy' | 'shades' | 'stars' | 'disguise' | 'sleepy' | 'gold' | 'vip' | 'crown' | 'imp';
   thinking?: boolean;
   size: number;
   happy: boolean;
@@ -32,6 +32,7 @@ export function Officer({
   }, [motion, blink]);
   const ink = '#17253d';
   const startled = reaction === 'startled';
+  const imp = reaction === 'imp';
   const dizzy = reaction === 'dizzy';
   const shades = reaction === 'shades' || reaction === 'disguise' || reaction === 'vip';
   const gold = reaction === 'gold' || reaction === 'vip' || reaction === 'crown';
@@ -52,6 +53,7 @@ export function Officer({
               gold: 'wearing a golden uniform',
               vip: 'wearing gold sunglasses',
               crown: 'wearing a crown',
+              imp: 'in a Halloween imp costume',
             }[reaction]
           : thinking
             ? 'Officer Bean thinking'
@@ -111,7 +113,9 @@ export function Officer({
           <G key={String(flip)} transform={flip ? 'translate(280 0) scale(-1 1)' : undefined}>
             <Path
               d={
-                startled
+                imp
+                  ? 'M77 124Q94 137 111 139'
+                  : startled
                   ? 'M80 128Q92 114 106 125'
                   : thinking && flip
                     ? 'M81 130Q92 115 106 125'
@@ -175,7 +179,13 @@ export function Officer({
             />
           </G>
         ))}
-        {reaction === 'disguise' ? (
+        {imp ? (
+          <G>
+            <Path d="M111 188Q140 194 169 182Q160 213 140 213Q122 213 111 188" fill="#532f39" />
+            <Path d="M118 190L124 201L129 191M151 189L158 198L162 186" fill="#fff9dd" />
+            <Path d="M128 208Q140 197 153 207Q141 218 128 208" fill="#fc8278" />
+          </G>
+        ) : reaction === 'disguise' ? (
           <Path d="M140 189C123 170 111 209 91 187C93 210 122 214 140 200C158 214 187 210 189 187C169 209 157 170 140 189Z" fill="#482934" stroke={ink} strokeWidth="3" />
         ) : reaction === 'sleepy' ? (
           <Ellipse cx="140" cy="201" rx="8" ry="6" fill="#532f39" />
@@ -221,6 +231,13 @@ export function Officer({
         <Path d="M68 98L97 94" stroke="#5276ad" strokeLinecap="round" strokeWidth="4" />
         {[51, 229].map((x) => (
           <Circle key={x} cx={x} cy="87" r="6" fill="#ffcf59" stroke={ink} strokeWidth="2" />
+        ))}
+        {imp && [false, true].map((flip) => (
+          <G key={String(flip)} transform={flip ? 'translate(280 0) scale(-1 1)' : undefined}>
+            <Path d="M83 47Q51 36 50 8Q28 45 54 65Q75 64 83 47Z"
+              fill="#dc2242" stroke={ink} strokeWidth="5" strokeLinejoin="round" />
+            <Path d="M47 27Q44 45 57 54" fill="none" stroke="#ff9967" strokeWidth="5" strokeLinecap="round" />
+          </G>
         ))}
         {season === 'Christmas' && (
           <G stroke={ink} strokeWidth={4} strokeLinejoin="round">

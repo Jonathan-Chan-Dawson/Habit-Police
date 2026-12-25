@@ -307,13 +307,14 @@ export default function LandingScreen() {
                   <Officer
                     size={size}
                     motion={motion}
-                    season={season}
+                    season={id === 'halloween' ? 'Off' : season}
                     happy
                     reaction={
                       !playful
                         ? undefined
                         : taps
                           ? reactions[index]
+                          : id === 'halloween' ? 'imp'
                           : id === 'reverse'
                             ? 'disguise'
                             : id === 'academy' || id === 'parade'

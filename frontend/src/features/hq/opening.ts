@@ -11,6 +11,15 @@ export const scenes = {
       'Nobody tell him it’s decaf.',
     ],
   },
+  halloween: {
+    image: () => require('@/assets/images/openings/atmosphere/halloween.webp'),
+    alt: 'A horned raccoon rides a doughnut past jack-o’-lanterns with a rabbit officer in pursuit.',
+    lines: [
+      'He stole my badge. I stole his horns.',
+      'The getaway vehicle is glazed.',
+      'That’s the third Count Snackula tonight.',
+    ],
+  },
   winter: {
     image: () => require('@/assets/images/openings/atmosphere/winter.webp'),
     alt: 'A snowy pursuit through the precinct at Christmas.',
@@ -135,7 +144,7 @@ export const collection = {
   'Everyday adventures': ['donut', 'laundry', 'snooze'],
   'Case files': ['desk', 'breakout', 'escape', 'capture'],
   'Academy & victories': ['dawn', 'academy', 'parade'],
-  'After hours': ['night', 'winter'],
+  'After hours': ['night', 'winter', 'halloween'],
   'Rare sightings': ['ufo', 'reverse'],
 } as const;
 export function isScene(value: unknown): value is Scene {
@@ -236,6 +245,7 @@ export function pickScene(
   }
   if (roll < 0.07 && last !== 'ufo' && last !== 'reverse')
     return choose(collection['Rare sightings']);
+  if (season === 'Halloween' && last !== 'halloween' && roll < 0.56) return 'halloween';
   if (season === 'Christmas' && last !== 'winter' && roll < 0.56) return 'winter';
   if (roll < 0.24) {
     if ((hour >= 19 || hour < 5) && last !== 'night') return 'night';

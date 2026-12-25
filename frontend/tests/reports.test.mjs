@@ -417,4 +417,8 @@ test('welcome art gives new detectives the chase, protects a breakout and retire
   }
   assert.ok(['ufo','reverse'].includes(pickScene('donut',undefined,'Off',12,0.069)));
   assert.equal(pickScene('donut',undefined,'Off',7,0.07),'dawn');
+  assert.equal(pickScene(undefined, undefined, 'Halloween', 20, 0.2), 'donut');
+  assert.equal(pickScene('donut', undefined, 'Halloween', 20, 0.2), 'halloween');
+  assert.notEqual(pickScene('halloween', undefined, 'Halloween', 20, 0.2), 'halloween');
+  assert.equal(pickScene('donut', {scene:'breakout',priority:3}, 'Halloween', 20, 0.2), 'breakout');
 });
