@@ -464,7 +464,7 @@ export function Settings() {
             {connected
               ? 'Reports save your note, optional mood and date. Live chat sends your message, the last six exchanges, guidance style and approved context to AI. Chats clear on reload unless you save a copy on this device.'
               : visitorActive
-                ? 'Your note, mood and key go through Vercel to xKiro for a reply only. No history is sent. Reload clears your key.'
+                ? 'xKiro receives your note and mood via Vercel. Chat also shares your style, up to six exchanges and approved context. Reload clears any personal key.'
                 : 'Sample replies run on this device. Nothing is sent.'}
           </Label>
           <Label color={colors.muted} size={14}>

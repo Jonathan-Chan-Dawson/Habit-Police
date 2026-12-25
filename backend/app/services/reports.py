@@ -10,6 +10,7 @@ from psycopg import Connection
 
 from app import rules
 from app.ai.client import HabitAI
+from app.ai.evidence import explicit_pattern, find_quote
 from app.ai.models import DetectedHabit, MissionOutcome, ReportAnalysis, clean_question
 from app.config import Settings
 from app.db import lock_user, transaction
@@ -24,42 +25,6 @@ SAFETY_REPLY = (
     "emergency services or a crisis line now."
 )
 DEFAULT_REPLY = "Report filed, Detective. Thanks for checking in."
-
-
-# A single report can establish a pattern, never additional days of progress.
-_FREQUENCY = re.compile(
-    r"\b(?:every(?:day| (?:single )?(?:day|morning|night|evening|week|weekday|time))"
-    r"|most (?:days|nights|mornings|evenings|weeks)|daily|nightly|each (?:day|night|morning)"
-    r"|(?:twice|three times|\d+ times) (?:a|per) week)\b",
-    re.I,
-)
-
-
-def explicit_pattern(text: str, habit: DetectedHabit, quote: str, single: bool) -> bool:
-    # Require the cue in the same clause as the action, not in a separate goal or denial.
-    for clause in re.split(r"[.!?;\n]|\b(?:but|and|instead)\b", text, flags=re.I):
-        if quote.lower() not in clause.lower():
-            continue
-        # Keep first-person shorthand ("scrolling every night"), but don't
-        # fast-track a pattern clearly attributed to someone else.
-        if re.search(
-            r"\b(?:he|she|they|my (?:friend|roommate|partner|brother|sister))\b", clause, re.I
-        ) and not re.search(r"\b(?:I|we)\b", clause, re.I):
-            continue
-        cue = habit.recurrence_quote.strip()
-        if (not cue or not find_quote(clause, cue)) and not single:
-            continue
-        if re.search(
-            r"\b(?:not|never|no longer|used to|want|plan|will|should|might|if|wish|"
-            r"trying to|going to|hope|intend|start|goal|don.t|didn.t|haven.t|"
-            r"stopped|quit|gave up|no more|would|could|avoided)\b",
-            clause,
-            re.I,
-        ):
-            continue
-        if _FREQUENCY.search(cue if not single else clause):
-            return True
-    return False
 
 
 def submit_report(
@@ -432,18 +397,3 @@ def _result(report: dict, habits: list, newly_ready: list, updates: list, done: 
 
 def normalize_key(key: str) -> str:
     return re.sub(r"[\W_]+", "_", key.casefold()).strip("_")
-
-
-def find_quote(text: str, quote: str) -> str | None:
-    """Return the report's own words matching `quote`, or None if the AI made them up.
-
-    Differences in case, spacing and curly quotes are tolerated.
-    """
-    words = quote.strip(' \t\r\n"“”.…').split()
-    if not words:
-        return None
-    pattern = r"\s+".join(re.escape(word) for word in words)
-    pattern = re.sub("['‘’]", "['‘’]", pattern)
-    pattern = re.sub('["“”]', '["“”]', pattern)
-    match = re.search(pattern, text, re.IGNORECASE)
-    return match.group(0) if match else None

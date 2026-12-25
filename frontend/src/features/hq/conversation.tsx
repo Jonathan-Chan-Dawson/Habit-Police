@@ -1,3 +1,4 @@
+import { VisitorError } from '@/services/visitor';
 import { Image } from 'expo-image';
 import { scenes } from './opening';
 import { CasePortrait } from '../characters/identity';
@@ -43,6 +44,7 @@ export function Conversation({ height }: { height?: number }) {
     panel,
     motion,
     askBean,
+    visitorActive,
     cases,
     reply: receipt,
     encounters: { signal },
@@ -228,11 +230,11 @@ export function Conversation({ height }: { height?: number }) {
     }
     const spotted =
       lead &&
-      cases?.createCharacter &&
+      (cases?.createCharacter || visitorActive) &&
       !patternLead &&
       (intent === 'Investigate' || intent === 'General') &&
       !isDirection(request) &&
-      !data?.members.some((m) => m.habit.toLowerCase() === lead.habit.toLowerCase());
+      !roster.some((m) => m.habit.toLowerCase() === lead.habit.toLowerCase());
     cue(spotted ? (lead.kind === 'suspect' ? 'clue' : 'worked') : 'reply');
     if (!allowQuestion || intent === 'Listen') answer = { ...answer, question: '', choices: [] };
     // Some providers echo the question at the end of the acknowledgment.
@@ -261,7 +263,7 @@ export function Conversation({ height }: { height?: number }) {
           if (!controller.signal.aborted) receive(answer);
         },
         (reason) => {
-          if (!controller.signal.aborted) fail(explain(reason, 'ask'));
+          if (!controller.signal.aborted) fail(reason instanceof VisitorError ? reason.message : explain(reason, 'ask'));
         },
       );
     }, 0);
@@ -551,14 +553,14 @@ export function Conversation({ height }: { height?: number }) {
   const candidate = answer?.discovery;
   const offer =
     candidate &&
-    cases?.createCharacter &&
+    (cases?.createCharacter || visitorActive) &&
     !patternLead &&
     !draft &&
     !request &&
     (intent === 'General' || intent === 'Investigate') &&
     last.mode === intent &&
     !isDirection(last.note) &&
-    !data?.members.some((m) => m.habit.toLowerCase() === candidate.habit.toLowerCase())
+    !roster.some((m) => m.habit.toLowerCase() === candidate.habit.toLowerCase())
       ? candidate
       : undefined;
   const compactOffer = !!offer && !showHistory && (height ?? 700) < 610;
@@ -1319,7 +1321,7 @@ export function Conversation({ height }: { height?: number }) {
                         New chat
                       </Label>
                     </Button>
-                    <Button
+                    {!visitorActive && <Button
                       style={[center, { flex: 1, gap: 4, minHeight: 56 }]}
                       disabled={thread === savedChat}
                       onPress={() => confirm(true)}
@@ -1332,7 +1334,7 @@ export function Conversation({ height }: { height?: number }) {
                       <Label weight="bold" size={13} color={colors.blue}>
                         {thread === savedChat ? 'Saved' : 'Save chat'}
                       </Label>
-                    </Button>
+                    </Button>}
                     {!draft &&
                       !!reportText &&
                       !(

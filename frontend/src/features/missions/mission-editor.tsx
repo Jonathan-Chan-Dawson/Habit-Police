@@ -1,3 +1,4 @@
+import { VisitorError } from '@/services/visitor';
 import { Officer } from '@/components/art/officer';
 import { Icon } from '@/components/art/symbols';
 import { useEffect, useState, useRef, useLayoutEffect } from 'react';
@@ -346,8 +347,8 @@ export function MissionEditor() {
       if (controller.signal.aborted) return;
       if (next.goal) propose(next);
       else fail(next.reply);
-    } catch {
-      if (!controller.signal.aborted) fail('Bean couldn’t connect. Retry or edit directly.');
+    } catch (error) {
+      if (!controller.signal.aborted) fail(error instanceof VisitorError ? error.message : 'Bean couldn’t connect. Retry or edit directly.');
     } finally {
       if (!controller.signal.aborted) review(false);
     }

@@ -183,6 +183,7 @@ export type Snapshot = {
   detective: string;
 };
 export type OfficerResponse = {
+  offers?: { kind: 'good' | 'bad'; habit: string; quote: string }[];
   id: string;
   reply: string;
   type: 'reply_only' | 'evidence_added' | 'mission_update';

@@ -3,16 +3,36 @@
 ## Vercel demo
 
 The public build enables **Demo & AI** with `EXPO_PUBLIC_VISITOR_AI=1`.
-Sample replies work without credentials. An optional xKiro key lives in tab
-memory until disconnect or reload. Each AI submission sends only the current
-note, mood and bearer key to `/api/analyze`. The function calls the team's
-report analyzer with a per-request client. No team key, database, login or
-model fallback is configured for this endpoint. Never log authorization
-headers or bodies. Disconnect keeps session history. Reload clears it.
+Sample replies work without credentials. Personal keys live in memory until
+disconnect or reload. Reports send text and optional mood to xKiro. Ask Bean
+also sends style, up to six exchanges and explicitly approved context. Mission
+edits send the objective, timer, steps and instructions. Discoveries require
+confirmation. Visitor and judge play is local to the session, without account
+sync, server credits or persistent progression. Never log keys, invitations,
+request bodies or provider responses.
+
+The judge invitation is a bearer link for the exact protected V3 preview.
+Opening it exchanges the fragment via POST for a signed HttpOnly session cookie.
+AI still requires opt-in. Keep the full link out of source control and public
+screenshots. Ordinary preview links do not open the sponsorship dialog.
+
+Vercel preview variables scoped to `habit-police-v3` only: `JUDGE_XKIRO_KEY`,
+`JUDGE_SECRET` (random signing secret), `JUDGE_END` (UTC epoch seconds), and
+`BLOB_READ_WRITE_TOKEN` for a dedicated private quota store. The invite
+fragment is `#judge=` followed by the hex HMAC-SHA256 of `invitation` using
+the signing secret. Never use EXPO_PUBLIC for any secret. To stop access
+immediately revoke the deployment share and provider key. Changing variables
+alone requires a redeploy and does not update old deployments.
+
+One call at a time, up to 20 per browser session, 6/minute and 40/day per
+IP, 125/day across judges. Days reset at UTC midnight. Reservations count
+even on failures. The private ledger stores timestamps, busy flags and keyed
+pseudonyms only. Remove it after judging. The server checks free model prices
+and a 50k free-token reserve before each sponsored call. Limits or outages
+leave the local demo available. No model fallback or automatic AI retry.
 
 The web build and Python function deploy together from the repo root.
-Static Expo hosting alone cannot serve the function. Keep team credentials
-in the local backend environment. Keep the demo opt-in flag off for ordinary
+Static Expo hosting alone cannot serve the function. Keep credentials server-side. Keep the demo opt-in flag off for ordinary
 Expo development.
 
 Run Expo from this folder with Node 24. Start with `npm ci` and `npm run web`.
@@ -164,8 +184,8 @@ See [backend schemas](../backend/app/schemas.py) for field definitions.
 ## HQ handoff
 
 Smart Bean is the HQ default. Choose File a report to save a check-in. Mood is optional. An unrated check-in sends null.
-Attachments stay out of reports. Demo and visitor chat use the local guide.
-Visitor AI still accepts a single note with optional mood for a reply only.
+Attachments stay out of reports. Demo chat uses the local guide.
+Visitor AI uses the shared guidance schema and keeps gameplay session-only.
 
 In connected mode, Ask Bean uses the read-only /ask endpoint. Smart Bean adjusts to the
 message. Specific modes guide tone and suggestions. The client keeps the last six exchanges
@@ -223,7 +243,7 @@ forward. Use the current backend migrations for the integrated V3 features.
   The API has no structured checklist or partial step writes.
 - The app reads the newest 50 reports and events. Older entries need pagination
   in the UI. Full evidence is available after promotion. A discovery reply can
-  show its current quote before promotion. Visitor AI provides replies only.
+  show its current quote before promotion. Visitor AI can invite characters into the current session.
 - Shared deployment still needs account wiring. Test mode requires a separately
   configured test backend. Changing the frontend label alone cannot mock AI.
 
@@ -343,7 +363,7 @@ Start a fresh **demo** session on `habit-police-v3`. The six recruits and five s
 
 ### What is live
 
-Demo uses scripted examples and session state. The scrolling example is a shortcut for the presentation. A real discovery depends on the evidence and confirmation returned by the connected service. An optional visitor reply covers the current note only. It does not establish account sync.
+Demo uses scripted examples and session state. The scrolling example is a shortcut for the presentation. A real discovery depends on the evidence and confirmation returned by the connected service. Visitors can also confirm session-only discoveries. It does not establish account sync.
 
 Connected chat uses `/ask`. A report uses `/reports`. Character creation, archiving, practice, mission approvals and corrections require the matching backend and migrations. Verify account isolation, interrupted saves, read-back after restart and real provider responses separately. The seven-day review uses loaded records, so confirm pagination before treating it as a complete long-term history. Do not claim persistent demo progress, background reminders or a production deployment from a branch push.
 

@@ -14,7 +14,8 @@ import { ConfirmDialog, Button, Label, center, row } from '@/components/ui';
 import { Officer } from '@/components/art/officer';
 import { MoodFace } from '@/components/mood';
 import { colors, palette } from '@/constants/precinct';
-import { LeadCard, PatternCheck } from '../characters/lead-card';
+import { habitIndex, habits } from '../characters/habits';
+import { DiscoveryOffer, LeadCard, PatternCheck } from '../characters/lead-card';
 import { Recovery, replayPlan, resultLabel, verdict } from '../missions/mission-card';
 import { UpdateCard } from '../characters/update-card';
 import { useSession } from '../session';
@@ -56,8 +57,13 @@ export function Reply() {
     setIntent,
     setReferences,
   } = useSession();
+  const [passed, pass] = useState<string[]>([]);
   const scale = useRevealScale(motion && !reply?.flagged);
   if (!reply) return null;
+  const offer = reply.offers?.find((o) => !passed.includes(reply.id + o.habit) &&
+    !roster.some((m) => m.habit.toLowerCase() === o.habit.toLowerCase()));
+  const recruit = offer?.kind === 'good';
+  const preset = offer && habits[habitIndex(offer.habit)];
   const original = data?.reports.find((r) => r.id === reply.id);
   const possible =
     !connected && original && !original.visitor
@@ -114,6 +120,15 @@ export function Reply() {
       </View>
       {!reply.flagged && (
         <>
+          {offer && <DiscoveryOffer
+            compact={false}
+            onDismiss={() => pass((old) => [...old, reply.id + offer.habit])}
+            offer={{
+              kind: recruit ? 'recruit' : 'suspect', habit: offer.habit, quote: offer.quote,
+              frequency: '', name: preset?.[recruit ? 5 : 3] ?? (recruit ? 'Agent Spark' : 'The Phantom'),
+              portrait_key: recruit ? /read|book/i.test(offer.habit) ? 'books' : 'focus'
+                : /sleep|snooz/i.test(offer.habit) ? 'snooze' : /scroll|phone/i.test(offer.habit) ? 'scroll' : 'later',
+            }} />}
           {original && <CountReport report={original} />}
           {possible?.kind === 'jail' && !reply.updates.some((u) => u.member.id === possible.id) && (
             <Recovery suspect={possible} reportId={reply.id} />
@@ -217,7 +232,7 @@ export function Reply() {
       )}
       {!possible &&
         original &&
-        !original.visitor &&
+        !offer &&
         !reply.flagged &&
         !reply.leads.length &&
         !reply.updates.length && (
@@ -296,7 +311,7 @@ export function Original({ report: r }: { report: Report }) {
       </Label>
       <View style={{ borderLeftWidth: 3, borderColor: colors.blue, paddingLeft: 12, gap: 3 }}>
         <Label size={13} color="#29539d" weight="bold">
-          {r.visitor ? 'xKiro · Reply only' : 'Officer Bean'}
+          {r.visitor ? 'xKiro · Session only' : 'Officer Bean'}
         </Label>
         <Label size={15} color={colors.ink}>
           {r.reply}

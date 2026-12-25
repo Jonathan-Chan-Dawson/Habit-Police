@@ -18,7 +18,7 @@ export function DiscoveryOffer({
   offer: NonNullable<Guidance['discovery']>;
   onDismiss: () => void;
 }) {
-  const { motion, createCharacter, busy, uncertain, caseFailure } = useSession();
+  const { motion, visitorActive, createCharacter, busy, uncertain, caseFailure } = useSession();
   const accent = offer.kind === 'suspect' ? colors.gold : palette.academy.accent;
   return (
     <View
@@ -46,7 +46,7 @@ export function DiscoveryOffer({
             {!offer.quote.includes(offer.frequency) && ' · “' + offer.frequency + '”'}
           </Label>
           <Label size={14}>
-            Add to {offer.kind === 'suspect' ? 'Jail' : 'the Academy'}? No report will be filed.
+            Add to {offer.kind === 'suspect' ? 'Jail' : 'the Academy'}? {visitorActive ? 'Session only.' : 'No report will be filed.'}
           </Label>
         </>
       )}

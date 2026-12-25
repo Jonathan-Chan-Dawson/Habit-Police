@@ -1,6 +1,6 @@
 import { useEncounterClock } from './hq/encounter-clock';
 import { router, usePathname } from 'expo-router';
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { timerLeft } from '@/services/timer';
 import { rememberOpening } from './hq/opening';
 import { loadWorkspace, saveWorkspace } from '@/services/preferences';
@@ -8,11 +8,11 @@ import { progressCue, usePrecinctAudio } from '@/services/audio';
 import { AccessibilityInfo, type View } from 'react-native';
 import { available, missionDue, savePlan, changeAttempt, type Change } from '@/services/attempt';
 import { getJailCaseStage, completeJailMission, useJailEvents } from './jail/mission-state';
-import { useCustomMembers } from './characters/custom-members';
+import { addCustomMember, useCustomMembers } from './characters/custom-members';
 import { configuredService } from '@/services/config';
 import type { Account } from '@/services/auth';
 import { explain, Unconfirmed, newKey } from '@/services/connected';
-import { visitorReport, VisitorError } from '@/services/visitor';
+import { openJudge, visitorGuide, visitorReport, VisitorError } from '@/services/visitor';
 import {
   defaults,
   loadPreferences,
@@ -367,12 +367,34 @@ function useSessionState(service: PrecinctService, owner: string) {
   const visitorAvailable = !connected && process.env.EXPO_PUBLIC_VISITOR_AI === '1';
   // Keep the key out of context, persisted storage, URLs and report history.
   const visitorKey = useRef<string | null>('');
-  const [visitorMode, setVisitorMode] = useState<'demo' | 'configured' | 'personal'>('demo');
+  const [visitorMode, setVisitorMode] = useState<'demo' | 'configured' | 'personal' | 'judge'>('demo');
   const visitorActive = visitorMode !== 'demo';
+  const [invited, setInvited] = useState(false);
+  const [remaining, setRemaining] = useState<number>();
+  useEffect(() => {
+    if (!visitorAvailable || typeof window === 'undefined' || !window.location) return;
+    const pass = new URLSearchParams(window.location.hash.slice(1)).get('judge');
+    if (!pass || !/^[a-f0-9]{64}$/.test(pass)) return;
+    let active = true;
+    openJudge(pass).then((ok) => {
+      if (!active) return;
+      if (ok) {
+        setInvited(true);
+        changePanel((old) => old ?? 'Demo & AI');
+      } else setFailure('Judge access unavailable. You can still play in demo.');
+    }).catch(() => { if (active) setFailure('Could not reach dispatch. Reload to retry.'); });
+    return () => { active = false; };
+  }, [visitorAvailable]);
+
+  // A stable callback prevents quota updates from replaying an in-flight conversation.
+  const guideVisitor = useCallback((input: Parameters<typeof visitorGuide>[1], signal: AbortSignal) =>
+    visitorGuide(visitorKey.current ?? '', input, signal, setRemaining), []);
   function changeVisitorKey(key: string | null) {
     if (!visitorAvailable || locked.current) return;
+    if (key === 'judge' && (!invited || remaining === 0)) return;
+    setThread([]);
     visitorKey.current = key;
-    setVisitorMode(key === null ? 'configured' : key ? 'personal' : 'demo');
+    setVisitorMode(key === 'judge' ? 'judge' : key === null ? 'configured' : key ? 'personal' : 'demo');
     setFailure('');
   }
   useEffect(() => {
@@ -466,6 +488,14 @@ function useSessionState(service: PrecinctService, owner: string) {
   async function createCharacter(body: ManualCharacter) {
     let saved = false;
     await act('create-character', async () => {
+      if (!connected && visitorActive) {
+        const kind = body.kind === 'suspect' ? 'jail' : 'academy';
+        if (roster.some((m) => m.kind === kind && m.habit.toLowerCase() === body.habit.toLowerCase())) return;
+        const member = addCustomMember({ kind, habit: body.habit, name: body.name, portrait: body.portrait_key });
+        saved = true;
+        showDiscovery(member);
+        return;
+      }
       if (!cases?.createCharacter) return;
       const member = await cases.createCharacter(body);
       setData(
@@ -638,7 +668,7 @@ function useSessionState(service: PrecinctService, owner: string) {
       const input = { text: draft.trim(), mood: mood ?? null, timezone };
       receive(
         visitorKey.current !== ''
-          ? await visitorReport(visitorKey.current, input, data.reports)
+          ? await visitorReport(visitorKey.current, input, data.reports, fetch, setRemaining)
           : await service.submit(input, data.reports),
       );
     } catch (err) {
@@ -893,7 +923,10 @@ function useSessionState(service: PrecinctService, owner: string) {
     failure,
     connected,
     mockAI: service.mode === 'test',
-    askBean: service.guide,
+    invited,
+    remaining,
+    judgeActive: visitorMode === 'judge',
+    askBean: visitorMode === 'personal' || visitorMode === 'judge' ? guideVisitor : service.guide,
     countReport:
       service.count && data
         ? (id: string) =>

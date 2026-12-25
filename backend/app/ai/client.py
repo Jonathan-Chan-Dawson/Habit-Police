@@ -107,7 +107,7 @@ class HabitAI:
         failure: Exception | None = None
         for attempt in range(MAX_ATTEMPTS):
             # Calls can take 40 seconds. Retrying a slow one would outlast the app's own timeout.
-            if attempt and monotonic() - started > self._retry_within:
+            if attempt and (not self._retry_within or monotonic() - started > self._retry_within):
                 break
             # Some providers cache answers, so a retry must differ from the request that failed.
             retry = [HumanMessage(f"{RETRY_NOTE} (retry {uuid4().hex})")] if attempt else []
@@ -120,7 +120,7 @@ class HabitAI:
             except TEMPORARY as exc:
                 logger.warning("AI call %s failed: %s", schema.__name__, type(exc).__name__)
                 # A timeout already used up the wait, and one more try is enough for the rest.
-                if isinstance(exc, APITimeoutError) or failure:
+                if not self._retry_within or isinstance(exc, APITimeoutError) or failure:
                     raise _failed(exc) from exc
                 failure = exc
                 sleep(1)

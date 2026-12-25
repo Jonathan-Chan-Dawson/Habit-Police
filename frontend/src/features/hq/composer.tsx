@@ -189,7 +189,7 @@ export function ContextPicker({ onDone }: { onDone?: () => void } = {}) {
   const filtered = items.filter((item) =>
     (item.title + ' ' + item.preview).toLowerCase().includes(query),
   );
-  const excludedReports = new Set(data?.reports.filter((r) => r.flagged || r.visitor).map((r) => r.id));
+  const excludedReports = new Set(data?.reports.filter((r) => r.flagged || (r.visitor && !session.visitorActive)).map((r) => r.id));
   const related = !picking && !query && session.intent && session.suggestions && session.askBean
     ? relatedRecords(items.filter((item) => !sensitive(item.preview) &&
         !(item.kind === 'report' && excludedReports.has(item.id))),
@@ -546,7 +546,7 @@ export function ComposerPanel() {
           />
         )}
         <Label color={colors.muted} size={13} style={{ textAlign: 'center', paddingVertical: 8 }}>
-          {askBean ? 'Live AI · Only reports update case files' : 'Local chat · No AI requests'}
+          {visitorActive ? 'Live AI · Session only' : askBean ? 'Live AI · Only reports update case files' : 'Local chat · No AI requests'}
         </Label>
       </>
     );
@@ -554,7 +554,7 @@ export function ComposerPanel() {
     <View style={{ gap: 14 }}>
       <Label>
         {visitorActive
-          ? 'Only your note and mood are analyzed by xKiro. No case is saved.'
+          ? 'xKiro analyzes only the note and mood. You decide whether to add a character to this session.'
           : connected
             ? 'This saves a regular report. Your words can count as evidence or update missions.'
             : 'This adds a regular demo report and may update sample cases. Replies are prewritten.'}
@@ -713,7 +713,7 @@ export function Composer({
   const reviewNext = !!(mode && askBean && references.length && !contextApproved);
   const reportDraft = !intent && !!draft.trim() && !failure && !uncertain && !pending;
   const status = visitorActive
-    ? 'AI reply · No save'
+    ? 'Live AI · Session only'
     : !connected
       ? 'Demo · Session only'
       : references.length

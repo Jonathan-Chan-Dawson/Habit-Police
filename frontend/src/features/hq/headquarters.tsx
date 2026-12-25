@@ -739,6 +739,7 @@ export default function Headquarters() {
     reveal,
     visitorAvailable,
     visitorActive,
+    invited, judgeActive, remaining,
     setPanel,
     testDays,
     modeLabel,
@@ -899,7 +900,9 @@ export default function Headquarters() {
         >
           <Icon name="info" size={16} color={colors.blue} />
           <Label size={13} weight="bold" color={colors.blue}>
-            {visitorActive ? 'xKiro AI · Manage' : 'Demo · Try real AI'}
+            {judgeActive
+              ? remaining === 0 ? 'Live limit reached · Switch to demo' : 'Judge mode · Live AI' + (remaining !== undefined ? ' · ' + remaining + ' left' : '')
+              : visitorActive ? 'xKiro AI · Manage' : invited ? 'Demo · Judge access' : 'Demo · Try real AI'}
           </Label>
         </Button>
       ) : testDays > 0 ? (
