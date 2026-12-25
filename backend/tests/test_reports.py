@@ -313,3 +313,15 @@ def test_guidance_respects_depth_skip_and_listening(world):
     listening = world.client.post("/ask", json={**body, "mode": "Listen"}).json()
     assert not listening["goal"] and not listening["minutes"]
     assert not world.leads()
+
+
+def test_flagged_guidance_has_no_gameplay(world):
+    from app.ai.models import Guidance
+
+    world.model.analysis = Guidance(
+        safety_flag=True, reply="Please reach out.", goal="Walk", minutes=1, steps=["Go"]
+    )
+    response = world.client.post("/ask", json={"mode": "Advice", "text": "Help", "answers": []})
+    result = response.json()
+    assert result["safety_flag"] and not result["goal"] and not result["steps"]
+    assert world.client.get("/reports").json() == []

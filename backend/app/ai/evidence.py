@@ -10,6 +10,8 @@ from app.schemas import BeanQuestion, RecruitPortrait, SuspectPortrait
 
 def guidance(ai: HabitAI, body: BeanQuestion) -> Guidance:
     answer = ai.ask(body.model_dump(exclude_unset=True))
+    if answer.safety_flag:
+        return Guidance(safety_flag=True, reply=answer.reply, goal="", minutes=0)
     # UI shortcuts are requests, never observations about the user's behavior.
     skip = body.text.startswith("Skip this question")
     notes = [

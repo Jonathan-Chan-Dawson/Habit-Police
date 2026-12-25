@@ -42,6 +42,7 @@ export const guidanceSchema = z.object({
   reply: z.string().trim().min(1).max(700),
   question: z.string().max(240).optional(),
   choices: z.array(z.string().max(48)).max(4).optional(),
+  safety_flag: z.boolean().optional(),
   goal: z.string().max(400),
   minutes: z.number().int().min(0).max(240),
 });

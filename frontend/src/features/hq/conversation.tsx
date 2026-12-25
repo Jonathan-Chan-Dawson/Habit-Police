@@ -245,7 +245,7 @@ export function Conversation({ height }: { height?: number }) {
       const lead = answer.reply.replace(/[^.!?]*\?$/, '').trim();
       if (lead) answer = { ...answer, reply: lead };
     }
-    if (!isDirection(request) && !sensitive(request)) signal('chat');
+    if (!answer.safety_flag && !isDirection(request) && !sensitive(request)) signal('chat');
     setThread((old) => [...old, { mode: intent, note: request, answer }].slice(-6));
     setDraft('');
     setMore(false);

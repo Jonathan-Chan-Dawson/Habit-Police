@@ -262,6 +262,7 @@ export type BeanQuestion = {
   history?: { note: string; reply: string; question?: string }[];
 };
 export type Guidance = {
+  safety_flag?: boolean;
   discovery?: (ManualCharacter & { quote: string; frequency: string }) | null;
   findings?: { label: string; quote: string }[];
   steps?: string[];
