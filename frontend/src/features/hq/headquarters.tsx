@@ -1,4 +1,4 @@
-import { crownAt, tapStage, tapsPerLevel } from './tap-levels';
+import { crownAt, tapStage } from './tap-levels';
 import { Spotlight } from './spotlight';
 import { HiddenClue } from './hidden-clue';
 import { currentSeason } from '@/services/preferences';
@@ -27,6 +27,20 @@ import { Label, Button, Screen, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { useSession } from '../session';
 import { dialogue, Pondering, ThinkingNotes } from './thinking';
+
+// Keyed by level so ordinary taps never restart the milestone timer.
+function TapLevel({ stage }: { stage: ReturnType<typeof tapStage> }) {
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const timer = setTimeout(() => setVisible(false), stage.face === 'crown' ? 3000 : 1600);
+    return () => clearTimeout(timer);
+  }, [stage.face]);
+  return visible ? (
+    <Label size={12} weight="heavy" color={stage.accent}>
+      LV {stage.level} ·
+    </Label>
+  ) : null;
+}
 
 export function DepartmentPreview({ kind }: { kind: 'jail' | 'academy' }) {
   const { data, onDuty: roster, pins, setPanel } = useSession();
@@ -401,6 +415,14 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   const bounce = pending ? 0 : Math.min(tap, crownAt);
   const reaction = tapStage(combo);
   const { level, accent } = reaction;
+  const tapCount = (
+    <View style={[row, { gap: 6 }]}>
+      {level > 0 && <TapLevel key={level} stage={reaction} />}
+      <Label size={12} weight="heavy" color={accent} style={{ fontVariant: ['tabular-nums'] }}>
+        ×{combo}
+      </Label>
+    </View>
+  );
   const greeting = small
     ? 'What’s the case?'
     : name
@@ -643,39 +665,13 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
             backgroundColor: '#101b30',
           }}
         >
-          <Label color={accent} weight="heavy" size={12}>
-            {level ? 'LV ' + level + ' · ' : ''}×{combo}
-          </Label>
+          {tapCount}
         </View>
       )}
       {(room >= 116 || pending) && (
         <View style={{ alignItems: 'center', maxWidth: '100%' }}>
           {combo > 0 && !tight ? (
-            <View style={[row, { gap: 7, marginTop: small ? 2 : 7 }]}>
-              <Label weight="heavy" size={12} color={accent}>
-                {level ? 'LV ' + level : 'BEAN'}
-              </Label>
-              {Array.from({ length: tapsPerLevel }, (_, i) => (
-                <View
-                  key={i}
-                  style={{
-                    width: small ? 6 : 8,
-                    height: 8,
-                    borderRadius: 3,
-                    backgroundColor:
-                      combo >= crownAt || i < combo % tapsPerLevel ? accent : '#40516b',
-                  }}
-                />
-              ))}
-              <Label
-                weight="heavy"
-                size={12}
-                color={accent}
-                style={{ fontVariant: ['tabular-nums'] }}
-              >
-                ×{combo}
-              </Label>
-            </View>
+            <View style={{ marginTop: small ? 2 : 7 }}>{tapCount}</View>
           ) : (
             !tight && (
               <View style={[row, { gap: 6, marginTop: small ? 2 : 8 }]}>
