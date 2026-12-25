@@ -72,7 +72,7 @@ const seed: Snapshot = {
       name: 'The Cart Hopper',
       habit: 'Impulse buying',
       stage: 'Closed',
-      quote: 'Free shipping is my alibi.',
+      quote: 'The cart said one more item for free shipping!',
       tip: 'Park the item on a wish list until tomorrow.',
     },
     {

@@ -120,11 +120,16 @@ export function AskAbout({
       style={[
         row,
         center,
-        { paddingHorizontal: 12, backgroundColor: colors.ink, borderRadius: 16 },
+        {
+          paddingHorizontal: compact ? 5 : 12,
+          gap: compact ? 5 : 10,
+          backgroundColor: colors.ink,
+          borderRadius: 13,
+        },
       ]}
     >
-      <Icon name="ask" color={colors.blue} />
-      <Label style={{ flexShrink: 1 }} weight="bold" size={compact ? 14 : 16} color={colors.blue}>
+      <Icon name="ask" size={compact ? 17 : 22} color={colors.blue} />
+      <Label style={{ flexShrink: 1 }} weight="bold" size={compact ? 13 : 16} color={colors.blue}>
         {pending || uncertain
           ? 'Finish your report at HQ'
           : compact

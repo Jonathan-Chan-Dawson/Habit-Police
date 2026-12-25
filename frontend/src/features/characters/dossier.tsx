@@ -1,8 +1,7 @@
-import { Showcase } from './showcase';
+import { ProfileHeader } from './showcase';
 import {QuickLog} from './quick-log';
 import { Icon } from '@/components/art/symbols';
 import { groupClues } from './evidence';
-import { AskAbout } from '@/features/hq/composer';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, TextInput, View } from 'react-native';
 import { Identity, usePhase } from './identity';
@@ -406,12 +405,12 @@ export function LiveCaseFile({
   const mission = active.find((m) => linked(m, suspect.id));
   return (
     <Screen title="Case file" area="jail" back>
-      <Identity member={suspect} compact />
-      <Showcase member={suspect}/>
-      <QuickLog member={suspect}/>
-      <AskAbout member={suspect} tab={tab} compact />
+      <ProfileHeader member={suspect} tab={tab}>
+        <Identity member={suspect} compact embedded/>
+      </ProfileHeader>
       {!!dossier && !!failure && <Status failure={failure} reload={reload} />}
       <Segments items={tabs} current={tab} onChange={setTab} area="jail" />
+      <QuickLog member={suspect}/>
       {!dossier ? (
         <Status failure={failure} reload={reload} />
       ) : tab === 'Overview' ? (

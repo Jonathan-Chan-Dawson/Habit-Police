@@ -1,4 +1,4 @@
-import { HabitBadge, habitIndex } from './habits';
+import { Icon } from '@/components/art/symbols';
 import { linked } from '@/services/attempt';
 import { useMemberPortrait } from '../jail/mission-state';
 import { Image, View } from 'react-native';
@@ -48,45 +48,12 @@ export function usePhase(member: Member) {
     ? 'Testing'
     : member.stage;
 }
-export function CasePortrait({
-  member,
-  size,
-  badge = true,
-}: {
-  member: Member;
-  size: number;
-  badge?: boolean;
-}) {
+// Portrait corners are reserved for custody seals. Habit art belongs beside the activity.
+export function CasePortrait({ member, size }: { member: Member; size: number }) {
   const phase = usePhase(member);
   const { connected } = useSession();
   const portrait = useMemberPortrait(member, connected) ?? member.portrait;
-  const photo = <CharacterPhoto portrait={portrait} phase={phase} name={member.name} size={size} />;
-  const index = habitIndex(member.habit);
-  if (
-    !badge ||
-    size < 64 ||
-    size > 104 ||
-    index < 0 ||
-    (phase && phase !== 'Investigating' && phase !== 'Testing')
-  )
-    return photo;
-  return (
-    <View style={{ width: size, height: size }}>
-      {photo}
-      <View
-        style={{
-          position: 'absolute',
-          bottom: 0,
-          right: 0,
-          backgroundColor: '#101d33',
-          padding: 2,
-          borderRadius: 18,
-        }}
-      >
-        <HabitBadge index={index} size={Math.min(30, size * 0.32)} />
-      </View>
-    </View>
-  );
+  return <CharacterPhoto portrait={portrait} phase={phase} name={member.name} size={size} />;
 }
 
 export function CharacterPhoto({
@@ -192,10 +159,12 @@ export function Identity({
   member,
   compact = false,
   roster = false,
+  embedded = false,
 }: {
   member: Member;
   compact?: boolean;
   roster?: boolean;
+  embedded?: boolean;
 }) {
   const phase = usePhase(member);
   const red = phase === 'Jailbreak';
@@ -212,9 +181,9 @@ export function Identity({
           padding: roster ? 12 : 16,
           paddingTop: roster ? 15 : 19,
           backgroundColor: red ? '#ffe1cb' : '#ffedce',
-          borderRadius: 17,
-          borderWidth: red ? 2 : 1,
-          borderBottomWidth: 4,
+          borderRadius: embedded ? 0 : 17,
+          borderWidth: embedded ? 0 : red ? 2 : 1,
+          borderBottomWidth: embedded ? 0 : 4,
           borderColor: red ? '#f45e4a' : '#d9a960',
         },
       ]}
@@ -258,22 +227,31 @@ export function Identity({
         />
       </View>
       <View style={{ flex: 1, gap: 4 }}>
-        <Label
-          size={11}
-          color={color}
-          weight="heavy"
-          style={{
-            letterSpacing: 0.6,
-            marginRight: roster ? 30 : 0,
-            alignSelf: 'flex-start',
-            backgroundColor: red ? '#ffb4a1' : secure ? '#c9e6bd' : '#ffd077',
-            borderRadius: 7,
-            paddingHorizontal: 7,
-            paddingVertical: 3,
-          }}
-        >
-          {phase ? (red ? 'JAILBREAK!' : phase.toUpperCase()) : 'NEW RECRUIT'}
-        </Label>
+        {red || secure ? (
+          <Label
+            size={11}
+            color={red ? '#fff7e9' : color}
+            weight="heavy"
+            style={{
+              letterSpacing: 0.6,
+              marginRight: roster ? 30 : 0,
+              alignSelf: 'flex-start',
+              backgroundColor: red ? '#b22c30' : '#c9e6bd',
+              borderRadius: 7,
+              paddingHorizontal: 7,
+              paddingVertical: 3,
+            }}
+          >
+            {phase ? (red ? 'JAILBREAK!' : phase.toUpperCase()) : 'NEW RECRUIT'}
+          </Label>
+        ) : (
+          <View style={[row, { gap: 4, marginRight: roster ? 28 : 0 }]}>
+            <Icon name={phase === 'Testing' ? 'target' : 'search'} size={14} color={color} />
+            <Label size={12} color={color} weight="bold" style={{ flexShrink: 1 }}>
+              {phase === 'Testing' ? 'Testing a strategy' : phase}
+            </Label>
+          </View>
+        )}
         <Label weight="heavy" size={compact ? 19 : 23} color={colors.ink}>
           {member.name}
         </Label>

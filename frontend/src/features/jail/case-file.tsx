@@ -1,11 +1,11 @@
-import {Showcase} from '../characters/showcase';
+import {ProfileHeader} from '../characters/showcase';
 import {QuickLog} from '../characters/quick-log';
 import { useSession } from '../session';
 import { Evidence, Finding, CaseTrail } from '../characters/dossier';
-import { AskAbout, memberRef } from '@/features/hq/composer';
+import { memberRef } from '@/features/hq/composer';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Label, Screen, center, row } from '@/components/ui';
+import { Button, Label, Screen, Segments, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import type { Suspect } from '@/services/precinct';
 import { Recovery, MissionLibrary } from '../missions/mission-card';
@@ -296,7 +296,7 @@ export function CaseFile({
       'A short break',
     ],
   };
-  const { transitions, data, cue } = useSession();
+  const { transitions, data } = useSession();
   const recent = transitions
     .filter((e) => e.memberId === suspect.id && e.stage === 'Jailbreak')
     .flatMap((e) => {
@@ -327,24 +327,21 @@ export function CaseFile({
 
   return (
     <Screen
-      stickyHeaderIndices={[1]}
+      stickyHeaderIndices={[showPortraitChoices ? 2 : 1]}
       title="Case file"
       area="jail"
       back
       contentContainerStyle={{ gap: 14 }}
     >
-      <View style={{ gap: 6 }}>
+      <ProfileHeader member={suspect} tab={tab}>
         <Button
           accessibilityLabel="Choose case character"
           accessibilityState={{ expanded: showPortraitChoices }}
           onPress={() => setShowPortraitChoices((open) => !open)}
         >
-          <Identity member={{ ...suspect, stage: caseStage as Suspect['stage'] }} compact />
+          <Identity member={{ ...suspect, stage: caseStage as Suspect['stage'] }} compact embedded/>
         </Button>
-      <Showcase member={suspect}/>
-        <QuickLog member={suspect}/>
-        <AskAbout member={suspect} tab={tab} compact />
-      </View>
+      </ProfileHeader>
       {showPortraitChoices ? (
         <View style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: theme.panel }}>
           <Label size={12} weight="bold" color={theme.accent}>
@@ -380,34 +377,10 @@ export function CaseFile({
           </View>
         </View>
       ) : null}
-      <View
-        style={[row, { backgroundColor: theme.bg, borderBottomWidth: 1, borderColor: colors.line }]}
-      >
-        {tabs.map((item) => (
-          <Button
-            key={item}
-            accessibilityState={{ selected: tab === item }}
-            onPress={() => {
-              if (tab !== item) cue('tick');
-              setTab(item);
-            }}
-            style={[
-              center,
-              {
-                flex: 1,
-                paddingVertical: 12,
-                borderBottomWidth: tab === item ? 3 : 0,
-                borderColor: theme.accent,
-              },
-            ]}
-          >
-            <Label weight="bold" color={tab === item ? theme.accent : colors.muted}>
-              {item}
-            </Label>
-          </Button>
-        ))}
+      <View style={{backgroundColor:theme.bg}}>
+        <Segments area="jail" items={tabs} current={tab} onChange={setTab}/>
       </View>
-
+      <QuickLog member={suspect}/>
       {tab === 'Overview' && (
         <>
           <Recovery suspect={{ ...suspect, stage: caseStage as Suspect['stage'] }} />

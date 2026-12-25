@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { Icon } from '@/components/art/symbols';
 import { Animated, View } from 'react-native';
 import { Button, Label, ConfirmDialog, center, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
@@ -6,12 +7,7 @@ import type { Member } from '@/services/precinct';
 import { useSession } from '../session';
 import { CelebrationModal } from '../academy/celebration-modal';
 import { demoRank, InsigniaPatch, useRevealScale } from '../academy/rank';
-import {
-  allPracticedToday,
-  currentLevel,
-  practiceOnce,
-  undoPractice,
-} from '../academy/demo-progress';
+import { allPracticedToday, currentLevel, practiceOnce } from '../academy/demo-progress';
 import { DayPicker } from './add-habit';
 
 function LevelRibbon({
@@ -62,9 +58,11 @@ function LevelRibbon({
 export function QuickLog({
   member: m,
   afterSave,
+  integrated = false,
   children,
 }: {
   member: Member;
+  integrated?: boolean;
   afterSave?: () => void;
   children?: ReactNode;
 }) {
@@ -101,7 +99,6 @@ export function QuickLog({
       const before = currentLevel(m.id, m.level);
       const next = practiceOnce(m.id, m);
       if (next) {
-        shift.annotate(m.id);
         const rosterDone = allPracticedToday(
           onDuty.filter((r) => r.kind === 'academy' && r.source === 'demo').map((r) => r.id),
           next.day,
@@ -115,50 +112,118 @@ export function QuickLog({
       expand(false);
     } else ask(true);
   }
+  // Check-ins and completed practices already open the menu. Give them one tap target.
+  const disclosure = jail || filed;
+  const earnsXp = !jail && !status && !credited;
   const action = jail
-    ? (status ?? 'Check in')
+    ? status === 'It happened'
+      ? 'Sighting filed'
+      : (status ?? 'Check in')
     : filed
       ? status === 'Credit earned'
-        ? 'Credit earned'
-        : '✓ Practiced today'
+        ? status
+        : 'Practiced today'
       : status
         ? 'Small step · Finish'
-        : credited
-          ? 'Log practice'
-          : 'Log practice · +25 XP';
+        : 'Log practice';
+  const panel = children ? '#192941' : jail ? '#292a38' : '#153331';
+  const canUndo = shift.canUndo(m);
+  const undo = canUndo && (
+    <Button
+      accessibilityLabel={'Undo ' + m.habit + ' entry'}
+      disabled={!!busy}
+      onPress={() => {
+        shift.undo(m);
+        announce(undefined);
+        expand(false);
+        backup(false);
+      }}
+      style={[
+        row,
+        { gap: 5, paddingHorizontal: 10, backgroundColor: '#84baff10', borderRadius: 12 },
+      ]}
+    >
+      <Icon name="undo" color={colors.blue} size={16} />
+      <Label size={14} weight="bold" color={colors.blue}>
+        Undo
+      </Label>
+    </Button>
+  );
+  const divider = jail ? '#f5bd682f' : '#84f2c42b';
   return (
-    <View style={{ gap: 4 }}>
-      <View style={[row, { gap: 4, flexWrap: 'wrap' }]}>
-        {children}
+    <View
+      style={{
+        backgroundColor: panel,
+        borderRadius: integrated ? 0 : 14,
+        borderWidth: children ? 1 : 0,
+        borderTopWidth: integrated || children ? 1 : 0,
+        borderColor: divider,
+        overflow: 'hidden',
+      }}
+    >
+      {children && (
+        <View style={[row, { padding: 10, gap: 4 }]}>
+          {children}
+          {undo}
+        </View>
+      )}
+      <View
+        style={[
+          row,
+          {
+            gap: 0,
+            borderTopWidth: children ? 1 : 0,
+            borderColor: divider,
+            backgroundColor: children ? ink + '0c' : undefined,
+          },
+        ]}
+      >
         <Button
-          accessibilityLabel={action + ' · ' + m.habit}
+          accessibilityLabel={action + (earnsXp ? ' · +25 XP' : '') + ' · ' + m.habit}
+          accessibilityState={disclosure ? { expanded: more } : undefined}
           disabled={!!busy}
           onPress={primary}
           style={[
-            center,
+            row,
             {
-              flex: children ? 0 : 1,
-              minWidth: children ? 76 : undefined,
-              backgroundColor: jail ? '#392f33' : '#183c39',
-              borderRadius: 13,
-              paddingHorizontal: 6,
+              flex: 1,
+              gap: 7,
+              paddingHorizontal: 14,
+              paddingVertical: 5,
             },
           ]}
         >
-          <Label weight="heavy" size={14} color={ink}>
-            {children && !jail ? (filed ? '✓ Done' : status ? 'Finish' : 'Log') : action}
+          <View
+            style={[
+              center,
+              { height: 23, width: 23, borderRadius: 12, backgroundColor: ink + '20' },
+            ]}
+          >
+            <Icon name={jail ? 'missions' : filed ? 'check' : 'plus'} size={15} color={ink} />
+          </View>
+          <Label weight="heavy" size={14} color={ink} style={{ flex: 1 }}>
+            {action}
           </Label>
+          {earnsXp && (
+            <Label weight="heavy" size={13} color={colors.gold}>
+              +25 XP
+            </Label>
+          )}
+          {disclosure && <Icon name={more ? 'up' : 'down'} color={ink} size={17} />}
         </Button>
-        <Button
-          accessibilityLabel={'Options for ' + m.habit}
-          accessibilityState={{ expanded: more }}
-          onPress={() => expand(!more)}
-          style={[center, { minWidth: 44, borderRadius: 13, backgroundColor: '#ffffff0d' }]}
-        >
-          <Label color={colors.muted} weight="heavy">
-            {more ? '×' : '•••'}
-          </Label>
-        </Button>
+        {!disclosure && (
+          <>
+            <View style={{ width: 1, height: 22, backgroundColor: divider }} />
+            <Button
+              accessibilityLabel={'Options for ' + m.habit}
+              accessibilityState={{ expanded: more }}
+              onPress={() => expand(!more)}
+              style={[center, { width: children ? 44 : 49 }]}
+            >
+              <Icon name={more ? 'up' : 'more'} size={20} color={ink} />
+            </Button>
+          </>
+        )}
       </View>
       {award && award.day === shift.day && filed && (
         <LevelRibbon
@@ -178,7 +243,15 @@ export function QuickLog({
         />
       )}
       {more && (
-        <View style={{ padding: 10, gap: 6, backgroundColor: '#162437', borderRadius: 14 }}>
+        <View
+          style={{
+            padding: 12,
+            gap: 8,
+            backgroundColor: panel,
+            borderTopWidth: 1,
+            borderColor: divider,
+          }}
+        >
           {!filed && (
             <View style={[row, { gap: 6, flexWrap: 'wrap' }]}>
               {(jail
@@ -202,55 +275,54 @@ export function QuickLog({
                       flexGrow: 1,
                       paddingHorizontal: 9,
                       borderRadius: 12,
-                      backgroundColor: '#29405a',
+                      backgroundColor: jail ? '#483a37' : '#235048',
                     },
                   ]}
                 >
-                  <Label size={14} weight="bold">
-                    {v}
-                  </Label>
+                  <View style={[row, { gap: 5 }]}>
+                    {!jail && <Icon name="target" color={ink} size={18} />}
+                    <Label size={14} weight="bold" color={ink}>
+                      {v}
+                    </Label>
+                  </View>
                 </Button>
               ))}
             </View>
           )}
-          {jail && (
-            <Button onPress={() => backup(!help)}>
+          {filed && jail ? (
+            <View style={[row, { alignItems: 'flex-start', gap: 8 }]}>
+              <Icon name="idea" size={18} color={colors.gold} />
+              <Label size={15} style={{ flex: 1 }}>
+                {m.tip || 'Step away from the cue for a minute. What could you put out of reach?'}
+              </Label>
+            </View>
+          ) : jail ? (
+            <Button
+              onPress={() => backup(!help)}
+              accessibilityState={{ expanded: help }}
+              style={row}
+            >
+              <Icon name="idea" color={colors.gold} size={18} />
               <Label color={colors.blue} weight="bold">
-                Need backup?
+                {help ? 'Hide tip' : 'Show a tip'}
               </Label>
             </Button>
-          )}
-          {help && (
-            <Label>
-              {m.tip || 'Step away from the cue for a minute. What could you put out of reach?'}
-            </Label>
-          )}
+          ) : null}
+          {help && !filed && <Label>{m.tip || 'What could you put out of reach?'}</Label>}
           <Label size={13} color={colors.muted}>
             {filed
-              ? jail
-                ? 'Sighting filed. Take the next step when you’re ready.'
-                : status === 'Credit earned'
-                  ? 'The server reports training credit today.'
-                  : 'Practice recorded for today.'
+              ? connected
+                ? 'Saved to your record. This entry cannot be undone.'
+                : !canUndo
+                  ? 'This sighting is linked to a recovery mission.'
+                  : jail
+                    ? 'Undo removes this sighting and any jailbreak it triggered.'
+                    : 'Undo restores your previous XP and streak.'
               : jail
-                ? 'Avoided and Close call are notes on this device. Only successful missions earn clean days.'
-                : 'Try one page, one minute or one rep. A small step is a note, without full credit.'}
+                ? 'Avoided and Close call stay on this device. Earn clean days with successful missions.'
+                : 'One page, one minute, one rep. Save a note without using today’s practice credit.'}
           </Label>
-          {status && (!filed || (!connected && !jail)) && (
-            <Button
-              onPress={() => {
-                if (filed) {
-                  undoPractice(m.id);
-                  announce(undefined);
-                }
-                shift.annotate(m.id);
-                expand(false);
-                cue('tick');
-              }}
-            >
-              <Label color={colors.gold}>Undo entry</Label>
-            </Button>
-          )}
+          {!children && undo}
           {pins.includes(m.id) && (
             <DayPicker
               days={shift.weekdays[m.id] ?? []}
@@ -264,8 +336,12 @@ export function QuickLog({
           title={jail ? 'File a sighting?' : 'Practiced ' + m.habit + '?'}
           detail={
             jail
-              ? m.habit +
-                ' happened today. This can reset clean days or reopen a case. This cannot be undone.'
+              ? connected
+                ? m.habit +
+                  ' happened today. This can reset clean days or reopen a case. This cannot be undone.'
+                : 'Log ' +
+                  m.habit +
+                  ' for today? This can reopen a case. You can undo it before starting recovery.'
               : credited
                 ? 'Your mission already earned today’s credit. This only records the habit.'
                 : 'Files one practice report for today. This cannot be undone.'
@@ -281,8 +357,7 @@ export function QuickLog({
               await logPractice(m.id, jail);
               afterSave?.();
             } else if (m.kind === 'jail') {
-              shift.annotate(m.id, 'It happened');
-              changeCase(m);
+              shift.annotate(m.id, 'It happened', changeCase(m));
             }
           }}
         />

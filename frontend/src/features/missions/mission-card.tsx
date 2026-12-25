@@ -219,11 +219,13 @@ export const resultLabel = (value?: MissionResult) =>
 function Timer({
   mission: m,
   fullscreen,
+  compact = false,
   paused,
   clash,
 }: {
   mission: Mission;
   fullscreen: boolean;
+  compact?: boolean;
   paused: boolean;
   clash: boolean;
 }) {
@@ -247,6 +249,32 @@ function Timer({
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, [running, m.startedAt]);
+  if (compact)
+    return (
+      <View
+        style={[
+          row,
+          {
+            gap: 4,
+            backgroundColor: '#102d36',
+            paddingHorizontal: 7,
+            paddingVertical: 2,
+            borderRadius: 10,
+          },
+        ]}
+      >
+        <Icon name="history" color="#86f1d8" size={14} />
+        <Label
+          accessibilityRole="timer"
+          color="#86f1d8"
+          weight="heavy"
+          size={16}
+          style={{ fontVariant: ['tabular-nums'] }}
+        >
+          {clock(left)}
+        </Label>
+      </View>
+    );
   return (
     <View style={[center, { gap: 6, padding: 8, borderRadius: 20, backgroundColor: colors.ink }]}>
       <View style={[center, { width: diameter, height: diameter }]}>
@@ -459,6 +487,7 @@ export function MissionLibrary({
     showRecovery && !member && connected
       ? unique.find((m) => available(m) && !m.local && m.memberId === escaped.id)
       : undefined;
+  const checkIns = [...shift.watched, ...shift.recorded.filter((m) => !shift.watched.includes(m))];
   const remaining = shown.filter((m) => m !== priority && m !== recoveryMission);
   return (
     <View style={{ gap: 10 }}>
@@ -505,6 +534,18 @@ export function MissionLibrary({
           </Label>
         </Button>
       </View>
+      {today && (checkIns.length > 0 || open.length > 0 || shift.completed.length > 0) && (
+        <View
+          style={[row, { flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 4, gap: 5 }]}
+        >
+          <Label weight="heavy" size={19}>
+            Today’s shift
+          </Label>
+          <Label weight="bold" size={14} color={colors.muted}>
+            {shift.summary}
+          </Label>
+        </View>
+      )}
       {today && featured && remaining.includes(featured) && <MissionCard mission={featured} />}
       {today &&
         !shift.watched.length &&
@@ -534,45 +575,38 @@ export function MissionLibrary({
             </Button>
           </View>
         )}
-      {today && (shift.watched.length > 0 || shift.recorded.length > 0) && (
-        <View style={[row, { gap: 8, marginTop: 4 }]}>
-          <Label
-            color={colors.gold}
-            weight="heavy"
-            size={13}
-            style={{ flex: 1, letterSpacing: 1.1 }}
-          >
-            TODAY’S SHIFT
+      {today && checkIns.length > 0 && (
+        <View style={[row, { marginTop: 6, gap: 8 }]}>
+          <Icon name="missions" size={18} color={colors.gold} />
+          <Label weight="heavy" size={16}>
+            Habit check-ins
           </Label>
-          <Label size={13} weight="bold" color={colors.muted}>
-            {shift.remaining.length} open · {shift.recorded.length} logged
-          </Label>
+          <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
         </View>
       )}
       {today &&
-        [...shift.watched, ...shift.recorded.filter((m) => !shift.watched.includes(m))].map((m) => (
+        checkIns.map((m) => (
           <QuickLog key={m.id} member={m}>
             <Button
-              style={[row, { gap: 8, flex: 1, minWidth: 132 }]}
+              accessibilityLabel={'Open ' + m.name}
+              style={[row, { flex: 1, gap: 10 }]}
               onPress={() => {
                 setPanel(undefined);
                 router.push({ pathname: '/character', params: { id: m.id } });
               }}
             >
-              <CasePortrait member={m} size={38} />
-              <View style={{ flex: 1 }}>
-                <Label weight="heavy">{m.habit}</Label>
+              <View style={{ borderRadius: 12, overflow: 'hidden' }}>
+                <CasePortrait member={m} size={46} />
+              </View>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Label weight="heavy" size={16}>
+                  {m.habit}
+                </Label>
                 <Label size={13} color={colors.muted}>
-                  {m.kind === 'academy' ? 'Practice' : 'Prevention'}
-                  {shift.status(m) === 'Small step'
-                    ? ' · Small step'
-                    : !shift.watched.includes(m)
-                      ? ' · Today'
-                      : shift.weekdays[m.id]?.length
-                        ? ' · Selected days'
-                        : ' · Daily'}
+                  {m.name}
                 </Label>
               </View>
+              <Icon name="right" size={16} color={colors.muted} />
             </Button>
           </QuickLog>
         ))}
@@ -759,6 +793,7 @@ export function MissionCard({
       ? details.name
       : '';
   const started = !!m.startedAt && !paused && !expired;
+  const highlighted = featured?.id === m.id && started && m.active;
   if (!workspace)
     return (
       <Button
@@ -770,15 +805,16 @@ export function MissionCard({
             padding: 12,
             gap: 10,
             borderRadius: 16,
-            backgroundColor: featured?.id === m.id && started && m.active ? '#203e4a' : theme.panel,
+            backgroundColor: highlighted ? '#203e4a' : theme.panel,
             borderWidth: 1,
-            borderColor:
-              featured?.id === m.id && started && m.active ? marker.color + '99' : colors.line,
+            borderColor: highlighted ? marker.color + '99' : colors.line,
           },
         ]}
       >
         {members[0] ? (
-          <CasePortrait member={members[0]} size={44} />
+          <View style={{ borderRadius: 13, overflow: 'hidden' }}>
+            <CasePortrait member={members[0]} size={highlighted ? 54 : 44} />
+          </View>
         ) : (
           <View
             style={[
@@ -790,23 +826,31 @@ export function MissionCard({
           </View>
         )}
         <View style={{ flex: 1, gap: 4 }}>
-          <Label weight="heavy" size={11} color={marker.color}>
-            {recovery && !started ? 'RECOVERY' : status.toUpperCase()}
-            {m.minutes && !expired ? '  ·  ' + duration : ''}
-            {m.active && steps.length
-              ? '  ·  ' + checked.length + '/' + steps.length + ' steps'
-              : ''}
-          </Label>
+          <View style={[row, { gap: 6, flexWrap: 'wrap', justifyContent: 'space-between' }]}>
+            <Label weight="heavy" size={12} color={marker.color}>
+              {recovery && !started ? 'RECOVERY' : status.toUpperCase()}
+              {m.minutes && !expired && !highlighted ? '  ·  ' + duration : ''}
+              {m.active && steps.length
+                ? '  ·  ' + checked.length + '/' + steps.length + ' steps'
+                : ''}
+            </Label>
+            {highlighted && !!m.minutes && (
+              <Timer
+                key={m.startedAt}
+                mission={m}
+                compact
+                fullscreen={false}
+                paused={false}
+                clash={false}
+              />
+            )}
+          </View>
           {!!title && (
             <Label weight="bold" size={14} color={colors.muted}>
               {title}
             </Label>
           )}
-          <Label
-            weight="heavy"
-            size={featured?.id === m.id && started && m.active ? 18 : 16}
-            numberOfLines={started ? 4 : 3}
-          >
+          <Label weight="heavy" size={highlighted ? 18 : 16} numberOfLines={started ? 4 : 3}>
             {m.title}
           </Label>
           {scheduled && details && (

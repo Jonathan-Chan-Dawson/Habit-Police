@@ -1491,7 +1491,7 @@ function LocalConversation() {
         <>
           {!!person && preferences.humor !== 'Off' && (
             <Label size={14} color={colors.muted}>
-              {person.name} · {person.kind === 'jail' ? 'Alibi' : 'Field tip'}{' '}
+              {person.name} · {person.kind === 'jail' ? 'Their story' : 'Field tip'}{' '}
               {person.kind === 'jail' ? person.quote : person.tip}
             </Label>
           )}

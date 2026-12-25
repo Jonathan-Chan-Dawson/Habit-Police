@@ -1,4 +1,4 @@
-import { practicedOn, useDemoRevision } from './academy/demo-progress';
+import { practicedOn, undoPractice, useDemoRevision } from './academy/demo-progress';
 import { useEncounterClock } from './hq/encounter-clock';
 import { router, usePathname } from 'expo-router';
 import {
@@ -14,7 +14,15 @@ import { timerLeft } from '@/services/timer';
 import { rememberOpening } from './hq/opening';
 import { progressCue, usePrecinctAudio } from '@/services/audio';
 import { AccessibilityInfo, type View } from 'react-native';
-import { localDay, shiftGroup, available, missionDue, savePlan, changeAttempt, type Change } from '@/services/attempt';
+import {
+  localDay,
+  shiftGroup,
+  available,
+  missionDue,
+  savePlan,
+  changeAttempt,
+  type Change,
+} from '@/services/attempt';
 import { getJailCaseStage, completeJailMission, useJailEvents } from './jail/mission-state';
 import { addCustomMember, useCustomMembers } from './characters/custom-members';
 import { configuredService } from '@/services/config';
@@ -240,7 +248,9 @@ function useSessionState(service: PrecinctService, owner: string) {
   useDemoRevision();
   const [pins, setPins] = useState<string[]>([]);
   const [weekdays, setWeekdays] = useState<Record<string, number[]>>({});
-  const [notes, setNotes] = useState<Record<string, ShiftNote>>({});
+  const [notes, setNotes] = useState<
+    Record<string, ShiftNote & { transitionId?: string; prior?: ShiftNote }>
+  >({});
   const [hydrated, hydrate] = useState(false);
   const [selectedMission, selectMission] = useState<string>();
   const selected = missions.find((m) => m.id === selectedMission);
@@ -873,17 +883,21 @@ function useSessionState(service: PrecinctService, owner: string) {
       if (missionId ? current?.stage !== 'Jailbreak' : current?.stage === 'Jailbreak') return old;
       return [entry, ...old];
     });
+    return entry.id;
   }
   const day = localDay(today);
   function watchDaily(id: string, days: number[]) {
     setPins((old) => (old.includes(id) ? old : [...old, id]));
     setWeekdays((old) => ({ ...old, [id]: days }));
   }
-  function annotate(id: string, value?: ShiftNote['value']) {
+  function annotate(id: string, value?: ShiftNote['value'], transitionId?: string) {
     setNotes((old) => {
       const next = { ...old };
-      if (value) next[id] = { day, value };
-      else delete next[id];
+      if (value) {
+        const prior =
+          old[id]?.day === day && value === 'It happened' && !connected ? old[id] : undefined;
+        next[id] = { day, value, transitionId, prior };
+      } else delete next[id];
       return next;
     });
   }
@@ -900,12 +914,42 @@ function useSessionState(service: PrecinctService, owner: string) {
     if (m.lastSeen === day) return m.kind === 'jail' ? 'It happened' : 'Practiced';
     return notes[m.id]?.day === day ? notes[m.id].value : undefined;
   }
+  // Undo only the local event created by this check-in. A recovery mission owns
+  // its jailbreak once assigned, and the API has no reversal for filed reports.
+  function canUndo(m: Member) {
+    const value = status(m);
+    if (!value) return false;
+    if (value === 'Practiced') return m.kind === 'academy' && m.source === 'demo';
+    if (value === 'Credit earned') return false;
+    if (value !== 'It happened') return true;
+    const note = notes[m.id];
+    if (connected || note?.day !== day || note.value !== value) return false;
+    const eventId = note.transitionId;
+    return (
+      !eventId ||
+      (transitions.find((e) => e.memberId === m.id)?.id === eventId &&
+        !plans.some((plan) => plan.local?.plan.recovery === eventId && !plan.local.cancelled))
+    );
+  }
+  function undo(m: Member) {
+    if (!canUndo(m)) return;
+    if (status(m) === 'Practiced') {
+      undoPractice(m.id);
+    } else {
+      const note = notes[m.id];
+      if (note.transitionId)
+        recordTransition((old) => old.filter((e) => e.id !== note.transitionId));
+      annotate(m.id, note.prior?.value);
+    }
+    cue('tick');
+  }
   const logged = (m: Member) => !!status(m) && status(m) !== 'Small step';
   const watched = roster.filter(
     (m) =>
       !m.archived &&
-      pins.includes(m.id) &&
-      (!weekdays[m.id]?.length || weekdays[m.id].includes(today.getDay())),
+      ((pins.includes(m.id) &&
+        (!weekdays[m.id]?.length || weekdays[m.id].includes(today.getDay()))) ||
+        status(m) === 'Small step'),
   );
   const recorded = roster.filter((m) => !m.archived && logged(m));
   const pendingHabits = watched.filter((m) => !logged(m));
@@ -917,7 +961,14 @@ function useSessionState(service: PrecinctService, owner: string) {
     watched,
     completed,
     due,
-    remaining: pendingHabits,
+    summary:
+      due.length +
+      pendingHabits.length +
+      ' open · ' +
+      (completed.length + recorded.length) +
+      ' logged',
+    canUndo,
+    undo,
     recorded,
     status,
     annotate,

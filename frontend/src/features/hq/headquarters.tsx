@@ -213,11 +213,7 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
             shift.watched.length ||
             shift.completed.length ||
             shift.recorded.length
-              ? shift.due.length +
-                shift.remaining.length +
-                ' open · ' +
-                (shift.completed.length + shift.recorded.length) +
-                ' logged'
+              ? shift.summary
               : 'Plan your day'}
           </Label>
           <Icon name="right" color={colors.blue} size={14} />
@@ -402,9 +398,25 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   const reaction = tapStage(combo);
   const { level, accent } = reaction;
   const tapCount = (
-    <Label size={12} weight="heavy" color={accent} style={{ fontVariant: ['tabular-nums'] }}>
-      ×{combo}
-    </Label>
+    <View
+      style={[
+        row,
+        {
+          gap: 5,
+          backgroundColor: '#101b30',
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: accent + '55',
+          paddingHorizontal: 9,
+          paddingVertical: 2,
+        },
+      ]}
+    >
+      <Insignia kind="academy" size={16} />
+      <Label size={13} weight="heavy" color={accent} style={{ fontVariant: ['tabular-nums'] }}>
+        {combo} {combo === 1 ? 'tap' : 'taps'}
+      </Label>
+    </View>
   );
   const greeting = small
     ? 'What’s the case?'
@@ -540,7 +552,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
             : guest.link
               ? 'Two files. One curious pattern.'
               : guest.guest.kind === 'jail'
-                ? 'Someone’s here with an alibi.'
+                ? 'Look who’s got a story for us.'
                 : 'Looks like we have backup!'
       : currentLine();
   if (guest?.open) {
@@ -645,9 +657,6 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
             position: 'absolute',
             top: 0,
             right: 6,
-            paddingHorizontal: 6,
-            borderRadius: 7,
-            backgroundColor: '#101b30',
           }}
         >
           {tapCount}
@@ -656,7 +665,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
       {(room >= 116 || pending) && (
         <View style={{ alignItems: 'center', maxWidth: '100%' }}>
           {combo > 0 && !tight ? (
-            <View style={{ marginTop: small ? 2 : 7 }}>{tapCount}</View>
+            <View style={{ marginTop: small ? 0 : 3 }}>{tapCount}</View>
           ) : (
             !tight && (
               <View style={[row, { gap: 6, marginTop: small ? 2 : 8 }]}>

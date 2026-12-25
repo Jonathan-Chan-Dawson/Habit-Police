@@ -13,7 +13,7 @@ export const dialogue = {
   greeting: [
     'Any clues for the case board?',
     'Tiny wins get a full investigation.',
-    'Pencils sharp. Alibis optional.',
+    'Pencils sharp. Doughnuts guarded.',
     "What's the situation, Detective?",
     "You bring the story. I'll draw the little arrows.",
     "The desk is clear. Please don't open the drawer.",

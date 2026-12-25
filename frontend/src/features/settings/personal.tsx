@@ -356,7 +356,7 @@ export function Settings() {
           {preferences.humor === 'Off'
             ? 'Bean and visitors keep it straightforward.'
             : preferences.humor === 'High'
-              ? 'Expect sillier alibis and more banter at HQ.'
+              ? 'Expect wild excuses and more banter at HQ.'
               : 'Bean and visitors mix practical advice with the occasional joke.'}
         </Label>
         <Label weight="heavy">Bean’s guidance</Label>

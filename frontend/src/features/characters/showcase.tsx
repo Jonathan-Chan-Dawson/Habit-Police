@@ -1,15 +1,17 @@
-import { useState } from 'react';
+import { AskAbout } from '../hq/composer';
+import { useState, type ReactNode } from 'react';
 import { Animated, Modal, ScrollView, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Rect, Path, Defs, LinearGradient, Stop, Circle, G } from 'react-native-svg';
 import { Button, Label, center, row } from '@/components/ui';
-import { Icon } from '@/components/art/symbols';
+import { Icon, Insignia } from '@/components/art/symbols';
 import { colors } from '@/constants/precinct';
 import type { Member, Recruit } from '@/services/precinct';
 import { useSession } from '../session';
 import { useDemoProgress } from '../academy/demo-progress';
 import { RankLine, demoRank, useRevealScale } from '../academy/rank';
-import { CasePortrait } from './identity';
+import { CasePortrait, usePhase } from './identity';
+import { getJailCaseStage } from '../jail/mission-state';
 import { QuickLog } from './quick-log';
 
 function Scenery({ jail, alarm }: { jail: boolean; alarm: boolean }) {
@@ -121,11 +123,14 @@ const responses: Record<string, string> = {
   books: 'Page marked, Officer. The next chapter is on standby.',
   strong: 'I did a warm-up for this salute.',
   riff: 'That salute was in perfect time.',
+  tidy: 'Found the missing stapler. It was undercover.',
+  fresh: 'I took the scenic route. Twice.',
 };
 function Encounter({ m, close }: { m: Member; close: () => void }) {
   const { width, height } = useWindowDimensions();
   const { motion, cue, shift } = useSession();
   const [line, react] = useState(0);
+  const phase = usePhase(m);
   const scale = useRevealScale(motion);
   const size = Math.floor(Math.min(width * 0.67, height * 0.34, 350));
   const jail = m.kind === 'jail',
@@ -137,7 +142,7 @@ function Encounter({ m, close }: { m: Member; close: () => void }) {
         alarm
           ? 'The tunnel? That was here when I arrived.'
           : m.stage === 'Closed'
-            ? 'My alibi retired with full benefits.'
+            ? 'I’m retired. I just came back for the snacks.'
             : (responses[m.id] ?? 'My lawyer is a very busy pigeon.'),
         m.stage === 'Contained'
           ? 'I’m staying put. They’ve got good coffee here.'
@@ -170,7 +175,7 @@ function Encounter({ m, close }: { m: Member; close: () => void }) {
           ]}
         >
           <View style={{ borderRadius: 14, overflow: 'hidden' }}>
-            <CasePortrait member={m} size={size} badge={false} />
+            <CasePortrait member={m} size={size} />
           </View>
           <View
             style={{
@@ -207,8 +212,8 @@ function Encounter({ m, close }: { m: Member; close: () => void }) {
           {m.habit}
         </Label>
         {jail ? (
-          <Label size={14} weight="heavy">
-            {m.stage}
+          <Label size={14} weight="heavy" color={accent}>
+            {phase === 'Testing' ? 'Testing a strategy' : phase}
             {m.cleanDays !== undefined ? ' · ' + m.cleanDays + ' clean days' : ''}
           </Label>
         ) : m.source === 'demo' ? (
@@ -216,24 +221,112 @@ function Encounter({ m, close }: { m: Member; close: () => void }) {
         ) : (
           <RankLine member={m} />
         )}
-        <Label accessibilityLiveRegion="polite" size={16} style={{ lineHeight: 22 }}>
-          “{lines[line]}”
-        </Label>
-        <Label color={colors.muted} size={13}>
-          {jail ? 'Tap the photo for an alibi' : 'Tap the photo to salute'}
-        </Label>
+        <View
+          style={{
+            backgroundColor: jail ? '#fff0d3' : '#d8faeb',
+            borderRadius: 15,
+            marginTop: 7,
+            padding: 12,
+            gap: 5,
+          }}
+        >
+          <View
+            style={{
+              position: 'absolute',
+              left: 23,
+              top: -5,
+              width: 12,
+              height: 12,
+              transform: [{ rotate: '45deg' }],
+              backgroundColor: jail ? '#fff0d3' : '#d8faeb',
+            }}
+          />
+          <Label
+            accessibilityLiveRegion="polite"
+            color={colors.ink}
+            weight="bold"
+            size={16}
+            style={{ lineHeight: 22 }}
+          >
+            “{lines[line]}”
+          </Label>
+          <Label color={jail ? '#814414' : '#1e6553'} weight="bold" size={13}>
+            {jail ? 'Tap the photo to question ' + m.name : 'Tap the photo to salute ' + m.name}
+          </Label>
+        </View>
         <QuickLog member={m} afterSave={close} />
       </View>
     </View>
   );
 }
-export function Showcase({ member }: { member: Member }) {
-  const { onDuty, motion, cue } = useSession();
+// Keep navigation outside the portrait button so changing a portrait never opens the scene.
+export function ProfileHeader({
+  member,
+  tab,
+  children,
+}: {
+  member: Member;
+  tab: string;
+  children: ReactNode;
+}) {
+  const jail = member.kind === 'jail';
+  return (
+    <View
+      style={{
+        borderRadius: 20,
+        overflow: 'hidden',
+        borderWidth: 1,
+        borderColor: jail ? '#ba935e' : '#396358',
+        backgroundColor: jail ? '#2d3243' : '#203f3b',
+      }}
+    >
+      {children}
+      <View
+        style={[
+          row,
+          {
+            gap: 6,
+            padding: 7,
+            borderTopWidth: 1,
+            borderColor: colors.line,
+            backgroundColor: jail ? '#252b3c' : '#153432',
+          },
+        ]}
+      >
+        <Showcase member={member} />
+        <View style={{ flex: 1 }}>
+          <AskAbout member={member} tab={tab} compact />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+export function Showcase({
+  member,
+  lineup,
+  children,
+}: {
+  member: Member;
+  lineup?: Member[];
+  children?: ReactNode;
+}) {
+  const { width } = useWindowDimensions();
+  const { onDuty, motion, cue, connected } = useSession();
   const [id, select] = useState<string>();
   const insets = useSafeAreaInsets();
-  const group = onDuty.filter((m) => m.kind === member.kind);
+  // Freeze the tour order on entry. A promotion can change the active filter mid-visit.
+  const [order, setOrder] = useState<string[]>([]);
+  const group = order.flatMap((key) => onDuty.find((m) => m.id === key) ?? []);
   const index = group.findIndex((m) => m.id === id);
-  const current = group[index];
+  const selected = group[index];
+  const current =
+    selected?.kind === 'jail' && !connected && !selected.leadId
+      ? {
+          ...selected,
+          stage: getJailCaseStage(selected.id, selected.stage) as typeof selected.stage,
+        }
+      : selected;
   const jail = member.kind === 'jail';
   const title = jail ? 'Cell inspection' : 'Training grounds';
   const close = () => select(undefined);
@@ -241,20 +334,53 @@ export function Showcase({ member }: { member: Member }) {
   return (
     <>
       <Button
+        disabled={lineup?.length === 0}
         onPress={() => {
+          setOrder((lineup ?? onDuty.filter((m) => m.kind === member.kind)).map((m) => m.id));
           select(member.id);
           cue('file');
         }}
-        style={[
-          row,
-          center,
-          { borderRadius: 13, gap: 7, backgroundColor: jail ? '#483536' : '#205249' },
-        ]}
+        accessibilityLabel={
+          lineup?.length === 0
+            ? 'No matching characters'
+            : children
+              ? jail
+                ? 'Inspect cells'
+                : 'Visit grounds'
+              : title
+        }
+        accessibilityHint={children ? title + ' · ' + lineup?.length + ' in this group' : undefined}
+        style={
+          children
+            ? undefined
+            : [
+                row,
+                center,
+                {
+                  flex: 1.6,
+                  borderRadius: 13,
+                  gap: 6,
+                  paddingHorizontal: 6,
+                  backgroundColor: jail ? '#483536' : '#205249',
+                },
+              ]
+        }
       >
-        <Label color={jail ? '#ffd595' : '#8ff1cd'} weight="heavy">
-          {title}
-        </Label>
-        <Icon name="right" size={16} color={colors.paper} />
+        {children ?? (
+          <>
+            {' '}
+            <Insignia kind={member.kind} size={22} />
+            <Label
+              size={14}
+              style={{ flexShrink: 1, textAlign: 'center' }}
+              color={jail ? '#ffd595' : '#8ff1cd'}
+              weight="heavy"
+            >
+              {title}
+            </Label>
+            {width >= 365 && <Icon name="right" size={16} color={colors.paper} />}
+          </>
+        )}
       </Button>
       {current && (
         <Modal visible animationType={motion ? 'fade' : 'none'} onRequestClose={close}>
@@ -305,18 +431,26 @@ export function Showcase({ member }: { member: Member }) {
                   },
                 ]}
               >
-                <Button onPress={() => select(group[(index + group.length - 1) % group.length].id)}>
+                <Button
+                  style={[row, { gap: 4 }]}
+                  onPress={() => select(group[(index + group.length - 1) % group.length].id)}
+                >
+                  <Icon name="back" color={colors.blue} size={16} />
                   <Label weight="bold" color={colors.blue}>
-                    ‹ Previous
+                    Previous
                   </Label>
                 </Button>
                 <Label color={colors.muted}>
                   {index + 1} / {group.length}
                 </Label>
-                <Button onPress={() => select(group[(index + 1) % group.length].id)}>
+                <Button
+                  style={[row, { gap: 4 }]}
+                  onPress={() => select(group[(index + 1) % group.length].id)}
+                >
                   <Label weight="bold" color={colors.blue}>
-                    Next ›
+                    Next
                   </Label>
+                  <Icon name="right" color={colors.blue} size={16} />
                 </Button>
               </View>
             )}

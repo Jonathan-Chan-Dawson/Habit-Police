@@ -69,9 +69,9 @@ function proof(habit: string, high = false) {
     : 'I have a signed statement. How important is it who signed it?';
 }
 
-function alibi(m: Member) {
+function suspectReply(m: Member) {
   if (m.kind === 'academy') return 'Ready for a little fieldwork. Can I take the next shift?';
-  if (/snooz|sleep/i.test(m.habit)) return 'Five more minutes, Officer. My alibi is still asleep.';
+  if (/snooz|sleep/i.test(m.habit)) return 'Five more minutes, Officer. I’m in the middle of a very important dream.';
   if (/scroll|phone/i.test(m.habit)) return 'I plead the fifth. And maybe one more swipe.';
   if (/daydream/i.test(m.habit)) return 'I was on the moon. Ask Mission Control.';
   if (/procrastin/i.test(m.habit)) return 'My statement is almost ready. Can I file it tomorrow?';
@@ -140,7 +140,7 @@ const callbacks: Record<string, string> = {
   trail: 'You followed my trail last time. I’ve switched shoes.',
   deploy: 'Back from the planning desk. Ready for another brief?',
   clarify: 'You wanted a second look. I saved you a seat.',
-  pass: 'I got the extension. My alibi is now double-spaced.',
+  pass: 'I got the extension. I double-spaced the deadline.',
 };
 type Scene =
   | 'arrival'
@@ -437,7 +437,7 @@ export function useVisitors() {
     step(to);
   }
   let title = guest.name;
-  let line = playful ? (punchline[entrance] ?? alibi(guest)) : guest.habit;
+  let line = playful ? (punchline[entrance] ?? suspectReply(guest)) : guest.habit;
   let detail = guest.habit;
   let done = 'Later';
   let decision = 'later';
@@ -500,7 +500,7 @@ export function useVisitors() {
             /daydream/i.test(guest.habit)
               ? 'Great. The next flight leaves in five minutes.'
               : 'An extra day? I’ll start tomorrow.',
-            'Excellent. I’ll put off writing my alibi until I’ve finished putting it off.',
+            'Excellent. I’ll explain everything tomorrow. Probably.',
           );
     detail = 'Just for fun · Your case file stays the same.';
     decision = scene;
@@ -633,12 +633,12 @@ export function useVisitors() {
       lastChoice ??
       say(
         'Can I explain?',
-        alibi(guest),
+        suspectReply(guest),
         entrance === 'Banana'
           ? 'I demand an appeal. Actually, that’s my banana peel.'
-          : alibi(guest),
+          : suspectReply(guest),
       );
-    detail = guest.habit + ' · Do you buy that alibi?';
+    detail = guest.habit + ' · Buying that story?';
     action('Ask for proof', () => beat('challenge'));
     action('Give more time', () => beat('pass'));
   } else {

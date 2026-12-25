@@ -9,6 +9,7 @@ export function Star({ x, y, size, color }: { x: number; y: number; size: number
   );
 }
 const paths = {
+  undo: 'M9 4L3 10L9 16M3 10H14A6 6 0 0 1 14 22H11',
   more: 'M4 12a.68.68 0 1 0 1.36 0a.68.68 0 1 0-1.36 0M11.32 12a.68.68 0 1 0 1.36 0a.68.68 0 1 0-1.36 0M18.64 12a.68.68 0 1 0 1.36 0a.68.68 0 1 0-1.36 0',
   lock: 'M7 10V7a5 5 0 0 1 10 0v3M5 10h14q2 0 2 2v7q0 2-2 2H5q-2 0-2-2v-7q0-2 2-2M12 14v3',
   sound: 'M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q6 7 0 14',
