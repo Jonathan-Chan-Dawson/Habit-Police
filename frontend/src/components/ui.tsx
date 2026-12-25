@@ -135,12 +135,14 @@ export function Screen({
   area = 'hq',
   back = false,
   scrollRef,
+  backdrop,
   children,
   ...scroll
 }: {
   title: string;
   area?: Area;
   back?: boolean;
+  backdrop?: ReactNode;
   scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>;
   children: ReactNode;
 } & ScrollViewProps) {
@@ -160,6 +162,7 @@ export function Screen({
       edges={back ? ['top', 'bottom', 'left', 'right'] : ['top', 'left', 'right']}
       style={{ flex: 1, backgroundColor: theme.bg }}
     >
+      {!error && !!data && backdrop}
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[column, { flex: 1 }]}

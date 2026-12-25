@@ -544,7 +544,6 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   return (
     <>
       <View style={[center, { width: decorated ? '100%' : Math.max(235, size), maxWidth: '100%' }]}>
-        {decorated && <SeasonScene season={theme} motion={motion} height={size} />}
         {decorated && combo === 7 && motion && (
           <Spotlight tint="#ffcf65" motion height={size} burst />
         )}
@@ -562,7 +561,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
         >
           <Pondering key={visits} active={pending} motion={motion} taps={bounce}>
             <Officer
-              size={decorated && size > 115 ? Math.round(size * 0.9) : size}
+              size={size}
               glance={
                 guest && !tap
                   ? (guest.entrance === 'Peek' ? guest.guest.kind === 'jail' : guest.spot < 2)
@@ -746,7 +745,11 @@ export default function Headquarters() {
     setPanel,
     testDays,
     modeLabel,
+    preferences: { season },
+    mood,
   } = useSession();
+  const backdrop = currentSeason(season);
+  const [stageTop, setStageTop] = useState(0);
   const visit = useVisitors();
   const [viewport, setViewport] = useState(0);
   const [stage, setStage] = useState(0);
@@ -790,6 +793,17 @@ export default function Headquarters() {
   const size = Math.max(80, Math.min(412, width * 0.94, (stage || 280) - caption * fontScale));
   return (
     <Screen
+      backdrop={
+        backdrop !== 'Off' && !focused && panel !== 'Discovery' && !visit?.open &&
+        !reply?.flagged && (mood === undefined || mood >= 2) && (
+          <SeasonScene
+            season={backdrop}
+            motion={motion && !panel}
+            height={height}
+            stage={{ top: stageTop, viewport, size }}
+          />
+        )
+      }
       style={{
         marginBottom: inset,
         ...(alarm
@@ -872,7 +886,10 @@ export default function Headquarters() {
           {showBean && (
             <View
               onLayout={(e) => {
-                if (!visit?.open) setStage(e.nativeEvent.layout.height);
+                if (!visit?.open) {
+                  setStage(e.nativeEvent.layout.height);
+                  setStageTop(e.nativeEvent.layout.y);
+                }
               }}
               style={[
                 center,

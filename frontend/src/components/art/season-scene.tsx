@@ -21,6 +21,74 @@ export const themes = {
 
 const bulbs = ['#ff6775', '#ffdb75', '#61ebc6', '#9acaff'];
 
+function Tree() {
+  return (
+    <>
+      <Path d="M-6 87H6V112H-6" fill="#623845" />
+      {[2, 1, 0].map((tier) => (
+        <G key={tier} transform={`translate(0 ${tier * 22}) scale(${1 + tier * 0.23})`}>
+          <Path d="M0 0L-27 38Q0 46 27 38Z" fill={['#26967c','#137569','#0b5254'][tier]} />
+          <Path d="M0 0L-16 23Q-8 26 -5 19Q0 28 6 18Q10 24 16 23Z" fill="#e4f8ff" />
+          <Circle cx={-12} cy={32} r={3} fill={bulbs[tier]} />
+          <Circle cx={10} cy={29} r={3} fill={bulbs[2-tier]} />
+        </G>
+      ))}
+      <Star x={0} y={1} size={10} color="#ffe388" />
+    </>
+  );
+}
+
+// Draw at screen scale so a wide monitor never stretches the trees or lights.
+function WinterPatrol({ width, height, top, size }: {
+  width: number; height: number; top: number; size: number;
+}) {
+  const horizon = top + size * 0.78;
+  const scale = Math.min(1.95, width / 285, size / 88);
+  const span = Math.max(110, width / 2 - Math.min(size / 2, width * 0.25));
+  const count = Math.max(4, Math.round(span / 27));
+  return (
+    <>
+      <Path d={`M0 ${horizon - 66}l${width * .18} -58l${width * .28} 104l${width * .35} -120L${width} ${horizon - 36}V${height}H0Z`} fill="#264866" />
+      <Path d={`M0 ${horizon - 90}Q${width / 2} ${horizon + 67} ${width} ${horizon - 96}V${height}H0Z`} fill="#356086" />
+      {Array.from({ length: Math.ceil(width / 36) }, (_, i) => (
+        <Path key={i} transform={`translate(${i * 36} ${horizon + 22}) scale(${0.6 + (i * 7 % 11) / 10})`}
+          d="M-23 0L-10 -24H-17L-6 -42H-12L0 -67L12 -42H6L17 -24H10L23 0Z" fill="#153956" />
+      ))}
+      <Path d={`M0 ${horizon - 10}Q${width / 2} ${horizon + 62} ${width} ${horizon - 15}V${height}H0Z`} fill="#5887a7" />
+      {[false, true].map((flip) => (
+        <G key={String(flip)} transform={flip ? `translate(${width} 0) scale(-1 1)` : undefined}>
+          <G transform={`translate(0 ${top + 2})`}>
+            <Path d={`M0 0Q${span / 2} 43 ${span} -7`} stroke="#0b2034" strokeWidth={3} fill="none" />
+            {Array.from({ length: count }, (_, i) => {
+              const t = (i + .5) / count;
+              const color = bulbs[(i + Number(flip)) % bulbs.length];
+              return (
+                <G key={i} transform={`translate(${span * t} ${86 * t - 93 * t * t})`}>
+                  <Circle cy={9} r={12} fill={color} opacity={0.17} />
+                  <Rect x={-2.5} width={5} height={7} fill="#10263c" />
+                  <Circle cy={9} r={4.6} fill={color} />
+                  <Circle cx={-1} cy={8} r={1.8} fill="#fff7cb" />
+                </G>
+              );
+            })}
+          </G>
+          {size > 114 && (
+            <G transform={`translate(${Math.min(width * .09, 165)} ${horizon - 80 * scale}) scale(${scale})`}>
+              <Tree />
+            </G>
+          )}
+          {width > 820 && (
+            <G transform={`translate(${width * .23} ${horizon - 49 * scale}) scale(${scale * .65})`}>
+              <Tree />
+            </G>
+          )}
+        </G>
+      ))}
+      <Path d={`M0 ${horizon + 9}Q${width * .5} ${horizon + 55} ${width} ${horizon + 10}V${height}H0Z`} fill="#24435f" />
+    </>
+  );
+}
+
 function Winter({ compact }: { compact: boolean }) {
   return (
     <>
@@ -42,18 +110,11 @@ function Winter({ compact }: { compact: boolean }) {
               </G>
             );
           })}
-          <G opacity={compact ? 0 : 1} transform={flip ? 'translate(39 67) scale(.85)' : 'translate(46 54)'}>
-            <Path d="M-6 87H6V112H-6" fill="#623845" />
-            {[2, 1, 0].map((tier) => (
-              <G key={tier} transform={`translate(0 ${tier * 22}) scale(${1 + tier * 0.23})`}>
-                <Path d="M0 0L-27 38Q0 46 27 38Z" fill={['#26967c','#137569','#0b5254'][tier]} />
-                <Path d="M0 0L-16 23Q-8 26 -5 19Q0 28 6 18Q10 24 16 23Z" fill="#e4f8ff" />
-                <Circle cx={-12} cy={32} r={3} fill={bulbs[tier]} />
-                <Circle cx={10} cy={29} r={3} fill={bulbs[2-tier]} />
-              </G>
-            ))}
-            <Star x={0} y={1} size={10} color="#ffe388" />
-          </G>
+          {!compact && (
+            <G transform={flip ? 'translate(39 67) scale(.85)' : 'translate(46 54)'}>
+              <Tree />
+            </G>
+          )}
           <Path d="M0 156Q60 184 210 171V200H0Z" fill="#e1f5ff" />
         </G>
       ))}
@@ -61,11 +122,14 @@ function Winter({ compact }: { compact: boolean }) {
   );
 }
 
-export function SeasonScene({ season, motion, height }: {
+export function SeasonScene({ season, motion, height: previewHeight, stage }: {
+  stage?: { top: number; viewport: number; size: number };
   season: Season;
   motion: boolean;
   height: number;
 }) {
+  const [bounds, setBounds] = useState({ width: 0, height: 0 });
+  const height = stage ? bounds.height || previewHeight : previewHeight;
   const id = 'sky' + useId().replace(/[^a-zA-Z0-9]/g, '');
   const [phase] = useState(() => new Animated.Value(0));
   const [accent, sky] = themes[season];
@@ -84,16 +148,22 @@ export function SeasonScene({ season, motion, height }: {
 
   return (
     <View pointerEvents="none" accessible={false}
-      style={{ position: 'absolute', width: '100%', height, borderRadius: 20, overflow: 'hidden' }}>
+      onLayout={stage ? (e) => {
+        const { width, height } = e.nativeEvent.layout;
+        setBounds({ width, height });
+      } : undefined}
+      style={{ position: 'absolute', width: '100%', height: stage ? '100%' : height,
+        top: 0, left: 0, borderRadius: stage ? 0 : 20, overflow: 'hidden' }}>
       <Svg width="100%" height="100%" viewBox="0 0 400 200" preserveAspectRatio="none">
         <Defs>
           <LinearGradient id={id} x1="0%" y1="0%" x2="0%" y2="100%">
             <Stop offset="0" stopColor="#14233f" />
-            <Stop offset="1" stopColor={sky} />
+            <Stop offset={stage ? '0.48' : '1'} stopColor={sky} />
+            <Stop offset="1" stopColor={stage ? "#101e36" : sky} />
           </LinearGradient>
         </Defs>
         <Rect width={400} height={200} fill={`url(#${id})`} />
-        {winter ? <Winter compact={height < 125} /> : (
+        {winter ? (!stage && <Winter compact={height < 125} />) : (
           <>
             <Circle cx={200} cy={110} r={142} fill={accent} opacity={0.06} />
             <Circle cx={200} cy={110} r={114} fill={accent} opacity={0.09} />
@@ -101,6 +171,23 @@ export function SeasonScene({ season, motion, height }: {
           </>
         )}
       </Svg>
+      {stage && bounds.width > 0 && (
+        <Svg width="100%" height="100%" style={{ position: 'absolute' }}>
+          <Defs>
+            <LinearGradient id={id + 'shade'} x1="0%" y1="0%" x2="0%" y2="100%">
+              <Stop offset="0" stopColor="#101e36" stopOpacity={0} />
+              <Stop offset="0.25" stopColor="#101e36" stopOpacity={0.82} />
+              <Stop offset="1" stopColor="#101e36" stopOpacity={0.38} />
+            </LinearGradient>
+          </Defs>
+          {winter && (
+            <WinterPatrol width={bounds.width} height={height} size={stage.size}
+              top={height - stage.viewport + stage.top} />
+          )}
+          <Rect y={height - stage.viewport + stage.top + stage.size * .7}
+            width="100%" height={height * .65} fill={`url(#${id}shade)`} />
+        </Svg>
+      )}
       {active && [4,92,18,78,11,96,28,6,85,16,89,69,23,74,9,81].map((x, i) => {
         const t = Animated.modulo(Animated.add(phase, ((i * 7) % 16) / 16), 1);
         const rising = ['Diwali', 'New Year', 'Lunar New Year', 'Summer'].includes(season);
