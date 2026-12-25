@@ -1,3 +1,4 @@
+import { localDay } from './attempt.ts';
 import {observations,sensitive,support} from './guidance.ts';
 import type { Lead, Mission, Dossier, PrecinctService, Snapshot, Suspect } from './precinct';
 
@@ -219,7 +220,7 @@ export function createDemo(): PrecinctService {
         const i = missions.findIndex((m) => m.id === id);
         if (i < 0) throw Error('Unknown mission');
         if (missions[i].active) {
-          missions[i] = { ...missions[i], active: false, result };
+          missions[i] = { ...missions[i], active: false, result, finishedOn: localDay(new Date()) };
           history.unshift({
             id,
             memberId: 'scroll',

@@ -1,3 +1,4 @@
+import { localDay, shiftGroup } from '@/services/attempt';
 import { useEncounterClock } from './hq/encounter-clock';
 import { router, usePathname } from 'expo-router';
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -198,6 +199,15 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [discard, setDiscard] = useState(false);
   const [picking, setPicking] = useState(false);
   const [now, tick] = useState(Date.now);
+  // Wake the agenda once at local midnight, even with no timer running.
+  const today = new Date(now);
+  today.setDate(today.getDate() + testDays);
+  useEffect(() => {
+    const midnight = new Date();
+    midnight.setHours(24, 0, 0, 0);
+    const timer = setTimeout(() => tick(Date.now()), Math.max(1, +midnight - Date.now()));
+    return () => clearTimeout(timer);
+  }, [now]);
   const missions = [...plans, ...(data?.missions ?? [])];
   const nextDue = Math.min(
     ...missions
@@ -812,6 +822,10 @@ function useSessionState(service: PrecinctService, owner: string) {
       return [entry, ...old];
     });
   }
+  const watched = roster.filter(m => !m.archived && pins.includes(m.id));
+  const completed = missions.filter(m => shiftGroup(m,today)==='done');
+  const due = missions.filter(m => shiftGroup(m,today)==='today');
+  const shift = { today, day: localDay(today), watched, completed, due };
   const log = [
     ...transitions,
     ...plans
@@ -830,6 +844,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   return {
     cue,
     withClick,
+    shift,
     launching,
     chatOwner,
     hqBean,

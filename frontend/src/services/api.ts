@@ -191,7 +191,7 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
         key,
       ),
     controlMission: (id: string, action: MissionControl) =>
-      request<unknown>(`/missions/${encodeURIComponent(id)}/control/${action}`, undefined, {}),
+      request<unknown>(`/missions/${encodeURIComponent(id)}/control/${action}`, undefined, action === "skip" ? { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } : {}),
     startMission: (id: string) =>
       request<unknown>(`/missions/${encodeURIComponent(id)}/start`, undefined, {}),
     finishMission: (id: string, result: MissionResult, timezone: string) =>

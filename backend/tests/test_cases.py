@@ -273,6 +273,7 @@ def test_skip_rating_does_not_grant_progress(world, make_user):
     plan = approve(world, [suspect["id"]], "unrated").json()
     path = f"/missions/{plan['id']}/control/skip"
     first = world.client.post(path).json()
+    assert first["finished_on"]
     assert first["status"] == "done" and not first["cancelled"] and first["result"] is None
     assert world.client.post(path).json() == first
     assert world.client.get("/jail").json()[0]["clean_days"] == 0

@@ -81,7 +81,7 @@ export function DepartmentPreview({ kind }: { kind: 'jail' | 'academy' }) {
 
 // The cards summarize the roster. Only a started operation gets its own strip.
 function Briefing({ compact }: { compact: boolean }) {
-  const { running, featured: mission, onDuty, reply, data, setPanel, openMission } = useSession();
+  const { shift, running, featured: mission, onDuty, reply, data, setPanel, openMission } = useSession();
   if (reply?.flagged) return null;
 
   return (
@@ -180,6 +180,19 @@ function Briefing({ compact }: { compact: boolean }) {
           );
         })}
       </View>
+      {!mission && (
+        <Button onPress={() => { Keyboard.dismiss(); setPanel('Missions'); }}
+          style={[row, {backgroundColor:'#223551',borderRadius:16,paddingHorizontal:12,gap:8}]}>
+          <Icon name="target" color={colors.blue} size={18}/>
+          <Label weight="heavy" size={15} style={{flex:1}}>Today’s Shift</Label>
+          <Label size={13} color={colors.blue} weight="bold">
+            {shift.due.length || shift.watched.length || shift.completed.length
+              ? (shift.due.length+shift.watched.length)+' open · '+shift.completed.length+' done'
+              : 'Plan your day'}
+          </Label>
+          <Icon name="right" color={colors.blue} size={14}/>
+        </Button>
+      )}
       {mission && (
         <Button
           style={[

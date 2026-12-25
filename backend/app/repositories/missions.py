@@ -32,7 +32,7 @@ def create_plan(conn: Connection, user_id: UUID, body: MissionCreate, key: str) 
     ).fetchone()
 
 
-def control(conn: Connection, mission_id: UUID, action: str) -> dict:
+def control(conn: Connection, mission_id: UUID, action: str, today: date) -> dict:
     # Resume moves the start by the paused interval so timers survive a reload.
     return conn.execute(
         """
@@ -40,11 +40,12 @@ def control(conn: Connection, mission_id: UUID, action: str) -> dict:
           started_at = case when %(action)s = 'resume' and paused_at is not null
             then started_at + (now() - paused_at) else started_at end,
           paused_at = case when %(action)s = 'pause' then coalesce(paused_at, now()) end,
+          finished_on = case when %(action)s = 'skip' then %(today)s else finished_on end,
           cancelled = %(action)s = 'cancel',
           status = case when %(action)s in ('cancel', 'skip') then 'done' else status end
         where id = %(id)s returning *
         """,
-        {"id": mission_id, "action": action},
+        {"id": mission_id, "action": action, "today": today},
     ).fetchone()
 
 

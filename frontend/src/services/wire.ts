@@ -141,6 +141,7 @@ export const missionSchema = z.object({
   status: z.enum(['open', 'done']),
   result: z.enum(['worked', 'partly', 'didnt']).nullable(),
   minutes: z.number().int().min(0).max(240),
+  finished_on: day.nullish(),
   started_at: timestamp.nullable(),
   created_at: timestamp,
 });
@@ -291,6 +292,7 @@ export function mapMission(m: ApiMission): Mission {
     title: m.text,
     active: m.status === 'open',
     minutes: m.minutes,
+    ...(m.finished_on && { finishedOn: m.finished_on }),
     ...(m.started_at && { startedAt: m.started_at }),
     ...(m.result && { result: m.result }),
   };

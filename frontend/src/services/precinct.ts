@@ -66,6 +66,7 @@ export type ApprovedPlan = Omit<
   'id' | 'revision' | 'daily' | 'recovery' | 'people' | 'objective' | 'minutes'
 > & { people: string[] };
 export type Mission = {
+  finishedOn?: string;
   plan?: ApprovedPlan;
   cancelled?: boolean;
   pausedAt?: string;

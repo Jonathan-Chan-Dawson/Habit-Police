@@ -1,7 +1,7 @@
 import Svg, { Circle } from 'react-native-svg';
 import { suggestion } from '@/services/guidance';
 import { Action, wrap, fieldStyle, StepList } from './mission-editor';
-import { available, linked, planFor, operationName } from '@/services/attempt';
+import { missionDue, shiftGroup, available, linked, planFor, operationName } from '@/services/attempt';
 import { memberRef } from '../hq/composer';
 import { Icon } from '@/components/art/symbols';
 import { Officer } from '@/components/art/officer';
@@ -397,17 +397,21 @@ export function MissionLibrary({
   member?: Member;
   suggestion?: Plan;
 }) {
-  const { missions, editPlan, roster, featured, connected } = useSession();
+  const { shift, openMission, setPanel, missions, editPlan, roster, featured, connected } = useSession();
   const escaped = roster.find(
     (m): m is Suspect =>
       m.kind === 'jail' && m.stage === 'Jailbreak' && (!member || m.id === member.id),
   );
-  const [past, toggle] = useState(false);
+  const [page, toggle] = useState(0);
+  const past = page === (member ? 1 : 2);
+  const upcoming = !member && page === 1;
+  const today = !member && page === 0;
   const list = missions.filter((m) => !member || linked(m, member.id));
   const open = list
-    .filter((m) => m.active)
+    .filter((m) => m.active && (member || (shiftGroup(m,shift.today)==='upcoming')===upcoming))
     .sort(
       (a, b) =>
+        (upcoming ? missionDue(a)-missionDue(b) : 0) ||
         Number(b === featured) - Number(a === featured) ||
         Number(!!b.startedAt && !b.pausedAt && !b.local?.pausedAt) -
           Number(!!a.startedAt && !a.pausedAt && !a.local?.pausedAt) ||
@@ -438,7 +442,7 @@ export function MissionLibrary({
       : undefined;
   const people = member ? [memberRef(member)] : [];
   const showRecovery =
-    escaped && !past && !open.some((m) => m.local?.plan.recovery && m.memberId === escaped.id);
+    escaped && !past && !upcoming && !list.some((m) => m.active && m.local?.plan.recovery && m.memberId === escaped.id);
   const recoveryMission =
     showRecovery && !member && connected
       ? unique.find((m) => available(m) && !m.local && m.memberId === escaped.id)
@@ -449,23 +453,23 @@ export function MissionLibrary({
       {member && <MissionOutcome memberId={member.id} />}
       {priority && <MissionCard key={priority.id} mission={priority} showMember={false} />}
       <View style={[row, { gap: 6 }]}>
-        {(['Open', 'History'] as const).map((label, i) => (
+        {(member ? ['Open', 'History'] : ['Today', 'Upcoming', 'History']).map((label, i) => (
           <Button
             key={label}
-            accessibilityState={{ selected: past === !!i }}
-            onPress={() => toggle(!!i)}
+            accessibilityState={{ selected: page === i }}
+            onPress={() => toggle(i)}
             style={[
               center,
               {
                 flex: 1,
-                backgroundColor: past === !!i ? '#ffffff15' : 'transparent',
+                backgroundColor: page === i ? '#ffffff15' : 'transparent',
                 borderRadius: 13,
               },
             ]}
           >
-            <Label size={14} weight="heavy" color={past === !!i ? colors.blue : colors.muted}>
+            <Label size={14} weight="heavy" color={page === i ? colors.blue : colors.muted}>
               {label}
-              {!i ? ' · ' + unique.length : ''}
+              {member && !i ? ' · ' + unique.length : ''}
             </Label>
           </Button>
         ))}
@@ -489,11 +493,22 @@ export function MissionLibrary({
           </Label>
         </Button>
       </View>
+      {today && shift.watched.map(m=>(
+        <View key={m.id} style={[row,{gap:8}]}>
+          <CasePortrait member={m} size={38}/>
+          <Button style={{flex:1}} onPress={()=>{setPanel(undefined);router.push({pathname:'/character',params:{id:m.id}})}}>
+            <Label weight="heavy">{m.habit}</Label>
+            <Label size={13} color={colors.muted}>{m.kind==='academy'?'Practice':'Check in'} · {m.name}</Label>
+          </Button>
+        </View>
+      ))}
+      {today && !shift.watched.length && <Label color={colors.muted} size={14}>Star habits in Academy or Jail to include them in today’s shift.</Label>}
+      {upcoming && !open.length && <Label color={colors.muted}>No later assignments. Choose New to schedule one.</Label>}
       {showRecovery && escaped && (
         <Recovery suspect={escaped} compact={!!member} dispatchMission={recoveryMission} />
       )}
 
-      {!escaped &&
+      {!upcoming && !escaped &&
         !(member?.kind === 'jail' && member.stage === 'Closed') &&
         !past &&
         !open.length && (
@@ -534,6 +549,8 @@ export function MissionLibrary({
         <MissionCard key={m.id} mission={m} showMember={!member} />
       ))}
 
+      {today && shift.completed.length>0 && <Label color="#83e5ce" weight="heavy">Finished today · {shift.completed.length}</Label>}
+      {today && shift.completed.map(m=><Button key={m.id} onPress={()=>openMission(m.id)}><Label color="#83e5ce">✓  {m.title}</Label></Button>)}
       {past && sampleHistory}
       {!past && unique.length < open.length && (
         <Action
