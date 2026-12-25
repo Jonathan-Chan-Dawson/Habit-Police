@@ -83,14 +83,28 @@ export function usePrecinctAudio(
       if (now - lastReply.current < 8000) return;
       lastReply.current = now;
     }
-    quietUntil.current = now + (click ? 110 : 420);
+    // A tap during the tail of a reward must not stop it. A new level
+    // still takes priority, even when the previous sound is playing.
+    const hold =
+      name === 'badge'
+        ? 1100
+        : name === 'promotion'
+          ? 950
+          : name === 'worked'
+            ? 700
+            : name === 'clue'
+              ? 540
+              : click
+                ? 110
+                : 420;
+    quietUntil.current = now + hold;
     try {
       let player = players.current.get(name);
       if (!player) {
         player = createAudioPlayer(soundFor(name).source);
         players.current.set(name, player);
       } else void player.seekTo(0).catch(() => {});
-      currentCue.current?.pause();
+      if (currentCue.current !== player) currentCue.current?.pause();
       currentCue.current = player;
       player.volume = (soundFor(name).gain * volume) / 100;
       player.play();
@@ -106,9 +120,12 @@ export function usePrecinctAudio(
       ) {
         clearTimeout(restore.current);
         music.volume = radioLevel.current * 0.38;
-        restore.current = setTimeout(() => {
-          if (playlist.current === music) music.volume = radioLevel.current;
-        }, 850);
+        restore.current = setTimeout(
+          () => {
+            if (playlist.current === music) music.volume = radioLevel.current;
+          },
+          Math.max(hold, 850),
+        );
       }
     } catch {
       // Playback is optional. An unavailable output must never block a save.
@@ -135,9 +152,10 @@ export function usePrecinctAudio(
     let music: ReturnType<typeof createAudioPlaylist>;
     try {
       music = createAudioPlaylist({
-        sources: radio === 'Mix'
-          ? rotation.map((_, i) => rotation[(i + first) % rotation.length].source)
-          : [loops[radio].source],
+        sources:
+          radio === 'Mix'
+            ? rotation.map((_, i) => rotation[(i + first) % rotation.length].source)
+            : [loops[radio].source],
         loop: 'all',
       });
     } catch {

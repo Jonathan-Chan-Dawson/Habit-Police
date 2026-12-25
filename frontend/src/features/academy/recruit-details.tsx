@@ -1,23 +1,16 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Animated, View } from 'react-native';
 
-import { Button, Label, center, row } from '@/components/ui';
+import { Label, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
-import { CelebrationModal, type Celebration } from '@/features/academy/celebration-modal';
-import { useCustomMembers } from '@/features/characters/custom-members';
-import {
-  allPracticedToday,
-  practiceOnce,
-  useDemoProgress,
-} from '@/features/academy/demo-progress';
+import { QuickLog } from '../characters/quick-log';
+import { useDemoProgress } from './demo-progress';
 import { useSession } from '@/features/session';
 import type { Recruit } from '@/services/precinct';
 import { nextRank } from './rank';
 
 type ServerRecruit = Extract<Recruit, { source: 'server' }>;
 type DemoRecruit = Extract<Recruit, { source: 'demo' }>;
-
-const PRACTICE_XP = 25;
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   const theme = palette.academy;
@@ -56,15 +49,10 @@ function RankProgress({ member }: { member: ServerRecruit }) {
 }
 
 function DemoPractice({ member }: { member: DemoRecruit }) {
-  const { motion, data, cue } = useSession();
-  const custom = useCustomMembers();
+  const { motion } = useSession();
   const theme = palette.academy;
-  // Level and XP live in a shared store so the Academy list shows the same numbers.
-  const progress = useDemoProgress(member.id, member);
-  const { level, xp, day } = progress;
-  const [celebrations, setCelebrations] = useState<Celebration[]>([]);
+  const { level, xp } = useDemoProgress(member.id, member);
   const [fill] = useState(() => new Animated.Value(xp));
-  const practicedToday = day === new Date().toDateString();
 
   useEffect(() => {
     // The bar glides to its new value unless the user prefers reduced motion.
@@ -74,33 +62,6 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
       useNativeDriver: false,
     }).start();
   }, [xp, motion, fill]);
-
-  function logPractice() {
-    if (practicedToday) return;
-    const today = new Date().toDateString();
-    const next = practiceOnce(member.id, member);
-    if (!next) return;
-    const nextLevel = next.level;
-    const wins: Celebration[] = [];
-    if (nextLevel > level) wins.push({title:'🎉 Level up!',message:member.name+' reached level '+nextLevel+'.'});
-
-    // Celebrate once every demo recruit has practiced today.
-    const rosterIds = [
-      ...(data?.members
-        .filter((m) => m.kind === 'academy' && m.source === 'demo')
-        .map((m) => m.id) ?? []),
-      ...custom.filter((m) => m.kind === 'academy').map((m) => m.id),
-    ];
-    if (allPracticedToday(rosterIds, today)) {
-      wins.push({
-        title: '🏅 Full roster!',
-        message: 'Every recruit practiced today. Great work, Officer!',
-      });
-    }
-
-    cue(nextLevel > level ? 'promotion' : wins.length ? 'badge' : 'worked');
-    if (wins.length > 0) setCelebrations((current) => [...current, ...wins]);
-  }
 
   return (
     <Panel title="Practice session">
@@ -122,32 +83,10 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
           }}
         />
       </View>
-      <Button
-        onPress={logPractice}
-        disabled={practicedToday}
-        style={[
-          center,
-          {
-            marginTop: 6,
-            borderRadius: 14,
-            backgroundColor: practicedToday ? '#2c4d48' : theme.accent,
-          },
-        ]}
-      >
-        <Label weight="heavy" color={practicedToday ? colors.muted : colors.ink}>
-          {practicedToday
-            ? '✓ Practiced today'
-            : `Log practice today (+${PRACTICE_XP} XP)`}
-        </Label>
-      </Button>
+      <QuickLog member={member} />
       <Label size={12} color={colors.muted}>
         Demo only. Progress resets when the app reloads.
       </Label>
-      <CelebrationModal
-        celebration={celebrations[0] ?? null}
-        motion={motion}
-        onClose={() => setCelebrations((current) => current.slice(1))}
-      />
     </Panel>
   );
 }

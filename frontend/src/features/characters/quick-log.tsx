@@ -1,11 +1,63 @@
 import { useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { Animated, View } from 'react-native';
 import { Button, Label, ConfirmDialog, center, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
 import type { Member } from '@/services/precinct';
 import { useSession } from '../session';
-import { practiceOnce, undoPractice } from '../academy/demo-progress';
+import { CelebrationModal } from '../academy/celebration-modal';
+import { demoRank, InsigniaPatch, useRevealScale } from '../academy/rank';
+import {
+  allPracticedToday,
+  currentLevel,
+  practiceOnce,
+  undoPractice,
+} from '../academy/demo-progress';
 import { DayPicker } from './add-habit';
+
+function LevelRibbon({
+  before,
+  level,
+  onClose,
+}: {
+  before: number;
+  level: number;
+  onClose: () => void;
+}) {
+  const { motion } = useSession();
+  const scale = useRevealScale(motion);
+  const rank = demoRank(level);
+  return (
+    <Animated.View style={{ transform: [{ scale }] }}>
+      <Button
+        accessibilityLiveRegion="polite"
+        accessibilityHint="Dismiss level announcement"
+        onPress={onClose}
+        style={[
+          row,
+          {
+            gap: 9,
+            padding: 10,
+            backgroundColor: '#44341f',
+            borderWidth: 1,
+            borderColor: colors.gold,
+            borderRadius: 14,
+          },
+        ]}
+      >
+        <InsigniaPatch rank={rank} />
+        <View style={{ flex: 1 }}>
+          <Label weight="heavy" color={colors.gold}>
+            {rank !== demoRank(before)
+              ? 'Promoted to ' + rank + ' · Lv ' + level
+              : 'Level ' + level + ' reached!'}
+          </Label>
+          <Label size={13}>Bean salutes. “That’s my squad.”</Label>
+        </View>
+        <Label color={colors.gold}>×</Label>
+      </Button>
+    </Animated.View>
+  );
+}
 
 export function QuickLog({
   member: m,
@@ -16,10 +68,24 @@ export function QuickLog({
   afterSave?: () => void;
   children?: ReactNode;
 }) {
-  const { shift, busy, caseFailure, connected, logPractice, cue, changeCase, pins } = useSession();
+  const {
+    onDuty,
+    encounters,
+    motion,
+    shift,
+    busy,
+    caseFailure,
+    connected,
+    logPractice,
+    cue,
+    changeCase,
+    pins,
+  } = useSession();
   const [more, expand] = useState(false);
   const [confirm, ask] = useState(false);
   const [help, backup] = useState(false);
+  const [award, announce] = useState<{ before: number; level: number; day: string }>();
+  const [full, celebrate] = useState(false);
   if (m.archived) return null;
   const jail = m.kind === 'jail';
   const status = shift.status(m);
@@ -32,10 +98,19 @@ export function QuickLog({
       return;
     }
     if (m.kind === 'academy' && m.source === 'demo') {
+      const before = currentLevel(m.id, m.level);
       const next = practiceOnce(m.id, m);
       if (next) {
         shift.annotate(m.id);
-        cue(next.level > m.level && next.xp < 25 ? 'promotion' : 'worked');
+        const rosterDone = allPracticedToday(
+          onDuty.filter((r) => r.kind === 'academy' && r.source === 'demo').map((r) => r.id),
+          next.day,
+        );
+        const leveled = next.level > before;
+        if (leveled) encounters.signal('practice', m.id);
+        if (leveled) announce({ before, level: next.level, day: shift.day });
+        celebrate(rosterDone);
+        cue(leveled ? 'promotion' : rosterDone ? 'badge' : 'worked');
       }
       expand(false);
     } else ask(true);
@@ -85,6 +160,23 @@ export function QuickLog({
           </Label>
         </Button>
       </View>
+      {award && award.day === shift.day && filed && (
+        <LevelRibbon
+          before={award.before}
+          level={award.level}
+          onClose={() => announce(undefined)}
+        />
+      )}
+      {full && (
+        <CelebrationModal
+          celebration={{
+            title: 'Full roster!',
+            message: 'Every active recruit practiced today. Great work, Officer!',
+          }}
+          motion={motion}
+          onClose={() => celebrate(false)}
+        />
+      )}
       {more && (
         <View style={{ padding: 10, gap: 6, backgroundColor: '#162437', borderRadius: 14 }}>
           {!filed && (
@@ -147,7 +239,10 @@ export function QuickLog({
           {status && (!filed || (!connected && !jail)) && (
             <Button
               onPress={() => {
-                if (filed) undoPractice(m.id);
+                if (filed) {
+                  undoPractice(m.id);
+                  announce(undefined);
+                }
                 shift.annotate(m.id);
                 expand(false);
                 cue('tick');

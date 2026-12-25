@@ -26,3 +26,12 @@ test('quick log and profile share a single reversible promotion', () => {
   assert.equal(practicedOn(id, new Date()), false);
   assert.deepEqual(practiceOnce(id, initial), next);
 });
+
+test('practice carries excess XP into the next level without repeating the award', () => {
+  const id = 'carry-test';
+  const initial = { level: 8, xp: 84 };
+  const result = practiceOnce(id, initial);
+  assert.equal(result.level, 9);
+  assert.equal(result.xp, 9);
+  assert.equal(practiceOnce(id, initial), undefined);
+});

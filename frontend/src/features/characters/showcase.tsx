@@ -88,30 +88,9 @@ function Scenery({ jail, alarm }: { jail: boolean; alarm: boolean }) {
 }
 function DemoStats({ m }: { m: Extract<Recruit, { source: 'demo' }> }) {
   const { level, xp } = useDemoProgress(m.id, m);
-  const [arrivalLevel, dismiss] = useState(level);
+
   return (
     <View style={{ gap: 7 }}>
-      {level > arrivalLevel && (
-        <Button
-          accessibilityLiveRegion="polite"
-          accessibilityLabel="Dismiss level announcement"
-          onPress={() => dismiss(level)}
-          style={{
-            padding: 12,
-            borderColor: colors.gold,
-            borderWidth: 1,
-            borderRadius: 15,
-            backgroundColor: '#384532',
-          }}
-        >
-          <Label color={colors.gold} weight="heavy">
-            {demoRank(level) !== demoRank(arrivalLevel)
-              ? '★ Promoted to ' + demoRank(level)
-              : '★ Level ' + level + ' reached'}
-          </Label>
-          <Label size={14}>Bean salutes. “I’ve already updated the duty board.”</Label>
-        </Button>
-      )}
       <Label weight="heavy" color={colors.gold}>
         {demoRank(level)} · Level {level} · {xp}/100 XP
       </Label>

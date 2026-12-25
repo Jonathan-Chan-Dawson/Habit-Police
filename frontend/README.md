@@ -382,7 +382,7 @@ In **Settings → Sound & music**, set effects to **60%** and music to **35%**. 
 
 - **HQ radio** — A fresh profile starts with music off. The selected radio and both volumes persist on this device. Older saved profiles with no radio setting start Off. Choose Stakeout or Lamplight, one of Footprints, Blue Hour and Pursuit, or Mix to rotate Footprints, Pursuit, Stakeout and Blue Hour with a time-of-day opener. Off stops the radio. Switching away pauses playback.
 - **Everyday actions** — Buttons use a dry click. Top navigation is softer. Back and Close have a release click. File opening, Watchlist and the Hotline preview have their own cues. The mixer keeps one foreground effect at a time. It suppresses clicks within 110 ms of a click and 420 ms of a longer cue, and spaces reply sounds at least eight seconds apart. Rapid tapping still advances the counter.
-- **Bean** — Listen for the first pop, reply at 3, clue at 5, radio at 10, success at 15, shades at 20 and undercover chirp at 25. The encore adds sleepy Bean at 40, the softer promotion snap at 50, short jokes at 60 and 90, gold shades at 75 and the crown badge at 100. Later taps extend the hold without replaying the badge.
+- **Bean** — Listen for the pop, laugh and clue during the first five taps. Every ten taps earns a level with its own reaction and sound through the crown at 100. Normal taps should never cut short the reward. This is a temporary HQ game with no effect on Academy progression.
 - **Progress** — Recruits share practice, level-up and badge cues. Suspects share discovery, jailbreak, containment and closure cues. Listen for the bolt when recovery is confirmed. Missions have start, pause, resume, checklist and result feedback. A single report with multiple updates plays one priority cue.
 - **Mute check** — Set effects to zero with music playing, tap Bean, then restore 60%. Set music to zero and preview the clue alone. Restore 35%. Choose Off if the next session should be quiet.
 
@@ -408,9 +408,9 @@ The main files are under `frontend/src/`. Start with `features/hq/` for Bean and
 
 ### Optional Bean gag after the walkthrough
 
-After showing the core flow, return to HQ before selecting a mood or typing. Leave the draft and references empty, close the Hotline and keep humor on Moderate or High. Say “Even our detective gets distracted.” Tap Bean once for a wink, then pick up the pace. Watch the counter appear at 15. Stop at 25 for the sunglasses, fake mustache and “Bean? Never heard of him.” Hold for a beat. After 2.8 seconds without a tap, Bean returns to normal. Skip this extra if time is tight.
+After showing the core flow, return to HQ before selecting a mood or typing. Leave the draft and references empty, close the Hotline and keep humor on Moderate or High. Say “Even our detective gets distracted.” Tap Bean once for a wink. At 10 watch the first level light up. Stop at 30 for the sunglasses, fake mustache and “Bean? Never heard of him.” After five seconds without a tap, Bean returns to normal.
 
-Optional live encore — Invite someone to keep tapping. Leave less than 2.8 seconds between taps until the counter hits 100. Then take your hands away and let the audience see the crown for 8 seconds. Each extra tap advances the gold counter and restarts the 8-second hold without bouncing Bean. All earlier reactions reset after 2.8 seconds.
+Optional live encore — Keep tapping with pauses under five seconds until the crown at 100. The crown holds for eight seconds. Extra taps advance the counter without replaying the badge. When a surprise visitor appears, open the clue and compare the colored choices. Use Maybe later to return to HQ.
 
 | Total taps | Reaction |
 | --- | --- |

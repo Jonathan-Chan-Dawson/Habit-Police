@@ -153,10 +153,34 @@ type Scene =
   | 'quiet'
   | 'evidence'
   | 'alternate';
+const actionIcons: Record<string, ComponentProps<typeof Icon>['name']> = {
+  'Ask for proof': 'search',
+  'Give more time': 'history',
+  'Ask Bean': 'ask',
+  'Investigate with Bean': 'search',
+  'Inspect evidence': 'search',
+  'Hide evidence': 'watch',
+  'Plan a mission': 'target',
+  'Explain to Bean': 'ask',
+  Unrelated: 'close',
+  'Review mission': 'target',
+  'Another idea': 'idea',
+  'No timer': 'play',
+  '2-minute sprint': 'history',
+  'Take a bow': 'academy',
+  'Looks right': 'check',
+  'Plan practice': 'academy',
+  'Plan one step': 'target',
+  'Follow trail': 'search',
+  'Peek behind Bean': 'watch',
+  'Ask Bean to simplify': 'ask',
+};
+
 export function useVisitors() {
   const {
     encounters: { book, signal, consume, activity },
     previewEntrance,
+    shift,
     setPreviewEntrance,
     onDuty,
     data,
@@ -269,7 +293,12 @@ export function useVisitors() {
   const record = reports.find((r) => guest.leadId && r.evidenceLeads?.includes(guest.leadId));
   const last = missions.find((m) => m.memberId === guest.id && m.result);
   const strategy = last?.result === 'worked' && !sensitive(last.title) ? last.title : undefined;
-  const win = (reason === 'win' || reason === 'practice') && activity.member === guest.id;
+  // Undo and midnight can invalidate a queued demo commendation.
+  const practiced =
+    reason === 'practice' &&
+    guest.kind === 'academy' &&
+    (guest.source === 'server' || shift.status(guest) === 'Practiced');
+  const win = (reason === 'win' || practiced) && activity.member === guest.id;
   const index = habitIndex(guest.habit);
   const preferred: Entrance[] = [
     'Coffee',
@@ -657,6 +686,12 @@ export function useVisitors() {
   const open = !!scene;
   const breakRoom =
     entrance === 'Coffee' || entrance === 'Donut' || (entrance === 'Balloon' && !reward);
+  const choiceColors = [
+    color,
+    breakRoom ? '#ffb7cd' : recruit || entrance === 'Radio' ? '#ffda8a' : '#91dafa',
+    '#97edd6',
+    '#f4b7cc',
+  ];
   const prop = entrance === 'Coffee' ? 'Coffee' : 'Donut';
   return {
     guest,
@@ -665,6 +700,7 @@ export function useVisitors() {
     people,
     hidden,
     accent: color,
+    backdrop: breakRoom ? '#302238' : link ? '#242043' : recruit ? '#112f35' : '#252039',
     entrance,
     reaction: reaction as ComponentProps<typeof Officer>['reaction'],
     trail: scene === 'trail',
@@ -700,11 +736,18 @@ export function useVisitors() {
       <View style={{ alignSelf: 'center', width: '100%', maxWidth: 470, gap: 9 }}>
         <View
           style={{
-            backgroundColor: '#22344e',
+            backgroundColor: breakRoom
+              ? '#483043'
+              : link
+                ? '#383360'
+                : recruit
+                  ? '#1b4547'
+                  : '#38304e',
             borderRadius: 21,
             padding: 15,
             borderWidth: 1,
-            borderColor: color + '45',
+            borderColor: color + '80',
+            borderBottomWidth: 3,
             gap: 7,
             alignItems: 'center',
           }}
@@ -768,26 +811,30 @@ export function useVisitors() {
                 row,
                 {
                   flexGrow: 1,
-                  flexBasis: 150,
+                  flexBasis: 138,
                   minHeight: 48,
                   justifyContent: 'center',
                   paddingHorizontal: 9,
                   paddingVertical: 8,
                   gap: 6,
                   borderRadius: 15,
-                  backgroundColor: i ? '#253c56' : color,
+                  backgroundColor: choiceColors[i % choiceColors.length],
+                  borderBottomWidth: 4,
+                  borderBottomColor: '#0c172b55',
                 },
               ]}
             >
               <Icon
-                name={breakRoom ? (i ? 'heart' : 'mood') : i ? 'right' : 'send'}
+                name={
+                  actionIcons[text] ?? (breakRoom ? (i ? 'heart' : 'mood') : i ? 'right' : 'send')
+                }
                 size={17}
-                color={i ? '#a7ceff' : colors.ink}
+                color={colors.ink}
               />
               <Label
                 style={{ textAlign: 'center', flexShrink: 1 }}
                 size={15}
-                color={i ? '#c1deff' : colors.ink}
+                color={colors.ink}
                 weight="heavy"
               >
                 {text}

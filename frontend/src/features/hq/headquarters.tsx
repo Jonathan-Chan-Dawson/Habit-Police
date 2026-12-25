@@ -1,3 +1,5 @@
+import { crownAt, tapStage, tapsPerLevel } from './tap-levels';
+import { Spotlight } from './spotlight';
 import { HiddenClue } from './hidden-clue';
 import { currentSeason } from '@/services/preferences';
 import { Visitor, useVisitors, type Visit } from './visitors';
@@ -254,23 +256,6 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
   );
 }
 
-// Quick greetings first, then leave each bigger reaction on screen for a few taps.
-const tapReactions = [
-  { at: 100, sound: 'badge', face: 'crown', line: 'Case closed. You caught the tap king.' },
-  { at: 90, sound: 'tick', face: 'vip', line: 'Does this crown fit over a hat?' },
-  { at: 75, sound: 'watch', face: 'vip', line: 'Dispatch, I need a red carpet.' },
-  { at: 60, sound: 'tick', face: 'gold', line: 'I can see my face in my badge.' },
-  { at: 50, sound: 'promotion', face: 'gold', line: 'Fifty taps. One very shiny promotion.' },
-  { at: 40, sound: 'pause', face: 'sleepy', line: 'Just resting my… evidence…' },
-  { at: 25, sound: 'radio', face: 'disguise', line: 'Bean? Never heard of him.' },
-  { at: 20, sound: 'watch', face: 'shades', line: 'Undercover mode. You saw nothing.' },
-  { at: 15, sound: 'worked', face: 'stars', line: 'Okay, you’re my favorite detective.' },
-  { at: 10, sound: 'radio', face: 'dizzy', line: 'How many detectives are in here?' },
-  { at: 5, sound: 'clue', face: 'startled', line: 'Easy on the badge!' },
-  { at: 3, sound: 'reply', face: 'laugh', line: 'That tickles, Detective.' },
-  { at: 1, sound: 'bean', face: 'wink', line: 'Fingerprint received, Detective.' },
-] as const;
-
 // A single clock for the whole snowfall. Keep the desk and all controls clear.
 function Snow({ size }: { size: number }) {
   const [fall] = useState(() => new Animated.Value(0));
@@ -328,6 +313,7 @@ function Snow({ size }: { size: number }) {
 }
 
 function Bean({ size, room, visit: guest }: { size: number; room: number; visit?: Visit }) {
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const small = room < 260;
   const tight = room < 185;
   const {
@@ -353,6 +339,8 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
     failure,
   } = useSession();
   const taps = useRef(0);
+  // Count presses synchronously. Several taps can arrive before React paints.
+  const counter = useRef(0);
   const [tap, setTap] = useState(0);
 
   const [visible, setVisible] = useState(true);
@@ -363,6 +351,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
       // A suspended browser can freeze a spring mid-frame. Start fresh on return.
       const resume = () => {
         setVisible(true);
+        counter.current = 0;
         setTap(0);
         visit((v) => v + 1);
       };
@@ -379,8 +368,10 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   );
   useEffect(() => {
     if (!tap) return;
-    const holdMs = tap >= tapReactions[0].at ? 8000 : 2800;
+    const holdMs = tap >= crownAt ? 8000 : 5000;
     const timer = setTimeout(() => {
+      if (counter.current !== tap) return;
+      counter.current = 0;
       setTap(0);
       if (taps.current >= 8 && book && Date.now() - book.tapsAt > 30 * 60_000) {
         taps.current = 0;
@@ -402,14 +393,14 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   function inspect() {
     setVisible(true);
     if (playful && !running) taps.current++;
-    const next = combo + 1;
-    const milestone = tapReactions.find(({ at }) => at === next);
-    cue(milestone?.sound ?? 'tick');
-    setTap((n) => n + 1);
+    const next = ++counter.current;
+    const sound = playful ? tapStage(next).sound : undefined;
+    cue(sound ?? 'tick');
+    setTap(next);
   }
-  // Keep counting after the crown without replaying its animation or reward.
-  const bounce = pending ? 0 : Math.min(tap, tapReactions[0].at);
-  const reaction = tapReactions.find(({ at }) => combo >= at);
+  const bounce = pending ? 0 : Math.min(tap, crownAt);
+  const reaction = tapStage(combo);
+  const { level, accent } = reaction;
   const greeting = small
     ? 'What’s the case?'
     : name
@@ -548,24 +539,15 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
                 : 'Looks like we have backup!'
       : currentLine();
   if (guest?.open) {
-    const duoSize = small
-      ? 82
-      : Math.max(82, Math.min(guest.people.length > 1 ? 88 : 144, size * 0.78));
+    const duoSize =
+      small || windowHeight < 660 || windowWidth < 350
+        ? 82
+        : Math.max(82, Math.min(guest.people.length > 1 ? 88 : 144, size * 0.78));
     const left = guest.guest.kind === 'jail';
     return (
       <View style={{ alignItems: 'center', gap: 8, width: '100%' }}>
         <View style={[row, { flexDirection: left ? 'row-reverse' : 'row', gap: 4 }]}>
-          <View
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              alignSelf: 'center',
-              width: '110%',
-              height: '95%',
-              borderRadius: 100,
-              backgroundColor: guest.accent + '12',
-            }}
-          />
+          <Spotlight tint={guest.accent} height={duoSize} motion={motion} wide />
           <Animated.View
             style={{
               transform: [
@@ -598,6 +580,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   return (
     <>
       <View style={[center, { width: Math.max(235, size), maxWidth: '100%' }]}>
+        {!!level && <Spotlight key={level} tint={accent} motion={motion} height={size} />}
         {theme === 'Christmas' && motion && size > 120 && <Snow size={size} />}
         <Pressable
           style={{ zIndex: 1 }}
@@ -628,7 +611,9 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
             />
           </Pondering>
         </Pressable>
-        {guest?.entrance === 'Peek' && <Visitor visit={guest} size={size} motion={motion} />}
+        {!tap && guest?.entrance === 'Peek' && (
+          <Visitor visit={guest} size={size} motion={motion} />
+        )}
         <View
           pointerEvents="box-none"
           style={[
@@ -646,30 +631,65 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
           {shortcut(false)}
         </View>
       </View>
-      {(room >= 116 || pending || !!tap) && (
+      {tight && combo > 0 && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            right: 6,
+            paddingHorizontal: 6,
+            borderRadius: 7,
+            backgroundColor: '#101b30',
+          }}
+        >
+          <Label color={accent} weight="heavy" size={12}>
+            {level ? 'LV ' + level + ' · ' : ''}×{combo}
+          </Label>
+        </View>
+      )}
+      {(room >= 116 || pending) && (
         <View style={{ alignItems: 'center', maxWidth: '100%' }}>
-          {(!tight || combo >= 15) && (
-            <View style={[row, { gap: 6, marginTop: small ? 2 : 8, flexWrap: 'wrap' }]}>
-              <View style={{ width: 8, height: 8, backgroundColor: radio, borderRadius: 4 }} />
-              <Label
-                size={small ? 11 : 13}
-                color={colors.blue}
-                weight="bold"
-                style={{ letterSpacing: 1.9 }}
-              >
-                OFFICER BEAN
+          {combo > 0 && !tight ? (
+            <View style={[row, { gap: 7, marginTop: small ? 2 : 7 }]}>
+              <Label weight="heavy" size={12} color={accent}>
+                {level ? 'LV ' + level : 'BEAN'}
               </Label>
-              {combo >= 15 && (
-                <Label
-                  size={13}
-                  weight="heavy"
-                  color={reaction?.face === 'crown' ? colors.gold : colors.blue}
-                  style={{ fontVariant: ['tabular-nums'] }}
-                >
-                  ×{combo}
-                </Label>
-              )}
+              {Array.from({ length: tapsPerLevel }, (_, i) => (
+                <View
+                  key={i}
+                  style={{
+                    width: small ? 6 : 8,
+                    height: 8,
+                    borderRadius: 3,
+                    backgroundColor:
+                      combo >= crownAt || i < combo % tapsPerLevel ? accent : '#40516b',
+                  }}
+                />
+              ))}
+              <Label
+                weight="heavy"
+                size={12}
+                color={accent}
+                style={{ fontVariant: ['tabular-nums'] }}
+              >
+                ×{combo}
+              </Label>
             </View>
+          ) : (
+            !tight && (
+              <View style={[row, { gap: 6, marginTop: small ? 2 : 8 }]}>
+                <View style={{ width: 8, height: 8, backgroundColor: radio, borderRadius: 4 }} />
+                <Label
+                  size={small ? 11 : 13}
+                  color={colors.blue}
+                  weight="bold"
+                  style={{ letterSpacing: 1.9 }}
+                >
+                  OFFICER BEAN
+                </Label>
+              </View>
+            )
           )}
           {pending ? (
             <ThinkingNotes checking={!!uncertain} />
@@ -687,7 +707,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
               }}
               weight="heavy"
             >
-              {line}
+              {tight && level ? 'Level ' + level + '  ★' : line}
             </Label>
           )}
         </View>
@@ -834,9 +854,11 @@ export default function Headquarters() {
         marginBottom: inset,
         ...(alarm
           ? { backgroundColor: '#301629' }
-          : panel === 'Discovery'
-            ? { backgroundColor: reveal?.kind === 'academy' ? '#102d32' : '#241f32' }
-            : {}),
+          : visit?.open && !focused
+            ? { backgroundColor: visit.backdrop }
+            : panel === 'Discovery'
+              ? { backgroundColor: reveal?.kind === 'academy' ? '#102d32' : '#241f32' }
+              : {}),
       }}
       scrollRef={scroll}
       onLayout={(e) => setViewport(e.nativeEvent.layout.height)}
