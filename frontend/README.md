@@ -279,7 +279,7 @@ just because a report or result was saved.
 ### Sound & music
 
 Audio uses expo-audio for playback only. The original cues and loops live in
-`assets/audio`. Effects default to 60% and music to 35%. New profiles start Stakeout on interaction. Profiles without a saved radio preference stay off. Former Patrol and Night selections use Footprints and Blue Hour. Music pauses in the background. Track and volume choices persist locally.
+`assets/audio`. Effects default to 60% and music to 35%. New profiles default to Mix. Browsers may wait for the first interaction before playing audio. Profiles without a saved radio preference stay off. Former Patrol and Night selections use Footprints and Blue Hour. Music pauses in the background. Track and volume choices persist locally.
 
 ### V3 · Dispatch
 Expand Missions to see all assignments or history. Police Report counts distinct nonvisitor entries over the last seven local calendar days in the loaded page. Helpful means worked divided by rated attempts. Partly and negative results stay in the denominator. Cancellations are excluded. Standing orders clear on reload. Forget removes only the order. Case History follows source IDs and marks missing sources. Connected lists need server pagination beyond 50 records.
@@ -300,13 +300,27 @@ Start from `habit-police-v3` on Node 24. Run `npm ci`, set `EXPO_PUBLIC_REPORT_M
 - **Progression.** Only distinct days with a successful server mission for that suspect after its last sighting count toward containment. Previously earned statuses and history remain intact. Test mixed and negated reports against the configured provider.
 - **Recording and submission · hold.** Jonathan and Trinh should confirm track, credits, asset rights, event dates, team list, judge access to the exact source and an independently verified AI segment. Keep a backup recording with synthetic data and a public video under three minutes. Check signed-out playback and the final receipt. No submission or deployment is part of this review.
 
+### Connected rehearsal
+
+Use a disposable local profile with the matching API. Start with no attachments. These are synthetic inputs. The suggested action should reflect the correction even when the wording changes.
+
+1. In Smart Bean, send “Every time I open my chemistry homework I check my phone. I think it’s boredom.”
+2. Reply “Actually, I get stuck when I don’t know how to start the first problem.”
+3. Add “I’m studying at home, not in class. Please don’t suggest putting my phone away. I need it for two-factor login.”
+4. Ask “Give me a two-minute plan I can start at my desk. Keep my phone available.” Check the first step against the correction. Review the plan before approving. A personal mission alone earns no suspect progress.
+5. For the attachment test, start a new chat with a synthetic case and a relevant past report. Review what will be shared, back out and check the draft. Only share approved test data.
+
+For recovery, record a current occurrence on day zero in an isolated test account. With the default server settings, advance the local playtest clock one date at a time and finish a helpful mission linked to that suspect on each of days 1–3. Check containment. A historical mention should leave it intact. File a new current occurrence, verify the jailbreak, then repeat on three distinct later dates for recontainment. Closure needs seven eligible dates after the last sighting. Label time jumps in the recording. Never use the test clock on a shared account.
+
 ### Two-minute walkthrough
+
+Use this as the labeled offline fallback. For the main video, show the connected correction above and a real accepted mission, then verify the result after refresh. Keep a recording of the actual provider run in case the network stalls.
 
 Start a fresh **demo** session on `habit-police-v3`. The six recruits and five suspects have fictional histories. Reloading clears demo activity, so keep the same tab open through the debrief. Device preferences survive reload. The timings below are presentation targets. Disclose any time cut or timer adjustment.
 
 | Time | Show | What to point out |
 | --- | --- | --- |
-| 0–15 s | Start at HQ with an empty draft, no attachments or mood, and Moderate or High humor. Tap Bean 25 times, then stop. | “Even our detective gets distracted.” The counter appears at 15 and the fake mustache at 25. |
+| 0–15 s | Show the homework problem at HQ. | “I keep reaching for my phone when I’m stuck. What can I try next?” |
 | 15–35 s | Open the **Smart Bean** picker, select **File a report**, enter “I kept scrolling instead of studying” and send. Choose **Open the case**. | Chat is the default. Only filing the report starts this scripted discovery. The detective confirms the lead. |
 | 35–55 s | Choose **View case file**. Show The Scrollfather’s HP-014 mugshot, then Evidence → Open report. Show Confirm, Correct, Unsure and Dismiss before moving to Missions. | A clue can be checked against its source. A correction should preserve what the user actually wrote. |
 | 55–85 s | Open a timed mission. Start, check a step, pause and resume. Use Full screen, then close the workspace and reopen the same mission from HQ or Dispatch. | Leaving the workspace keeps the attempt active. An expired clock does not mark a habit as fixed. |
@@ -332,7 +346,7 @@ Connected chat uses `/ask`. A report uses `/reports`. Character creation, archiv
 
 In **Settings → Sound & music**, set effects to **60%** and music to **35%**. Try 20% music when narrating. Tap **Preview effect** to hear the clue. The mission speaker opens the same controls. Returning to the mission keeps the attempt running.
 
-- **HQ radio** — A fresh profile starts Stakeout after interaction. The selected radio and both volumes persist on this device. Older saved profiles with no radio setting start Off. Choose Stakeout or Lamplight, one of Footprints, Blue Hour and Pursuit, or Mix to cycle those three longer tracks. Off stops the radio. Switching away pauses playback.
+- **HQ radio** — A fresh profile uses Mix. The selected radio and both volumes persist on this device. Older saved profiles with no radio setting start Off. Choose Stakeout or Lamplight, one of Footprints, Blue Hour and Pursuit, or Mix to rotate Footprints, Pursuit, Stakeout and Blue Hour with a time-of-day opener. Off stops the radio. Switching away pauses playback.
 - **Everyday actions** — Buttons use a dry click. Top navigation is softer. Back and Close have a release click. File opening, Watchlist and the Hotline preview have their own cues. The mixer keeps one foreground effect at a time. It suppresses clicks within 110 ms of a click and 420 ms of a longer cue, and spaces reply sounds at least eight seconds apart. Rapid tapping still advances the counter.
 - **Bean** — Listen for the first pop, reply at 3, clue at 5, radio at 10, success at 15, shades at 20 and undercover chirp at 25. The encore adds sleepy Bean at 40, the softer promotion snap at 50, short jokes at 60 and 90, gold shades at 75 and the crown badge at 100. Later taps extend the hold without replaying the badge.
 - **Progress** — Recruits share practice, level-up and badge cues. Suspects share discovery, jailbreak, containment and closure cues. Listen for the bolt when recovery is confirmed. Missions have start, pause, resume, checklist and result feedback. A single report with multiple updates plays one priority cue.
@@ -358,9 +372,9 @@ The release branch is [habit-police-v3](https://github.com/Jonathan-Chan-Dawson/
 
 The main files are under `frontend/src/`. Start with `features/hq/` for Bean and the composer, `features/characters/` for shared profiles and rosters, `features/academy/` and `features/jail/` for department logic, `features/missions/` and `services/timer.ts` for attempts, `features/dispatch/` for history, `features/settings/personal.tsx` for Profile and Settings, and `features/session.tsx` for coordination. Keep demo fixtures in `services/demo.ts`. Check `services/connected.ts`, `api.ts` and `wire.ts` before changing contracts.
 
-### Officer Bean • Opening demo cue
+### Optional Bean gag after the walkthrough
 
-Use the first 6–8 seconds at HQ before selecting a mood or typing. Leave the draft and references empty, close the Hotline and keep humor on Moderate or High. Say “Even our detective gets distracted.” Tap Bean once for a wink, then pick up the pace. Watch the counter appear at 15. Stop at 25 for the sunglasses, fake mustache and “Bean? Never heard of him.” Hold for a beat. After 2.8 seconds without a tap, Bean returns to normal. Continue with the study-session story.
+After showing the core flow, return to HQ before selecting a mood or typing. Leave the draft and references empty, close the Hotline and keep humor on Moderate or High. Say “Even our detective gets distracted.” Tap Bean once for a wink, then pick up the pace. Watch the counter appear at 15. Stop at 25 for the sunglasses, fake mustache and “Bean? Never heard of him.” Hold for a beat. After 2.8 seconds without a tap, Bean returns to normal. Skip this extra if time is tight.
 
 Optional live encore — Invite someone to keep tapping. Leave less than 2.8 seconds between taps until the counter hits 100. Then take your hands away and let the audience see the crown for 8 seconds. Each extra tap advances the gold counter and restarts the 8-second hold without bouncing Bean. All earlier reactions reset after 2.8 seconds.
 
