@@ -22,6 +22,44 @@ const examples = [
 
 // This module is loaded only by the opt-in local build. The test server owns
 // the offset, so reloading a tab never silently resets progression.
+export function syncClock(
+  request: { offset: number; advance?: number },
+  onChange: (offset: number) => void,
+  onError?: () => void,
+  onFinish?: () => void,
+) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  let current = true;
+  fetch(process.env.EXPO_PUBLIC_API_URL + '/dev/clock', {
+    method: request.advance !== undefined ? 'POST' : 'GET',
+    signal: controller.signal,
+    credentials: 'omit',
+    redirect: 'error',
+    cache: 'no-store',
+    headers: { 'X-Playtest': '1', 'Content-Type': 'application/json' },
+    body: request.advance === undefined ? undefined : JSON.stringify(request),
+  })
+    .then(async (res) => {
+      if (!res.ok) throw new Error();
+      const { offset } = await res.json();
+      if (!Number.isInteger(offset) || offset < 0 || offset > 3650) throw new Error();
+      if (current) onChange(offset);
+    })
+    .catch(() => {
+      if (current) onError?.();
+    })
+    .finally(() => {
+      clearTimeout(timeout);
+      if (current) onFinish?.();
+    });
+  return () => {
+    current = false;
+    clearTimeout(timeout);
+    controller.abort();
+  };
+}
+
 export function DevTools() {
   const {
     roster,
@@ -40,38 +78,16 @@ export function DevTools() {
   const [error, setError] = useState(false);
   const [reset, confirm] = useState(false);
   const [request, send] = useState<{ offset: number; advance?: number }>({ offset: 0 });
-  useEffect(() => {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-    let current = true;
-    fetch(process.env.EXPO_PUBLIC_API_URL + '/dev/clock', {
-      method: request.advance !== undefined ? 'POST' : 'GET',
-      signal: controller.signal,
-      credentials: 'omit',
-      redirect: 'error',
-      cache: 'no-store',
-      headers: { 'X-Playtest': '1', 'Content-Type': 'application/json' },
-      body: request.advance === undefined ? undefined : JSON.stringify(request),
-    })
-      .then(async (res) => {
-        if (!res.ok) throw new Error();
-        const { offset } = await res.json();
-        if (!Number.isInteger(offset) || offset < 0 || offset > 3650) throw new Error();
-        if (current) setTestDays(offset);
-      })
-      .catch(() => {
-        if (current) setError(true);
-      })
-      .finally(() => {
-        clearTimeout(timeout);
-        if (current) setLoading(false);
-      });
-    return () => {
-      current = false;
-      clearTimeout(timeout);
-      controller.abort();
-    };
-  }, [request, setTestDays]);
+  useEffect(
+    () =>
+      syncClock(
+        request,
+        setTestDays,
+        () => setError(true),
+        () => setLoading(false),
+      ),
+    [request, setTestDays],
+  );
   const day = new Date();
   day.setDate(day.getDate() + testDays);
   const locked = loading || pending || !!busy || !!uncertain;

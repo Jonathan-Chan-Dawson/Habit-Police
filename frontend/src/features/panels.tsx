@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SoundControls } from './settings/personal';
 import { DepartmentPreview } from './hq/headquarters';
 import { ContextPicker, ComposerPanel } from './hq/composer';
@@ -40,14 +40,18 @@ export function Panels() {
     motion,
     visitorAvailable,
     playtest,
+    setTestDays,
     selected,
   } = useSession();
   // Keep the local-only component out of release bundles.
-  const DevTools =
+  const tools =
     __DEV__ && process.env.EXPO_PUBLIC_PLAYTEST === '1' && playtest
       ? // eslint-disable-next-line @typescript-eslint/no-require-imports
-        (require('./settings/dev-tools') as typeof import('./settings/dev-tools')).DevTools
+        (require('./settings/dev-tools') as typeof import('./settings/dev-tools'))
       : null;
+  const DevTools = tools?.DevTools;
+  // Restore the server's test day even when the first screen after reload is Academy.
+  useEffect(() => tools?.syncClock({ offset: 0 }, setTestDays), [tools, setTestDays]);
   const { bottom, top } = useSafeAreaInsets();
   const panel = picker ? 'Chat style' : currentPanel;
   const [immersive, focus] = useState(false);

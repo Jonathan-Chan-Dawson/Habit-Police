@@ -23,7 +23,7 @@ function CountReport({ report }: { report: Report }) {
   if (report.counted !== false || report.flagged || !countReport) return null;
   return (
     <View style={{ gap: 6, padding: 12, backgroundColor: '#233550', borderRadius: 14 }}>
-      <Label size={14}>Filed as a question. No progress changed.</Label>
+      <Label size={14}>Saved for reference. No progress changed.</Label>
       {draft || uncertain ? (
         <Label size={14}>Finish your HQ draft first.</Label>
       ) : (

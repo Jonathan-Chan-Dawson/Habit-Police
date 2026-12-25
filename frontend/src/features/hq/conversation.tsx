@@ -67,6 +67,7 @@ export function Conversation({ height }: { height?: number }) {
   const [focusRequest, focusReply] = useState(0);
   const [confirmSave, confirm] = useState(false);
   const [local, setLocal] = useState(false);
+  const [expandClues, setExpandClues] = useState(false);
   const [showHistory, show] = useState(false);
   const [error, fail] = useState('');
   const [approved, approve] = useState<string>();
@@ -192,6 +193,7 @@ export function Conversation({ height }: { height?: number }) {
           setMore(false);
           confirm(false);
           renew(newKey());
+          setExpandClues(false);
           focusReply(0);
           send('');
           show(false);
@@ -500,25 +502,6 @@ export function Conversation({ height }: { height?: number }) {
                   }
                 />
               )}
-              {!offer && last.mode === 'Investigate' && !question && !!findings?.length && (
-                <View
-                  style={{ gap: 6, borderLeftWidth: 3, borderColor: colors.gold, paddingLeft: 12 }}
-                >
-                  <Label weight="heavy" color={colors.gold}>
-                    Case findings · Your words
-                  </Label>
-                  {findings.map(({ label, quote }) => (
-                    <Label key={label} size={14}>
-                      {label} · “{quote}”
-                    </Label>
-                  ))}
-                  {people.map((person) => (
-                    <Label key={person.id}>
-                      {person.title} · {person.preview}
-                    </Label>
-                  ))}
-                </View>
-              )}
               {!offer && proposed && (
                 <View style={{ gap: 10 }}>
                   <MissionBrief
@@ -607,6 +590,41 @@ export function Conversation({ height }: { height?: number }) {
                       </View>
                     </>
                   )}
+                </View>
+              )}
+              {!offer && last.mode === 'Investigate' && !question && !!findings?.length && (
+                <View
+                  style={{ gap: 6, borderLeftWidth: 3, borderColor: colors.gold, paddingLeft: 12 }}
+                >
+                  {proposed ? (
+                    <Button
+                      style={[row, { gap: 6 }]}
+                      accessibilityState={{ expanded: expandClues }}
+                      onPress={() => setExpandClues((v) => !v)}
+                    >
+                      <Icon name="search" size={16} color={colors.gold} />
+                      <Label weight="heavy" color={colors.gold}>
+                        Case findings · {findings.length}
+                      </Label>
+                      <Icon name={expandClues ? 'up' : 'down'} size={15} color={colors.gold} />
+                    </Button>
+                  ) : (
+                    <Label weight="heavy" color={colors.gold}>
+                      Case findings · Your words
+                    </Label>
+                  )}
+                  {(!proposed || expandClues) &&
+                    findings.map(({ label, quote }) => (
+                      <Label key={label} size={14}>
+                        {label} · “{quote}”
+                      </Label>
+                    ))}
+                  {(!proposed || expandClues) &&
+                    people.map((person) => (
+                      <Label key={person.id}>
+                        {person.title} · {person.preview}
+                      </Label>
+                    ))}
                 </View>
               )}
               {!offer && !!question && (

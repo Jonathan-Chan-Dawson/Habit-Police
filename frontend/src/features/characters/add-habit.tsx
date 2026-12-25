@@ -98,7 +98,12 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
         style={[
           center,
           row,
-          { alignSelf: 'stretch', gap: 5, borderRadius: 14, backgroundColor: jail ? theme.accent : colors.gold },
+          {
+            alignSelf: 'stretch',
+            gap: 5,
+            borderRadius: 14,
+            backgroundColor: jail ? theme.accent : colors.gold,
+          },
         ]}
       >
         <Icon name="plus" size={20} color={colors.ink} />
@@ -224,21 +229,44 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
                   {error}
                 </Label>
               )}
-              <Button
-                onPress={save}
-                disabled={!ready || blocked}
-                style={[
-                  center,
-                  { borderRadius: 14, backgroundColor: ready ? theme.accent : '#ffffff10' },
-                ]}
-              >
-                <Label weight="heavy" color={ready ? colors.ink : colors.muted}>
-                  Add {role.toLowerCase()}
-                </Label>
-              </Button>
-              <Button disabled={!!busy || thinking} onPress={() => setOpen(false)} style={center}>
-                <Label color={colors.muted}>Cancel</Label>
-              </Button>
+              <View style={[row, { gap: 10, marginTop: 3 }]}>
+                <Button
+                  disabled={!!busy || thinking}
+                  onPress={() => setOpen(false)}
+                  style={[
+                    row,
+                    center,
+                    {
+                      gap: 5,
+                      borderRadius: 14,
+                      paddingHorizontal: 12,
+                      backgroundColor: '#ff71851a',
+                      opacity: busy || thinking ? 0.5 : 1,
+                    },
+                  ]}
+                >
+                  <Icon name="close" color="#ff9aa8" size={17} />
+                  <Label weight="bold" color="#ff9aa8" size={15}>
+                    Cancel
+                  </Label>
+                </Button>
+                <Button
+                  onPress={save}
+                  disabled={!ready || blocked}
+                  style={[
+                    center,
+                    {
+                      flex: 1,
+                      borderRadius: 14,
+                      backgroundColor: ready ? theme.accent : '#ffffff10',
+                    },
+                  ]}
+                >
+                  <Label weight="heavy" color={ready ? colors.ink : colors.muted}>
+                    Add {role.toLowerCase()}
+                  </Label>
+                </Button>
+              </View>
             </ScrollView>
           </View>
         </Modal>

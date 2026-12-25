@@ -584,7 +584,9 @@ export default function Headquarters() {
   const chat = panel === 'Conversation' || panel === 'Bean chat';
   const alarm =
     panel === 'Reaction' && !reply?.flagged && reply?.updates.some((u) => u.event === 'jailbreak');
-  const major = !!reply?.updates.length || !!reply?.leads.length;
+  // Give multi-habit receipts room for every piece of evidence and its next action.
+  const major =
+    !!reply && (reply.updates.length > 0 || reply.leads.length > 0 || reply.habits.length > 1);
   const focused = chat || panel === 'Reaction';
 
   const showBean = space >= 134 || available >= 400;
