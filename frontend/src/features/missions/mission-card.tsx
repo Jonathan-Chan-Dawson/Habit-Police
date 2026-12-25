@@ -1134,19 +1134,37 @@ export function MissionCard({
             style={[
               wrap,
               {
-                justifyContent: 'space-between',
+                gap: 10,
+                alignItems: 'stretch',
                 borderTopWidth: 1,
                 borderColor: colors.line,
-                paddingTop: 4,
+                paddingTop: 12,
               },
             ]}
           >
             <Button
-              style={[row, { gap: 6, paddingHorizontal: 6 }]}
+              style={[
+                row,
+                center,
+                {
+                  gap: 7,
+                  flexBasis: 120,
+                  flexGrow: 1,
+                  paddingHorizontal: 10,
+                  paddingVertical: 8,
+                  borderRadius: 14,
+                  backgroundColor: '#85bcff14',
+                },
+              ]}
               onPress={plan && !m.startedAt ? () => editPlan(plan) : copy}
             >
               <Icon name={plan && !m.startedAt ? 'pencil' : 'copy'} size={17} color={colors.blue} />
-              <Label size={14} weight="bold" color={colors.blue}>
+              <Label
+                style={{ flexShrink: 1, textAlign: 'center' }}
+                size={15}
+                weight="bold"
+                color={colors.blue}
+              >
                 {plan && !m.startedAt ? 'Edit' : 'Duplicate'}
               </Label>
             </Button>
@@ -1169,11 +1187,28 @@ export function MissionCard({
                 )}
                 <Button
                   disabled={blocked}
-                  style={[row, { paddingHorizontal: 10, gap: 5 }]}
+                  style={[
+                    row,
+                    center,
+                    {
+                      gap: 7,
+                      flexBasis: 120,
+                      flexGrow: 1,
+                      paddingHorizontal: 10,
+                      paddingVertical: 8,
+                      borderRadius: 14,
+                      backgroundColor: '#ff807414',
+                    },
+                  ]}
                   onPress={() => setPhase('cancel')}
                 >
-                  <Icon name="trash" size={16} color="#ffa99b" />
-                  <Label color="#ffa99b" weight="bold">
+                  <Icon name="trash" size={17} color="#ffa99b" />
+                  <Label
+                    style={{ flexShrink: 1, textAlign: 'center' }}
+                    size={15}
+                    color="#ffa99b"
+                    weight="bold"
+                  >
                     Cancel
                   </Label>
                 </Button>

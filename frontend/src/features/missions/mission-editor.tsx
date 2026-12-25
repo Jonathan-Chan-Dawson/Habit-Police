@@ -32,6 +32,8 @@ export function Action({
         icon && row,
         {
           paddingHorizontal: 12,
+          paddingVertical: 8,
+          gap: 6,
           borderRadius: 14,
           backgroundColor: primary ? colors.blue : '#ffffff0e',
           opacity: disabled ? 0.5 : 1,
@@ -39,7 +41,12 @@ export function Action({
       ]}
     >
       {icon && <Icon name={icon} size={18} color={primary ? colors.ink : colors.blue} />}
-      <Label weight="heavy" size={15} color={primary ? colors.ink : colors.blue}>
+      <Label
+        style={{ flexShrink: 1, textAlign: 'center' }}
+        weight="heavy"
+        size={15}
+        color={primary ? colors.ink : colors.blue}
+      >
         {title}
       </Label>
     </Button>

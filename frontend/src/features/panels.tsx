@@ -111,16 +111,18 @@ export function Panels() {
               ? 'Attach context'
               : panel;
   const full = dispatch || panel === 'Context';
+  // Keep the mission flow anchored as people switch between the list, editor and timer.
+  const sheet = width < 600 && !fullscreen && (dispatch || mission || editing);
   return (
     <Modal transparent animationType={motion ? 'fade' : 'none'} onRequestClose={close}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{
           flex: 1,
-          justifyContent: 'center',
+          justifyContent: sheet ? 'flex-end' : 'center',
           paddingTop: fullscreen ? 0 : top + 12,
-          paddingBottom: fullscreen ? 0 : bottom + 12,
-          paddingHorizontal: fullscreen ? 0 : gutter,
+          paddingBottom: fullscreen || sheet ? 0 : bottom + 12,
+          paddingHorizontal: fullscreen || sheet ? 0 : gutter,
           backgroundColor: '#060d1bc9',
         }}
       >
@@ -138,13 +140,22 @@ export function Panels() {
               backgroundColor: '#1d2c44',
               borderWidth: 1,
               borderColor: '#344962',
-              maxWidth: picker ? 410 : full || mission || editing ? 590 : 440,
+              maxWidth: sheet ? '100%' : picker ? 410 : full || mission || editing ? 590 : 440,
               borderRadius: 24,
-              height: full ? Math.min(730, height * 0.9, height - top - bottom - 24) : undefined,
+              ...(sheet && {
+                borderBottomLeftRadius: 0,
+                borderBottomRightRadius: 0,
+                borderBottomWidth: 0,
+              }),
+              height: full
+                ? sheet
+                  ? Math.min(height * 0.9, height - top - 12)
+                  : Math.min(730, height * 0.9, height - top - bottom - 24)
+                : undefined,
               maxHeight: '100%',
               paddingHorizontal: width < 370 ? 10 : width < 480 ? 14 : 18,
               paddingTop: 10,
-              paddingBottom: fullscreen ? bottom + 16 : 14,
+              paddingBottom: fullscreen || sheet ? bottom + 14 : 14,
               ...(fullscreen
                 ? {
                     height: '100%',
@@ -258,7 +269,7 @@ export function Panels() {
                       </Button>
                     </>
                   )}
-                  <View style={{ display: sound ? 'none' : 'flex', gap: 10 }}>
+                  <View style={{ display: sound ? 'none' : 'flex', gap: 6 }}>
                     {selected ? (
                       <MissionCard
                         key={selected.id}
