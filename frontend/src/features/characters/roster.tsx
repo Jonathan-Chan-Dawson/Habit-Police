@@ -336,7 +336,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
             borderRadius: 20,
             padding: 15,
             gap: 5,
-            minHeight: 116,
+            minHeight: 130,
             overflow: 'hidden',
             justifyContent: 'center',
           }}
