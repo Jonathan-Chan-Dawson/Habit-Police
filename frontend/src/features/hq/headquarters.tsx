@@ -232,6 +232,7 @@ const tapReactions = [
 function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit?: Visit }) {
   const {
     motion: allowMotion,
+    encounters: { book, signal },
     cue,
     pending,
     uncertain,
@@ -250,6 +251,7 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
     name,
     failure,
   } = useSession();
+  const taps = useRef(0);
   const [tap, setTap] = useState(0);
 
   const [visible, setVisible] = useState(true);
@@ -277,9 +279,15 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
   useEffect(() => {
     if (!tap) return;
     const holdMs = tap >= tapReactions[0].at ? 8000 : 2800;
-    const timer = setTimeout(() => setTap(0), holdMs);
+    const timer = setTimeout(() => {
+      setTap(0);
+      if (taps.current >= 8 && book && Date.now() - book.tapsAt > 30 * 60_000) {
+        taps.current = 0;
+        signal('taps');
+      }
+    }, holdMs);
     return () => clearTimeout(timer);
-  }, [tap]);
+  }, [tap, book, signal]);
   const quiet =
     !!draft.trim() ||
     !!reply?.flagged ||
@@ -292,6 +300,7 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
   const combo = playful && !pending ? tap : 0;
   function inspect() {
     setVisible(true);
+    if (playful && !running) taps.current++;
     const next = combo + 1;
     const milestone = tapReactions.find(({ at }) => at === next);
     cue(milestone?.sound ?? 'tick');
@@ -429,7 +438,7 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
         : side
           ? 'We have company!'
           : guest.callback && !guest.link
-            ? 'A familiar face. A familiar plan.'
+            ? 'Back for another shift?'
             : guest.link
               ? 'Two files. One curious pattern.'
               : guest.guest.kind === 'jail'
@@ -437,11 +446,24 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
                 : 'Looks like we have backup!'
       : currentLine();
   if (guest?.open) {
-    const duoSize = side ? 82 : Math.max(82, Math.min(guest.link ? 88 : 144, size * 0.78));
+    const duoSize = side
+      ? 82
+      : Math.max(82, Math.min(guest.people.length > 1 ? 88 : 144, size * 0.78));
     const left = guest.guest.kind === 'jail';
     return (
       <View style={{ alignItems: 'center', gap: 8, width: '100%' }}>
         <View style={[row, { flexDirection: left ? 'row-reverse' : 'row', gap: 4 }]}>
+          <View
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              alignSelf: 'center',
+              width: '110%',
+              height: '95%',
+              borderRadius: 100,
+              backgroundColor: guest.accent + '12',
+            }}
+          />
           <Animated.View
             style={{
               transform: [
@@ -458,13 +480,25 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
             <Officer
               size={duoSize}
               motion={motion}
-              happy={!guest.link}
+              reaction={guest.reaction}
+              happy={!guest.link && !guest.hidden}
               glance={left ? -1 : 1}
               season={theme}
             />
           </Animated.View>
           <Visitor visit={guest} size={duoSize} motion={motion} />
         </View>
+        <View
+          style={{
+            height: 5,
+            width: '76%',
+            borderRadius: 4,
+            backgroundColor: guest.accent + '66',
+            borderTopColor: guest.accent,
+            borderTopWidth: 1,
+            marginTop: -10,
+          }}
+        />
         {guest.body}
       </View>
     );

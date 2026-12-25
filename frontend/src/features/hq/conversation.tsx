@@ -35,6 +35,7 @@ export function Conversation({ height }: { height?: number }) {
     askBean,
     cases,
     reply: receipt,
+    encounters: { signal },
     cue,
     intent,
     draft,
@@ -190,6 +191,7 @@ export function Conversation({ height }: { height?: number }) {
             const lead = answer.reply.replace(/[^.!?]*\?$/, '').trim();
             if (lead) answer = { ...answer, reply: lead };
           }
+          if (!isDirection(request) && !sensitive(request)) signal('chat');
           setThread((old) => [...old, { mode: intent, note: request, answer }].slice(-6));
           setDraft('');
           setMore(false);
@@ -211,6 +213,7 @@ export function Conversation({ height }: { height?: number }) {
     };
   }, [
     askBean,
+    signal,
     cue,
     intent,
     local,

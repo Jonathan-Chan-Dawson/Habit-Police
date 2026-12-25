@@ -213,7 +213,7 @@ test('future plans stay off badge and cannot start early',()=>{
  assert.equal(available(scheduled,scheduleTime(scheduled.local.plan.when)),true)
 })
 
-import {missionDraft,suggestion,observations,sensitive,support} from '../src/services/guidance.ts';
+import {missionDraft,suggestion,observations,sensitive,support,sharedClues} from '../src/services/guidance.ts';
 test('local suggestions respond to outcomes, corrections and safety',()=>{
  const prior={title:'Put phone away.'}
  const replies=[undefined,'worked','partly','didnt'].map(result=>suggestion('study',{...prior,result}))
@@ -281,3 +281,18 @@ test('timer adjustments preserve real elapsed time and never create negative tim
     assert.equal(timerLeft(start, 2, less, now), Math.max(0, 45 - delta));
   }
 });
+
+test('HQ needs a direct link or two separate days of admissible evidence', () => {
+ const cast = [{id:'a',leadId:'1',kind:'jail',habit:'Scrolling'}, {id:'b',leadId:'2',kind:'academy',habit:'Walking'}]
+ const note = {id:'r',day:'2026-12-20',text:'Scrolling and walking',counted:true,evidenceLeads:['1','2']}
+ const next = {...note,day:'2026-12-21',id:'s'}
+ assert.equal(sharedClues(cast,[note,{...note,id:'t'}]),undefined)
+ assert.equal(sharedClues(cast,[note,next]).days.size,2)
+ assert.equal(sharedClues(cast,[note,next],['a|b']),undefined)
+ assert.equal(sharedClues(cast,[{...note,text:'Scrolling then walking'}]).days.size,1)
+ assert.equal(sharedClues(cast,[{...note,text:'Scrolling then walking might be connected'}]),undefined)
+ for(const change of [{flagged:true},{visitor:true},{counted:false},{evidenceLeads:['1']},{text:'I want to die'}]){
+  assert.equal(sharedClues(cast,[note,{...next,...change}]),undefined)
+ }
+ assert.equal(sharedClues([cast[0],{...cast[1],archived:true}],[note,next]),undefined)
+})

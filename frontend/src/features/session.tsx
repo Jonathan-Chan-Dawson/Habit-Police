@@ -1,3 +1,4 @@
+import { useEncounterClock } from './hq/encounter-clock';
 import { router } from 'expo-router';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { timerLeft } from '@/services/timer';
@@ -90,6 +91,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [draft, setDraft] = useState('');
   const { cue, withClick } = usePrecinctAudio(preferences);
   const chatOwner = service.mode + ':' + owner;
+  const encounters = useEncounterClock(chatOwner);
   const [savedChat, setSavedChat] = useState<BeanTurn[]>();
   const [chatError, setChatError] = useState('');
   useEffect(() => {
@@ -297,6 +299,7 @@ function useSessionState(service: PrecinctService, owner: string) {
         }
       }
       cue(sound);
+      if (change.result) encounters.signal(change.result === 'worked' ? 'win' : 'retry', m.memberId);
       if (change.result)
         setOutcome({
           id: m.id,
@@ -401,6 +404,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const { cases } = service;
   function showDiscovery(member: Member) {
     cue(member.kind === 'academy' ? 'promotion' : 'badge');
+    encounters.signal('arrival', member.id);
     setReveal(member);
     router.navigate('/');
     setPanel('Discovery');
@@ -501,6 +505,7 @@ function useSessionState(service: PrecinctService, owner: string) {
       });
       cue(progressCue(updates) ?? (result === 'worked' ? 'worked' : 'tick'));
       if (panel === 'Mission') setPanel('Missions');
+      encounters.signal(result === 'worked' ? 'win' : 'retry', mission.memberId);
       setOutcome({ id, title: mission.title, memberId: mission.memberId, result, updates });
     });
 
@@ -534,6 +539,12 @@ function useSessionState(service: PrecinctService, owner: string) {
               ? 'worked'
               : 'reply'),
       );
+    if (!response.flagged && response.counted !== false) {
+      const member = response.updates[0]?.member ??
+        (members ?? data?.members)?.find((m) => response.habits.some((h) => h.leadId === m.leadId));
+      const win = response.missionsDone.find((m) => m.result === 'worked');
+      encounters.signal(win ? 'win' : 'report', win?.memberId ?? member?.id);
+    }
     setReply(response);
     setUncertain(undefined);
     clearDraft(true);
@@ -739,6 +750,7 @@ function useSessionState(service: PrecinctService, owner: string) {
         const { response, reports, ...rest } = await cases.practice(id, data.reports);
         refresh(rest);
         setData((old) => old && { ...old, reports });
+        if (!response.flagged) encounters.signal('practice', id);
         cue(progressCue(response.updates) ?? 'worked');
         if (response.updates.length) {
           setReply(response);
@@ -764,7 +776,9 @@ function useSessionState(service: PrecinctService, owner: string) {
     choosingStyle,
     setChoosingStyle,
     testDays,
-    previewEntrance, setPreviewEntrance,
+    previewEntrance,
+    setPreviewEntrance,
+    encounters,
     setTestDays,
     playtest: __DEV__ && service.mode === 'local' && process.env.EXPO_PUBLIC_PLAYTEST === '1',
     setPanel,

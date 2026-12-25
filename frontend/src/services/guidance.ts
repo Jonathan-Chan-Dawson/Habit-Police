@@ -1,4 +1,4 @@
-import type { Mission } from './precinct';
+import type { Mission, Member, Report } from './precinct';
 
 // Local examples only. Neither an inference service nor a substitute for the provider safety flag.
 export function sensitive(text: string) {
@@ -71,4 +71,71 @@ export function missionDraft(text: string) {
     minutes: Number(match[2]),
     steps: lines.map((line) => line.slice(1).trim()),
   };
+}
+
+// A single day can invite a question only when the writer explicitly linked the two actions.
+function explicit(r: Report, people: Member[], quotes: Map<string, string>) {
+  const text = r.text.toLowerCase();
+  if (/\b(if|never|not|didn't|didn’t|unrelated|might|hypothetically)\b/i.test(text)) return false;
+  const spans = people
+    .map((m) => {
+      const phrase = (quotes.get(m.leadId ?? '') ?? m.habit).toLowerCase();
+      return { start: phrase.length >= 3 ? text.indexOf(phrase) : -1, length: phrase.length };
+    })
+    .sort((a, b) => a.start - b.start);
+  const [a, b] = spans;
+  const end = a.start + a.length;
+  return (
+    a.start >= 0 &&
+    b.start > end &&
+    b.start - end < 75 &&
+    /^[^.!?]*\b(because|then|so I|after|led to|which made me)\b[^.!?]*$/i.test(
+      text.slice(end, b.start),
+    )
+  );
+}
+export function sharedClues(
+  roster: Member[],
+  reports: Report[],
+  declined: string[] = [],
+  receipt?: { id: string; habits: { leadId: string; quote: string }[] },
+) {
+  const pairs = new Map<string, { people: Member[]; days: Map<string, Report> }>();
+  for (const r of reports) {
+    if (
+      !r.counted ||
+      !r.day ||
+      r.visitor ||
+      r.flagged ||
+      !r.evidenceLeads?.length ||
+      sensitive(r.text)
+    )
+      continue;
+    const cast = roster.filter((m) => !m.archived && m.leadId && r.evidenceLeads?.includes(m.leadId));
+    for (const [i, first] of cast.entries()) {
+      for (const second of cast.slice(i + 1)) {
+        if (first.kind === 'academy' && second.kind === 'academy') continue;
+        const key = [first.id, second.id].sort().join('|');
+        if (declined.includes(key)) continue;
+        const pair = pairs.get(key) ?? {
+          people: first.kind === 'jail' ? [first, second] : [second, first],
+          days: new Map<string, Report>(),
+        };
+        pair.days.set(r.day, r);
+        pairs.set(key, pair);
+      }
+    }
+  }
+  return [...pairs.entries()]
+    .map(([key, p]) => ({ ...p, key }))
+    .filter((p) => {
+      if (p.days.size >= 2) return true;
+      const r = [...p.days.values()][0];
+      return explicit(
+        r,
+        p.people,
+        new Map(receipt?.id === r.id ? receipt.habits.map((h) => [h.leadId, h.quote]) : []),
+      );
+    })
+    .sort((a, b) => b.days.size - a.days.size)[0];
 }

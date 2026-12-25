@@ -1,47 +1,19 @@
 import { habits, habitIndex } from '../characters/habits';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
-import { Animated, Platform, View, useWindowDimensions } from 'react-native';
+import { useCallback, useEffect, useState, type ComponentProps } from 'react';
+import { Animated, AppState, Platform, View, useWindowDimensions } from 'react-native';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { planFor } from '@/services/attempt';
-import { sensitive } from '@/services/guidance';
-import { recordDay, type Member, type Report } from '@/services/precinct';
+import { sensitive, sharedClues } from '@/services/guidance';
+import { recordDay, reportLabel, type Member, type Report } from '@/services/precinct';
 import { useSession } from '../session';
-import { CasePortrait } from '../characters/identity';
+import type { Officer } from '@/components/art/officer';
+import { Portrait } from '@/components/art/portrait';
+import { useMemberPortrait } from '../jail/mission-state';
+import { Prop } from './hidden-clue';
+import { replayPlan } from '../missions/mission-card';
 import { memberRef } from './composer';
-
-// Require two independent days of linked evidence. Never infer a link from a badge or keyword.
-export function sharedClues(roster: Member[], reports: Report[]) {
-  const pairs = new Map<string, { people: Member[]; days: Map<string, Report> }>();
-  for (const r of reports) {
-    if (
-      !r.counted ||
-      !r.day ||
-      r.visitor ||
-      r.flagged ||
-      !r.evidenceLeads?.length ||
-      sensitive(r.text)
-    )
-      continue;
-    const cast = roster.filter((m) => m.leadId && r.evidenceLeads?.includes(m.leadId));
-    for (const [i, first] of cast.entries()) {
-      for (const second of cast.slice(i + 1)) {
-        if (first.kind === 'academy' && second.kind === 'academy') continue;
-        const key = [first.id, second.id].sort().join('|');
-        const pair = pairs.get(key) ?? {
-          people: first.kind === 'jail' ? [first, second] : [second, first],
-          days: new Map<string, Report>(),
-        };
-        pair.days.set(r.day, r);
-        pairs.set(key, pair);
-      }
-    }
-  }
-  return [...pairs.values()]
-    .filter((p) => p.days.size >= 2)
-    .sort((a, b) => b.days.size - a.days.size)[0];
-}
 
 // Only apply a scripted objective to its matching starter, never a vaguely related custom habit.
 function training(habit: string) {
@@ -142,8 +114,29 @@ const punchline: Partial<Record<Entrance, string>> = {
   Balloon: 'Permission to float an idea?',
 };
 
+const callbacks: Record<string, string> = {
+  challenge: 'I brought the witness you asked for. Still a duck.',
+  share: 'You shared the last doughnut. I remember my allies.',
+  coffee: 'Same order as last time, Detective?',
+  trail: 'You followed my trail last time. I’ve switched shoes.',
+  deploy: 'Back from the planning desk. Ready for another brief?',
+  clarify: 'You wanted a second look. I saved you a seat.',
+  pass: 'I got the extension. My alibi is now double-spaced.',
+};
+type Scene =
+  | 'arrival'
+  | 'trail'
+  | 'found'
+  | 'challenge'
+  | 'share'
+  | 'coffee'
+  | 'pass'
+  | 'quiet'
+  | 'evidence'
+  | 'alternate';
 export function useVisitors() {
   const {
+    encounters: { book, signal, consume, activity },
     previewEntrance,
     setPreviewEntrance,
     onDuty,
@@ -166,22 +159,33 @@ export function useVisitors() {
     setDraft,
     setIntent,
     setReferences,
+    choosingStyle,
+    busy,
+    reviews,
   } = useSession();
-  const [round, setRound] = useState(0);
-  const [next, defer] = useState(0);
-  const [open, show] = useState(false);
-  const [inspect, read] = useState(false);
-  const [rejected, reject] = useState(false);
+  const [scene, step] = useState<Scene>();
+  const [focused, focus] = useState(false);
   useFocusEffect(
     useCallback(() => {
-      setRound((n) => n + 1);
-      return () => show(false);
-    }, []),
+      focus(true);
+      signal('return');
+      const subscription = AppState.addEventListener('change', (state) =>
+        focus(state === 'active'),
+      );
+      return () => {
+        subscription.remove();
+        focus(false);
+        step(undefined);
+      };
+    }, [signal]),
   );
   const available =
+    !!book &&
+    focused &&
     preferences.visitors &&
     !featured &&
     !panel &&
+    !choosingStyle &&
     !reply?.flagged &&
     !editor &&
     !pending &&
@@ -189,168 +193,465 @@ export function useVisitors() {
     !references.length &&
     !failure &&
     !uncertain &&
+    !busy &&
     (mood === undefined || mood > 1) &&
-    !thread.length &&
+    !thread.some((t) => sensitive(t.note)) &&
     !onDuty.some((m) => m.kind === 'jail' && m.stage === 'Jailbreak');
-  const roster = available
-    ? onDuty.filter(
-        (m) =>
-          (m.kind === 'academy' || m.stage !== 'Jailbreak') && !sensitive(m.habit + ' ' + m.name),
-      )
-    : [];
-  const link =
-    !rejected && roster.length >= 2 ? sharedClues(roster, data?.reports ?? []) : undefined;
-  const turn = Math.max(0, Math.floor((round - 1) / 4));
-  const guest = link?.people[0] ?? roster[turn % Math.max(1, roster.length)];
+  // A quiet desk gets one surprise per stretch of foreground use. No polling or automatic opening.
+  const [waited, wait] = useState(false);
+  useEffect(() => {
+    if (!available || waited || activity.points >= 3 || previewEntrance) return;
+    const timer = setTimeout(() => {
+      wait(true);
+      signal('idle');
+    }, 90000);
+    return () => clearTimeout(timer);
+  }, [available, activity.points, waited, signal, previewEntrance]);
   const preview = entrances.find((x) => x === previewEntrance) as Entrance | undefined;
-  const visible =
-    !!guest &&
-    (!!preview || (round >= next && (open || round % 4 === 1 || (!!link && round === next))));
-  // A draft or a higher-priority event takes over immediately, even if it is later cleared.
-  if (open && !visible) show(false);
-  if (!guest || !visible) return;
+  if (scene && !available) step(undefined);
+  if (!book || !available || (!preview && activity.points < 3)) return;
+  const roster = onDuty.filter((m) => !sensitive(m.habit + ' ' + m.name));
+  if (!roster.length) return;
+  const { history, count } = book;
+  const recent = history.slice(0, 3);
+  // Locally disputed evidence must not reappear as a fresh connection.
+  const reports = (data?.reports ?? []).filter(
+    (r) =>
+      r.counted &&
+      !r.flagged &&
+      !r.visitor &&
+      !sensitive(r.text) &&
+      !Object.entries(reviews).some(
+        ([key, v]) => key.includes(r.id) && ['Corrected', 'Dismissed', 'Unsure'].includes(v.status),
+      ),
+  );
+  const pair = roster.length > 1 ? sharedClues(roster, reports, book.declined, reply) : undefined;
+  const reason = preview ? 'return' : activity.reason;
+  const link =
+    pair &&
+    (preview === 'Letter' ||
+      (!preview &&
+        !recent.some((h) => h.prop === 'Letter') &&
+        !['win', 'retry', 'taps', 'practice', 'arrival'].includes(reason)))
+      ? pair
+      : undefined;
+  const fresh = roster.filter((m) => m.id !== history[0]?.id);
+  const candidates = fresh.length ? fresh : roster;
+  const note = reason === 'chat' ? thread.at(-1)?.note.toLowerCase() : '';
+  const guest =
+    link?.people[0] ??
+    roster.find((m) => m.id === activity.member) ??
+    roster.find((m) => note && m.habit.length > 3 && note.includes(m.habit.toLowerCase())) ??
+    candidates.find((m) => !recent.some((h) => h.id === m.id)) ??
+    candidates[count % candidates.length];
+  const recruit = guest.kind === 'academy';
+  const friend = roster.find((m) => m.kind !== guest.kind);
+  const record = reports.find((r) => guest.leadId && r.evidenceLeads?.includes(guest.leadId));
+  const last = missions.find((m) => m.memberId === guest.id && m.result);
+  const strategy = last?.result === 'worked' && !sensitive(last.title) ? last.title : undefined;
+  const win = (reason === 'win' || reason === 'practice') && activity.member === guest.id;
   const index = habitIndex(guest.habit);
-  const favorite: Partial<Record<number, Entrance>> = {
-    0: 'Coffee',
-    1: 'Badge',
-    2: 'Crumbs',
-    3: 'Tracks',
-    4: 'Ticket',
-    5: 'Key',
-    6: 'Note',
-    7: 'Radio',
-    8: 'Pencil',
-    9: 'Plane',
-    10: 'Letter',
-    11: 'Leaf',
-    12: 'Bandage',
-    13: 'Radio',
-    14: 'Coffee',
-  };
-  const entrance =
+  const preferred: Entrance[] = [
+    'Coffee',
+    'Badge',
+    'Crumbs',
+    'Tracks',
+    'Ticket',
+    'Key',
+    'Note',
+    'Radio',
+    'Pencil',
+    'Plane',
+    'Letter',
+    'Leaf',
+    'Bandage',
+    'Radio',
+    'Coffee',
+  ];
+  const choices: Entrance[] = [
+    'Peek',
+    'Crumbs',
+    'Radio',
+    'Dice',
+    'Photo',
+    'Banana',
+    'Note',
+    'Tracks',
+    'Coffee',
+    'Plane',
+    'Print',
+    'Lens',
+    'Pencil',
+    'Bolt',
+    'Donut',
+    'Ticket',
+    'Leaf',
+    'Badge',
+    'Stamp',
+    'Bandage',
+  ];
+  const previous = history.find((h) => h.id === guest.id);
+  const pool: Entrance[] = [
+    ...(reason === 'chat' ? (['Radio', 'Dice', 'Tracks'] as const) : []),
+    ...(reason === 'retry' ? (['Bandage'] as const) : []),
+    ...(reason === 'report' && record ? (['Photo'] as const) : []),
+    ...(previous && callbacks[previous.choice] && count % 2 === 0 ? (['Peek'] as const) : []),
+    ...(strategy && count % 3 === 1 ? (['Key'] as const) : []),
+    ...(count % 4 === 2 && preferred[index] ? [preferred[index]] : []),
+    ...choices.slice(count % choices.length),
+    ...choices.slice(0, count % choices.length),
+  ];
+  const entrance: Entrance =
     preview ??
     (link
       ? 'Letter'
-      : turn === 0
-        ? 'Peek'
-        : turn === 1 && index >= 0
-          ? (favorite[index] ?? 'Badge')
-          : (entrances[(turn * 7) % entrances.length] as Entrance));
-  const people = link?.people ?? [guest];
-  const recruit = guest.kind === 'academy';
-  const last = missions.find((m) => m.memberId === guest.id && m.result);
-  const strategy = last?.result === 'worked' && !sensitive(last.title) ? last.title : undefined;
-  const accent = link ? '#ff9ca5' : palette[guest.kind].accent;
-  function close() {
-    show(false);
-    read(false);
+      : win
+        ? 'Balloon'
+        : reason === 'taps'
+          ? 'Donut'
+          : reason === 'arrival'
+            ? 'Peek'
+            : (pool.find(
+                (item) =>
+                  !recent.some((h) => h.prop === item) &&
+                  (item !== 'Photo' || record) &&
+                  (item !== 'Key' || strategy) &&
+                  (item !== 'Letter' || link),
+              ) ?? 'Peek'));
+  const team =
+    friend && (entrance === 'Note' || entrance === 'Badge') ? [guest, friend] : undefined;
+  const people = link?.people ?? team ?? [guest];
+  const trail = ['Crumbs', 'Tracks', 'Print'].includes(entrance);
+  const hidden = trail && (scene === 'arrival' || scene === 'trail');
+  const reward = entrance === 'Balloon' && (win || !!strategy);
+  const color = link
+    ? '#ff9ca5'
+    : reward
+      ? '#ffd076'
+      : entrance === 'Radio'
+        ? '#8bcfff'
+        : palette[guest.kind].accent;
+  const playful = preferences.humor !== 'Off';
+  const lastChoice = previous && callbacks[previous.choice];
+  const objective = recruit ? training(guest.habit) : firstMove(guest.habit);
+  function close(choice = 'later', reject = false) {
+    step(undefined);
     setPreviewEntrance(undefined);
-    defer(round + 3);
+    if (!preview) consume(guest.id, entrance, choice, reject ? link?.key : undefined);
   }
-  function review() {
-    close();
-    const goal = strategy ?? (recruit ? training(guest.habit) : firstMove(guest.habit));
-    editPlan(
-      planFor(
-        goal,
-        people.map(memberRef),
-        strategy || recruit ? [] : ['Notice the cue for ' + guest.habit, firstMove(guest.habit)],
+  function replay() {
+    if (!last || !strategy) return;
+    close('deploy');
+    editPlan({ ...replayPlan(last, roster), recovery: undefined });
+  }
+  function plan(goal = objective, timed = false, cast = people) {
+    close('deploy');
+    const draft = planFor(goal, cast.map(memberRef));
+    if (timed) draft.minutes = 2;
+    if ((team || link) && cast.length === 2)
+      draft.steps = cast.map((m) =>
+        m.kind === 'academy' ? training(m.habit) : firstMove(m.habit),
+      );
+    editPlan(draft);
+  }
+  function investigate(message: string, original?: Report) {
+    close('clarify');
+    setIntent('Investigate');
+    setReferences([
+      ...people.map(memberRef),
+      ...(original
+        ? [
+            {
+              kind: 'report' as const,
+              id: original.id,
+              title: reportLabel(original),
+              preview: original.text,
+            },
+          ]
+        : []),
+    ]);
+    setDraft(message);
+  }
+  const ask = () => investigate('Help me identify one cue for ' + guest.habit + '. ');
+  const actions: { text: string; run: () => void }[] = [];
+  function action(text: string, run: () => void) {
+    actions.push({ text, run });
+  }
+  function beat(to: Scene) {
+    cue(to === 'found' ? 'clue' : 'bean');
+    step(to);
+  }
+  let title = guest.name;
+  let line = playful ? (punchline[entrance] ?? alibi(guest)) : guest.habit;
+  let detail = guest.habit;
+  let done = 'Later';
+  let decision = 'later';
+  let evidence: Report[] = [];
+  if (link) {
+    title = 'CLASSIFIED  /  POSSIBLE LINK';
+    line = people.map((m) => m.habit).join('  +  ');
+    detail =
+      link.days.size === 1
+        ? 'One report suggests a connection. Does that fit?'
+        : 'Filed together on ' + link.days.size + ' days. Connected, or coincidence?';
+    if (scene === 'evidence') {
+      evidence = [...link.days.values()].slice(0, 2);
+      action('Hide evidence', () => step('arrival'));
+    } else action('Inspect evidence', () => beat('evidence'));
+    action('Plan together', () => plan());
+    action('Clarify', () =>
+      investigate('I want to clarify the possible link between these habits. '),
+    );
+    action('Unrelated', () => close('unrelated', true));
+  } else if (hidden) {
+    title = 'TRACE  /  ' + (scene === 'arrival' ? '01' : '02');
+    line =
+      scene === 'arrival'
+        ? entrance === 'Crumbs'
+          ? 'A trail across the desk…'
+          : entrance === 'Tracks'
+            ? 'Tiny prints on the floor.'
+            : 'A smudge on the case file.'
+        : recruit
+          ? 'It leads toward the Academy.'
+          : 'It leads toward Jail.';
+    detail = 'Who’s hiding behind Bean?';
+    action(scene === 'arrival' ? 'Follow trail' : 'Peek behind Bean', () =>
+      beat(scene === 'arrival' ? 'trail' : 'found'),
+    );
+  } else if (trail) {
+    title = 'FOUND  /  ' + guest.name;
+    detail = playful ? guest.habit : 'The trail ends here.';
+    action('Look for a trigger', ask);
+    decision = 'trail';
+    done = 'Case solved';
+  } else if (scene === 'challenge' || scene === 'pass') {
+    line =
+      scene === 'challenge'
+        ? 'My witness? A rubber duck. He refuses to squeak.'
+        : 'An extension! I’ll start writing tomorrow.';
+    detail = 'Bean · No change to the case file.';
+    decision = scene;
+    done = 'Dismiss';
+    if (scene === 'challenge') action('Check the real clues', ask);
+  } else if (scene === 'share' || scene === 'coffee' || scene === 'quiet') {
+    line =
+      scene === 'share'
+        ? 'Half for you, half for me. The hole goes to Dispatch.'
+        : scene === 'coffee'
+          ? 'One coffee, two tiny cups. Stakeout rules.'
+          : 'Even the radio can take a breather.';
+    detail = 'Officer Bean · Off duty';
+    decision = scene;
+    done = 'Back to work';
+  } else if (entrance === 'Donut' || entrance === 'Coffee' || (entrance === 'Balloon' && !reward)) {
+    title = 'BEAN  /  BREAK ROOM';
+    if (reason === 'taps') line = 'Eight fingerprints on my badge. Was that you?';
+    detail = 'A quick break with ' + guest.name;
+    action(entrance === 'Coffee' ? 'Pour two cups' : 'Split a doughnut', () =>
+      beat(entrance === 'Coffee' ? 'coffee' : 'share'),
+    );
+    action('Quiet minute', () => beat('quiet'));
+  } else if (reward) {
+    title = 'COMMENDATION  /  ' + guest.name;
+    line =
+      reason === 'practice'
+        ? 'Practice logged. Roll call, please!'
+        : 'That worked. Take a bow, Detective.';
+    detail = strategy ?? guest.habit;
+    action('Take a bow', () => {
+      cue('badge');
+      close('celebrate');
+    });
+    if (strategy) action('Try again', replay);
+  } else if (entrance === 'Photo' || entrance === 'Lens' || entrance === 'Letter') {
+    title = 'CASE REVIEW  /  ' + guest.name;
+    line = record
+      ? 'What do you see in this report?'
+      : 'What should Bean know about ' + guest.habit + '?';
+    detail = record ? 'Original report · ' + reportLabel(record) : 'No linked report available.';
+    if (record) evidence = [record];
+    action(record ? 'Clarify with Bean' : 'Add context', () =>
+      investigate('I want to clarify something about ' + guest.habit + '. ', record),
+    );
+    if (record) action('Looks right', () => close('review'));
+  } else if (entrance === 'Key' || entrance === 'Bandage') {
+    title = strategy ? 'ON FILE  /  WORKED BEFORE' : 'PLAN B  /  ' + guest.name;
+    line = strategy ?? 'What would make the next try easier?';
+    detail = strategy ? guest.name : 'Choose a smaller step or talk it through.';
+    if (strategy) action('Reuse strategy', replay);
+    action('Make it easier', () =>
+      investigate(
+        'Help me simplify this plan for ' + guest.habit + ': ' + (strategy ?? objective) + '. ',
       ),
     );
-  }
-  function clarify() {
-    close();
-    setIntent('Investigate');
-    setReferences(people.map(memberRef));
-    setDraft(
-      link
-        ? 'I want to clarify the possible link between these habits. '
-        : 'Let’s investigate ' + guest.habit + '. ',
+    if (!strategy) action('Try one step', () => plan());
+  } else if (team) {
+    const helper = team.find((m) => m.kind === 'academy')!;
+    const suspect = team.find((m) => m.kind === 'jail')!;
+    title = 'BACKUP  /  ' + helper.name;
+    line = 'Two tasks, one patrol?';
+    detail = suspect.habit + '  +  ' + helper.habit;
+    action('Team up', () =>
+      plan('Joint patrol · ' + suspect.habit + ' + ' + helper.habit, false, [suspect, helper]),
     );
+    action('Train solo', () => plan(training(helper.habit), false, [helper]));
+  } else if (['Dice', 'Ticket', 'Bolt'].includes(entrance)) {
+    title = 'YOUR CALL  /  ' + guest.name;
+    line = 'One step or a sprint?';
+    detail = objective;
+    action('One step', () => plan());
+    action('2-minute sprint', () => plan(objective, true));
+  } else if (['Radio', 'Plane', 'Stamp'].includes(entrance)) {
+    title = 'DISPATCH  /  ' + guest.name;
+    line =
+      scene === 'alternate'
+        ? 'Write one thing that would make ' + guest.habit + ' easier to manage'
+        : objective;
+    detail = 'Optional assignment · 2 min';
+    action('Review assignment', () => plan(line, true));
+    action(scene === 'alternate' ? 'Original' : 'Another idea', () =>
+      beat(scene === 'alternate' ? 'arrival' : 'alternate'),
+    );
+  } else if (!recruit && ['Peek', 'Banana'].includes(entrance) && playful) {
+    line = lastChoice ?? alibi(guest);
+    detail = guest.habit + ' · Alibi desk';
+    action('Challenge', () => beat('challenge'));
+    action('Allow extension', () => beat('pass'));
+  } else {
+    line =
+      playful && lastChoice
+        ? lastChoice
+        : recruit
+          ? 'Ready for a shift, Detective?'
+          : 'What would you like to try?';
+    detail = objective;
+    action(recruit ? 'Deploy' : 'Plan one step', () => plan());
+    action('Ask Bean', ask);
   }
-  const line = link
-    ? link.people.map((m) => m.habit).join('  +  ')
-    : preferences.humor !== 'Off' && punchline[entrance]
-      ? punchline[entrance]
-      : strategy
-        ? 'This worked before. Another round?'
-        : preferences.humor === 'Off'
-          ? 'Shall we plan a field exercise?'
-          : alibi(guest);
-  const replyLine = link
-    ? 'Filed together on ' + link.days.size + ' days. Connected, or coincidence?'
-    : strategy
-      ? 'Worked before · “' + strategy + '”'
-      : guest.habit;
-  const action = { borderRadius: 15, paddingHorizontal: 14, backgroundColor: accent };
+
+  if (
+    playful &&
+    scene === 'arrival' &&
+    lastChoice &&
+    !hidden &&
+    !link &&
+    !reward &&
+    !team &&
+    ['Radio', 'Dice', 'Key', 'Ticket', 'Plane'].includes(entrance)
+  ) {
+    // A callback only changes the greeting. It never becomes a report or mission objective.
+    if (detail === guest.name) detail = lastChoice;
+    else detail = lastChoice + ' · ' + detail;
+  }
+  const reaction = reward
+    ? 'stars'
+    : scene === 'challenge'
+      ? 'startled'
+      : scene === 'share' || scene === 'found'
+        ? 'laugh'
+        : hidden
+          ? 'startled'
+          : scene === 'quiet'
+            ? 'sleepy'
+            : scene === 'coffee' || scene === 'pass'
+              ? 'wink'
+              : undefined;
+  const open = !!scene;
   return {
     guest,
     open,
-    accent,
-    entrance,
-    hint: preferences.humor === 'Off' ? 'A visitor.' : link ? 'Two files!' : hints[entrance],
-    spot: entrances.indexOf(entrance) % 4,
-    callback: !!strategy,
     link,
+    people,
+    hidden,
+    accent: color,
+    entrance,
+    reaction: reaction as ComponentProps<typeof Officer>['reaction'],
+    trail: scene === 'trail',
+    hint: !playful
+      ? 'A visitor.'
+      : link
+        ? 'Two files!'
+        : win
+          ? 'A salute!'
+          : reason === 'away' && count
+            ? 'Welcome back!'
+            : hints[entrance],
+    spot: entrances.indexOf(entrance) % 4,
+    callback: !!lastChoice,
     enter: () => {
-      read(false);
-      show(true);
+      step('arrival');
       cue(
-        link
+        link || trail
           ? 'clue'
-          : entrance === 'Radio'
-            ? 'radio'
-            : entrance === 'Letter' || entrance === 'Photo'
-              ? 'file'
-              : recruit
-                ? 'watch'
-                : 'clue',
+          : reward
+            ? 'worked'
+            : entrance === 'Radio'
+              ? 'radio'
+              : entrance === 'Letter' || entrance === 'Photo'
+                ? 'file'
+                : recruit
+                  ? 'watch'
+                  : 'bean',
       );
     },
     body: (
-      <View style={{ alignItems: 'center', gap: 5, width: '100%' }}>
-        <Label weight="heavy" size={13} color={accent} style={{ letterSpacing: 1 }}>
-          {link ? 'CLASSIFIED  /  POSSIBLE LINK' : guest.name}
+      <View style={{ alignItems: 'center', gap: 6, width: '100%' }}>
+        <Label
+          weight="heavy"
+          size={13}
+          color={color}
+          style={{ letterSpacing: 1, textAlign: 'center' }}
+        >
+          {title}
         </Label>
-        <Label weight="heavy" size={18} style={{ textAlign: 'center' }}>
+        <Label
+          accessibilityLiveRegion="polite"
+          weight="heavy"
+          size={18}
+          style={{ textAlign: 'center' }}
+        >
           {line}
         </Label>
-        <Label size={14} color={colors.muted} style={{ textAlign: 'center' }}>
-          {replyLine}
-        </Label>
-        {link && (
-          <Button onPress={() => read(!inspect)} accessibilityState={{ expanded: inspect }}>
-            <Label color={colors.blue} weight="bold">
-              {inspect ? 'Hide evidence' : 'Inspect evidence'}
-            </Label>
-          </Button>
+        {detail !== line && (
+          <Label size={14} color={colors.muted} style={{ textAlign: 'center' }}>
+            {detail}
+          </Label>
         )}
-        {inspect &&
-          link &&
-          [...link.days.values()].slice(0, 2).map((r) => (
-            <Label key={r.id} size={14}>
-              {recordDay(r.day).toLocaleDateString()} · “{r.text}”
-            </Label>
-          ))}
-        <View style={[row, { justifyContent: 'center', flexWrap: 'wrap', gap: 6 }]}>
-          <Button style={action} onPress={review}>
-            <Label color={colors.ink} weight="heavy" size={14}>
-              {link ? 'Looks right · Plan' : strategy ? 'Review strategy' : 'Plan mission'}
-            </Label>
-          </Button>
-          <Button onPress={clarify} style={{ paddingHorizontal: 7 }}>
-            <Label color={colors.blue} weight="bold" size={14}>
-              {link ? 'Clarify' : 'Investigate'}
-            </Label>
-          </Button>
-          <Button
-            onPress={() => {
-              if (link) reject(true);
-              close();
+        {evidence.map((r) => (
+          <View
+            key={r.id}
+            style={{
+              borderLeftWidth: 3,
+              borderLeftColor: color,
+              paddingHorizontal: 12,
+              alignSelf: 'stretch',
             }}
           >
+            <Label size={14}>
+              {link ? recordDay(r.day).toLocaleDateString() + ' · ' : ''}“{r.text}”
+            </Label>
+          </View>
+        ))}
+        <View style={[row, { justifyContent: 'center', flexWrap: 'wrap', gap: 5 }]}>
+          {actions.map(({ text, run }, i) => (
+            <Button
+              key={text}
+              style={{
+                borderRadius: 15,
+                paddingHorizontal: 10,
+                backgroundColor: i ? '#263853' : color,
+              }}
+              onPress={run}
+            >
+              <Label size={14} color={i ? colors.blue : colors.ink} weight="heavy">
+                {text}
+              </Label>
+            </Button>
+          ))}
+          <Button style={{ paddingHorizontal: 5 }} onPress={() => close(decision)}>
             <Label color={colors.muted} weight="bold" size={14}>
-              {link ? 'Unrelated' : 'Later'}
+              {done}
             </Label>
           </Button>
         </View>
@@ -360,6 +661,13 @@ export function useVisitors() {
 }
 
 export type Visit = NonNullable<ReturnType<typeof useVisitors>>;
+// Use the transparent character drawings on stage. Keep custom portraits for detectives
+// who selected an alternate face. The case file retains its custody-specific artwork.
+function Actor({ member, size }: { member: Member; size: number }) {
+  const { connected } = useSession();
+  const face = useMemberPortrait(member, connected) ?? member.portrait;
+  return <Portrait face={face} size={size} />;
+}
 export function Visitor({ visit, size, motion }: { visit: Visit; size: number; motion: boolean }) {
   const { guest, accent, enter, open, link } = visit;
   const left = guest.kind === 'jail';
@@ -370,6 +678,7 @@ export function Visitor({ visit, size, motion }: { visit: Visit; size: number; m
       slide.setValue(1);
       return;
     }
+    slide.setValue(0);
     const step = Animated.spring(slide, {
       toValue: 1,
       delay: open ? 0 : 340,
@@ -379,11 +688,43 @@ export function Visitor({ visit, size, motion }: { visit: Visit; size: number; m
     });
     step.start();
     return () => step.stop();
-  }, [slide, motion, open]);
+  }, [slide, motion, open, visit.hidden, visit.trail]);
   const width = Math.round(
     open ? Math.min(125, size * 0.9) : Math.max(50, Math.min(size * 0.255, 84)),
   );
-  const cast = open && link ? link.people : [guest];
+  const cast = open ? visit.people : [guest];
+  if (open && visit.hidden)
+    return (
+      <Animated.View
+        style={[
+          center,
+          {
+            width: size,
+            height: size,
+            opacity: slide,
+            transform: [
+              { translateX: visit.trail ? (left ? -16 : 16) : 0 },
+              { scale: visit.trail ? 1.35 : 1 },
+            ],
+          },
+        ]}
+      >
+        <Prop visit={visit} />
+        <View style={[row, { gap: 6 }]}>
+          {[0, 1, 2].map((i) => (
+            <View
+              key={i}
+              style={{
+                width: 6,
+                height: 6,
+                borderRadius: 4,
+                backgroundColor: i <= (visit.trail ? 1 : 0) ? accent : '#40526b',
+              }}
+            />
+          ))}
+        </View>
+      </Animated.View>
+    );
   const portraits = (
     <Animated.View
       style={[
@@ -395,7 +736,7 @@ export function Visitor({ visit, size, motion }: { visit: Visit; size: number; m
             {
               translateX: slide.interpolate({
                 inputRange: [0, 1],
-                outputRange: [left ? 32 : -32, 0],
+                outputRange: [open ? (left ? -65 : 65) : left ? 32 : -32, 0],
               }),
             },
             { rotate: open ? '0deg' : left ? '-12deg' : '12deg' },
@@ -406,20 +747,7 @@ export function Visitor({ visit, size, motion }: { visit: Visit; size: number; m
       {cast.map((m, i) => (
         <View key={m.id} style={[row, { gap: 0 }]}>
           {i > 0 && <View style={{ width: 16, height: 3, backgroundColor: accent }} />}
-          <View
-            style={[
-              center,
-              {
-                borderRadius: width,
-                borderWidth: 3,
-                borderColor: accent,
-                overflow: 'hidden',
-                backgroundColor: '#1d2c44',
-              },
-            ]}
-          >
-            <CasePortrait member={m} size={width} badge={false} />
-          </View>
+          <Actor member={m} size={width + 6} />
         </View>
       ))}
       {!open && (
@@ -444,7 +772,12 @@ export function Visitor({ visit, size, motion }: { visit: Visit; size: number; m
       )}
     </Animated.View>
   );
-  if (open) return portraits;
+  if (open)
+    return (
+      <View style={[center, { transform: [{ rotate: left ? '-4deg' : '4deg' }] }]}>
+        {portraits}
+      </View>
+    );
   // The image peeks out behind Bean. Only the hit area sits in front of his hat.
   const spot = {
     position: 'absolute',

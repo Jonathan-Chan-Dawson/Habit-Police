@@ -14,7 +14,7 @@ const paper = '#fff0ca',
   mint = '#76dfc2';
 
 // Miniature desk props share a 56-unit artboard and a dark outline for legibility.
-function Prop({ visit }: { visit: Visit }) {
+export function Prop({ visit }: { visit: Pick<Visit, 'guest' | 'entrance' | 'accent'> }) {
   const { guest, entrance, accent } = visit;
   const index = habitIndex(guest.habit);
   if (entrance === 'Photo')
