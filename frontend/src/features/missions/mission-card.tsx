@@ -506,17 +506,54 @@ export function MissionLibrary({
         </Button>
       </View>
       {today && featured && remaining.includes(featured) && <MissionCard mission={featured} />}
-      {today && !shift.watched.length && !shift.recorded.length && !shift.completed.length && !open.length && <View style={{backgroundColor:'#253955',borderRadius:18,padding:16,gap:6}}>
-        <Label color={colors.gold} weight="heavy" size={13}>TODAY’S SHIFT</Label>
-        <Label weight="heavy" size={19}>What would make today easier?</Label>
-        <Label color={colors.muted} size={14}>Use New for a personal task. A timer and steps are optional.</Label>
-        <Button onPress={()=>{setPanel(undefined);router.navigate('/academy')}} style={[center,{borderRadius:12,backgroundColor:'#183c39'}]}><Label weight="heavy" color="#83e5ce">Pick a habit to practice</Label></Button>
-      </View>}
+      {today &&
+        !shift.watched.length &&
+        !shift.recorded.length &&
+        !shift.completed.length &&
+        !open.length && (
+          <View style={{ backgroundColor: '#253955', borderRadius: 18, padding: 16, gap: 6 }}>
+            <Label color={colors.gold} weight="heavy" size={13}>
+              TODAY’S SHIFT
+            </Label>
+            <Label weight="heavy" size={19}>
+              What would make today easier?
+            </Label>
+            <Label color={colors.muted} size={14}>
+              Use New for a personal task. A timer and steps are optional.
+            </Label>
+            <Button
+              onPress={() => {
+                setPanel(undefined);
+                router.navigate('/academy');
+              }}
+              style={[center, { borderRadius: 12, backgroundColor: '#183c39' }]}
+            >
+              <Label weight="heavy" color="#83e5ce">
+                Pick a habit to practice
+              </Label>
+            </Button>
+          </View>
+        )}
+      {today && (shift.watched.length > 0 || shift.recorded.length > 0) && (
+        <View style={[row, { gap: 8, marginTop: 4 }]}>
+          <Label
+            color={colors.gold}
+            weight="heavy"
+            size={13}
+            style={{ flex: 1, letterSpacing: 1.1 }}
+          >
+            TODAY’S SHIFT
+          </Label>
+          <Label size={13} weight="bold" color={colors.muted}>
+            {shift.remaining.length} open · {shift.recorded.length} logged
+          </Label>
+        </View>
+      )}
       {today &&
         [...shift.watched, ...shift.recorded.filter((m) => !shift.watched.includes(m))].map((m) => (
-          <View key={m.id} style={{ gap: 4 }}>
+          <QuickLog key={m.id} member={m}>
             <Button
-              style={[row, { gap: 8 }]}
+              style={[row, { gap: 8, flex: 1, minWidth: 132 }]}
               onPress={() => {
                 setPanel(undefined);
                 router.push({ pathname: '/character', params: { id: m.id } });
@@ -526,13 +563,18 @@ export function MissionLibrary({
               <View style={{ flex: 1 }}>
                 <Label weight="heavy">{m.habit}</Label>
                 <Label size={13} color={colors.muted}>
-                  {m.kind === 'academy' ? 'Practice' : 'Prevention'} · {shift.weekdays[m.id]?.length?'Selected days':'Daily'}
+                  {m.kind === 'academy' ? 'Practice' : 'Prevention'}
+                  {shift.status(m) === 'Small step'
+                    ? ' · Small step'
+                    : !shift.watched.includes(m)
+                      ? ' · Today'
+                      : shift.weekdays[m.id]?.length
+                        ? ' · Selected days'
+                        : ' · Daily'}
                 </Label>
               </View>
-              <Icon name="right" size={14} color={colors.muted} />
             </Button>
-            <QuickLog member={m} />
-          </View>
+          </QuickLog>
         ))}
       {today && !shift.watched.length && !shift.recorded.length && !shift.completed.length && (
         <Label color={colors.muted} size={14}>
@@ -546,7 +588,8 @@ export function MissionLibrary({
         <Recovery suspect={escaped} compact={!!member} dispatchMission={recoveryMission} />
       )}
 
-      {member && !upcoming &&
+      {member &&
+        !upcoming &&
         !escaped &&
         !(member?.kind === 'jail' && member.stage === 'Closed') &&
         !past &&
@@ -558,22 +601,14 @@ export function MissionLibrary({
               RECOMMENDED
             </Label>
             <Label weight="bold" size={18}>
-              {suggestion?.objective ??
-                (member
-                  ? 'Pick one small step for ' + member.habit
-                  : 'Write down one thing you can start today.')}
+              {suggestion?.objective ?? 'Pick one small step for ' + member.habit}
             </Label>
             <Action
               title="Review plan"
               onPress={() =>
                 editPlan(
                   suggestion ?? {
-                    ...planFor(
-                      member
-                        ? 'Try one small step toward ' + member.habit
-                        : 'Write down one thing you can start today.',
-                      people,
-                    ),
+                    ...planFor('Try one small step toward ' + member.habit, people),
                     minutes: 2,
                   },
                 )
@@ -584,9 +619,11 @@ export function MissionLibrary({
       {past && !sampleHistory && !shown.length && (
         <Label color={colors.muted}>No attempts filed yet.</Label>
       )}
-      {remaining.filter(m=>!today||m!==featured).map((m) => (
-        <MissionCard key={m.id} mission={m} showMember={!member} />
-      ))}
+      {remaining
+        .filter((m) => !today || m !== featured)
+        .map((m) => (
+          <MissionCard key={m.id} mission={m} showMember={!member} />
+        ))}
 
       {today && shift.completed.length > 0 && (
         <Label color="#83e5ce" weight="heavy">

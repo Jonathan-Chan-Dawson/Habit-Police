@@ -6,7 +6,6 @@ import { colors, palette } from '@/constants/precinct';
 import { CelebrationModal, type Celebration } from '@/features/academy/celebration-modal';
 import { useCustomMembers } from '@/features/characters/custom-members';
 import {
-  activeStreak,
   allPracticedToday,
   practiceOnce,
   useDemoProgress,

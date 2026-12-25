@@ -96,7 +96,7 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
     expand(false);
     setHabit('');
     setName('');
-    setFace(faces[(roster.length+1)%faces.length]);
+    setFace(faces[(roster.length + 1) % faces.length]);
     setCustomFace(false);
     setBrowse(false);
     setOpen(false);
@@ -158,7 +158,7 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
               />
               <Label size={14} color={colors.muted}>
                 {connected
-                  ? 'Starts with a blank record.'
+                  ? 'Your schedule stays on this device.'
                   : 'Demo · This character stays in this session.'}
               </Label>
               <TextInput
@@ -229,8 +229,10 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
                 accessibilityState={{ expanded: customize }}
               >
                 <Label color={theme.accent} weight="bold">
-                  {days.length ? days.length + ' days a week' : 'Daily'} ·{' '}
-                  {customize ? 'Hide options' : 'Schedule & character settings'}
+                  {days.length
+                    ? days.length + (days.length === 1 ? ' day a week' : ' days a week')
+                    : 'Daily'}{' '}
+                  · {customize ? 'Hide options' : 'Schedule & character settings'}
                 </Label>
               </Button>
               {customize && (
@@ -357,8 +359,8 @@ export function DayPicker({ days, select }: { days: number[]; select: (v: number
                 style={[
                   center,
                   {
-                    flexGrow: 1,
-                    minWidth: 39,
+                    flex: 1,
+                    minWidth: 29,
                     backgroundColor: selected ? colors.blue : colors.ink,
                     borderRadius: 10,
                   },

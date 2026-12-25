@@ -172,3 +172,21 @@ its result and `POST /reports` lists it in `missions_done`.
 V3 uses POST /ask with mode, text, answers and optional reviewed context. The earlier intent and reference shape remains supported. /reports/ask is a compatibility alias.
 
 Migration 20261223000000 is reserved for officer_requests from main. The unpublished optional_mood migration moved to 20261223030000. Dropping NOT NULL again is safe for local databases that recorded its previous filename. If a shared database recorded optional_mood under the earlier version, reconcile its ledger and verify counts_as_day before applying updates.
+
+
+## V4 compatibility
+
+Apply the existing migrations in order. V4 requires no new schema or environment variables.
+Ship the API alongside the UI. Character responses include last_seen (actual evidence)
+alongside last_practice (combined training credit). Mission responses expose finished_on.
+Unrated completions accept an optional timezone body on the existing skip action, falling
+back to UTC. Old undated attempts remain in history.
+
+POST /reports/incident/{character_id}?timezone=America/Chicago records a confirmed
+current sighting for an owned active suspect. Like POST /reports/practice/{character_id},
+it uses the normal report ledger under the user lock, returns ReportResult, and rejects
+a repeated observation for the same day with 409. Neither endpoint calls a model.
+Avoidance and partial steps are local notes only. Guidance includes safety_flag.
+Clear English historical markers suppress inferred mission results and exclude
+past clauses from evidence. This guard supplements the model and cannot disambiguate
+every phrase or language.

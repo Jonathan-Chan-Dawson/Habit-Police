@@ -79,118 +79,146 @@ export function DepartmentPreview({ kind }: { kind: 'jail' | 'academy' }) {
   );
 }
 
-// The cards summarize the roster. Only a started operation gets its own strip.
-function Briefing({ compact }: { compact: boolean }) {
-  const { shift, running, featured: mission, onDuty, reply, data, setPanel, openMission } = useSession();
+// Keep the assignment strip when there is no room for the roster previews.
+function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean }) {
+  const {
+    shift,
+    running,
+    featured: mission,
+    onDuty,
+    reply,
+    data,
+    setPanel,
+    openMission,
+  } = useSession();
   if (reply?.flagged) return null;
 
   return (
     <View style={{ gap: 8 }}>
-      <View style={[row, { gap: 8 }]}>
-        {(['jail', 'academy'] as const).map((kind) => {
-          const jail = kind === 'jail',
-            title = jail ? 'Jail' : 'Academy',
-            color = palette[kind].accent;
-          const members = onDuty.filter((m) => m.kind === kind);
-          const lead = data?.leads.some((l) => l.kind === (jail ? 'bad' : 'good'));
-          const escaped = members.find((m) => m.kind === 'jail' && m.stage === 'Jailbreak');
-          const first = escaped ?? members[0];
-          const investigating = members.filter(
-            (m) => m.kind === 'jail' && m.stage === 'Investigating',
-          ).length;
-          const status = escaped
-            ? 'Jailbreak'
-            : lead
-              ? 'New lead'
-              : !first
-                ? jail
-                  ? 'Open a case'
-                  : 'Enlist a recruit'
-                : jail
-                  ? investigating
-                    ? investigating + ' investigating'
-                    : members.some((m) => m.kind === 'jail' && m.stage === 'Contained')
-                      ? 'Contained'
-                      : 'Cases closed'
-                  : first.kind === 'academy' && first.source === 'server'
-                    ? first.streak
-                      ? first.streak + ' day streak'
-                      : 'Ready to train'
-                    : 'Training roster';
-          return (
-            <Button
-              key={kind}
-              accessibilityLabel={title + ' preview, ' + members.length + ', ' + status}
-              onPress={() => {
-                Keyboard.dismiss();
-                setPanel(title);
-              }}
-              style={{
-                flex: 1,
-                justifyContent: 'space-between',
-                gap: 6,
-                paddingHorizontal: 10,
-                paddingVertical: 9,
-                borderRadius: 18,
-                borderWidth: 1,
-                borderColor: escaped ? '#ff526f' : color + '52',
-                backgroundColor: escaped ? '#542137' : jail ? '#302e37' : '#173638',
-              }}
-            >
-              <View style={[row, { gap: 5 }]}>
-                <Insignia kind={kind} size={25} />
-                <Label weight="heavy" size={15} color={color}>
-                  {compact && escaped ? 'Jailbreak' : title}
-                </Label>
-                <Label weight="bold" size={14}>
-                  {members.length}
-                </Label>
-                <View style={{ flex: 1 }} />
-                <Icon name="down" size={13} color={color} />
-              </View>
-              {!compact && (
-                <View style={[row, { gap: 6 }]}>
-                  <View style={{ flexDirection: 'row' }}>
-                    {(escaped ? [escaped] : members.slice(0, 2)).map((m, i) => (
-                      <View
-                        key={m.id}
-                        style={{
-                          marginLeft: i ? -8 : 0,
-                          overflow: 'hidden',
-                          borderRadius: 14,
-                          borderWidth: 1,
-                          borderColor: color + '66',
-                        }}
-                      >
-                        <CasePortrait member={m} size={25} />
-                      </View>
-                    ))}
-                  </View>
-                  <Label
-                    style={{ flex: 1 }}
-                    size={12}
-                    weight="bold"
-                    color={escaped ? '#ffab92' : colors.paper}
-                  >
-                    {status}
+      {!stripOnly && (
+        <View style={[row, { gap: 8 }]}>
+          {(['jail', 'academy'] as const).map((kind) => {
+            const jail = kind === 'jail',
+              title = jail ? 'Jail' : 'Academy',
+              color = palette[kind].accent;
+            const members = onDuty.filter((m) => m.kind === kind);
+            const lead = data?.leads.some((l) => l.kind === (jail ? 'bad' : 'good'));
+            const escaped = members.find((m) => m.kind === 'jail' && m.stage === 'Jailbreak');
+            const first = escaped ?? members[0];
+            const investigating = members.filter(
+              (m) => m.kind === 'jail' && m.stage === 'Investigating',
+            ).length;
+            const status = escaped
+              ? 'Jailbreak'
+              : lead
+                ? 'New lead'
+                : !first
+                  ? jail
+                    ? 'Open a case'
+                    : 'Enlist a recruit'
+                  : jail
+                    ? investigating
+                      ? investigating + ' investigating'
+                      : members.some((m) => m.kind === 'jail' && m.stage === 'Contained')
+                        ? 'Contained'
+                        : 'Cases closed'
+                    : first.kind === 'academy' && first.source === 'server'
+                      ? first.streak
+                        ? first.streak + ' day streak'
+                        : 'Ready to train'
+                      : 'Training roster';
+            return (
+              <Button
+                key={kind}
+                accessibilityLabel={title + ' preview, ' + members.length + ', ' + status}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setPanel(title);
+                }}
+                style={{
+                  flex: 1,
+                  justifyContent: 'space-between',
+                  gap: 6,
+                  paddingHorizontal: 10,
+                  paddingVertical: 9,
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  borderColor: escaped ? '#ff526f' : color + '52',
+                  backgroundColor: escaped ? '#542137' : jail ? '#302e37' : '#173638',
+                }}
+              >
+                <View style={[row, { gap: 5 }]}>
+                  <Insignia kind={kind} size={25} />
+                  <Label weight="heavy" size={15} color={color}>
+                    {compact && escaped ? 'Jailbreak' : title}
                   </Label>
+                  <Label weight="bold" size={14}>
+                    {members.length}
+                  </Label>
+                  <View style={{ flex: 1 }} />
+                  <Icon name="down" size={13} color={color} />
                 </View>
-              )}
-            </Button>
-          );
-        })}
-      </View>
+                {!compact && (
+                  <View style={[row, { gap: 6 }]}>
+                    <View style={{ flexDirection: 'row' }}>
+                      {(escaped ? [escaped] : members.slice(0, 2)).map((m, i) => (
+                        <View
+                          key={m.id}
+                          style={{
+                            marginLeft: i ? -8 : 0,
+                            overflow: 'hidden',
+                            borderRadius: 14,
+                            borderWidth: 1,
+                            borderColor: color + '66',
+                          }}
+                        >
+                          <CasePortrait member={m} size={25} />
+                        </View>
+                      ))}
+                    </View>
+                    <Label
+                      style={{ flex: 1 }}
+                      size={12}
+                      weight="bold"
+                      color={escaped ? '#ffab92' : colors.paper}
+                    >
+                      {status}
+                    </Label>
+                  </View>
+                )}
+              </Button>
+            );
+          })}
+        </View>
+      )}
       {!mission && (
-        <Button onPress={() => { Keyboard.dismiss(); setPanel('Missions'); }}
-          style={[row, {backgroundColor:'#223551',borderRadius:16,paddingHorizontal:12,gap:8}]}>
-          <Icon name="target" color={colors.blue} size={18}/>
-          <Label weight="heavy" size={15} style={{flex:1}}>Today’s Shift</Label>
+        <Button
+          onPress={() => {
+            Keyboard.dismiss();
+            setPanel('Missions');
+          }}
+          style={[
+            row,
+            { backgroundColor: '#223551', borderRadius: 16, paddingHorizontal: 12, gap: 8 },
+          ]}
+        >
+          <Icon name="target" color={colors.blue} size={18} />
+          <Label weight="heavy" size={15} style={{ flex: 1 }}>
+            Today’s Shift
+          </Label>
           <Label size={13} color={colors.blue} weight="bold">
-            {shift.due.length || shift.watched.length || shift.completed.length || shift.recorded.length
-              ? (shift.due.length+shift.remaining.length)+' open · '+(shift.completed.length+shift.recorded.length)+' logged'
+            {shift.due.length ||
+            shift.watched.length ||
+            shift.completed.length ||
+            shift.recorded.length
+              ? shift.due.length +
+                shift.remaining.length +
+                ' open · ' +
+                (shift.completed.length + shift.recorded.length) +
+                ' logged'
               : 'Plan your day'}
           </Label>
-          <Icon name="right" color={colors.blue} size={14}/>
+          <Icon name="right" color={colors.blue} size={14} />
         </Button>
       )}
       {mission && (
@@ -648,7 +676,9 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
           ) : (
             <Label
               accessibilityLiveRegion="polite"
-              size={small ? 16 : size < 170 ? 17 : line.length > 32 ? 19 : line.length > 23 ? 21 : 25}
+              size={
+                small ? 16 : size < 170 ? 17 : line.length > 32 ? 19 : line.length > 23 ? 21 : 25
+              }
               style={{
                 textAlign: 'center',
                 maxWidth: '100%',
@@ -750,7 +780,9 @@ export default function Headquarters() {
     reveal,
     visitorAvailable,
     visitorActive,
-    judgeStatus, judgeActive, remaining,
+    judgeStatus,
+    judgeActive,
+    remaining,
     setPanel,
     testDays,
     modeLabel,
@@ -780,10 +812,14 @@ export default function Headquarters() {
   const alarm =
     panel === 'Reaction' && !reply?.flagged && reply?.updates.some((u) => u.event === 'jailbreak');
   // Give multi-habit receipts room for every piece of evidence and its next action.
-  const nextLead = !!reply?.offers?.length && reveal &&
-    reply?.offers?.every((o) => o.habit !== reveal.habit);
+  const nextLead =
+    !!reply?.offers?.length && reveal && reply?.offers?.every((o) => o.habit !== reveal.habit);
   const major =
-    !!reply && (!!reply.offers?.length || reply.updates.length > 0 || reply.leads.length > 0 || reply.habits.length > 1);
+    !!reply &&
+    (!!reply.offers?.length ||
+      reply.updates.length > 0 ||
+      reply.leads.length > 0 ||
+      reply.habits.length > 1);
   const focused = chat || panel === 'Reaction';
 
   // Zoom and the keyboard both reduce the measured space. Keep the portrait on
@@ -819,8 +855,10 @@ export default function Headquarters() {
       {panel === 'Discovery' && reveal ? (
         <View style={{ flexGrow: 1, justifyContent: 'center', gap: 14 }}>
           <Reveal member={reveal} onOpen={() => setPanel(undefined)} />
-          <Button style={{ alignItems: 'center' }}
-            onPress={() => setPanel(nextLead ? 'Reaction' : undefined)}>
+          <Button
+            style={{ alignItems: 'center' }}
+            onPress={() => setPanel(nextLead ? 'Reaction' : undefined)}
+          >
             <Label color={colors.blue} weight="bold">
               {nextLead ? 'Review next lead' : 'Done'}
             </Label>
@@ -866,7 +904,9 @@ export default function Headquarters() {
         </>
       ) : (
         <>
-          {space >= 180 && !visit?.open && <Briefing compact={space < 325} />}
+          {space >= 135 * fontScale && !visit?.open && (
+            <Briefing compact={space < 325 * fontScale} stripOnly={space < 225 * fontScale} />
+          )}
           {showBean && (
             <View
               onLayout={(e) => {
@@ -914,8 +954,16 @@ export default function Headquarters() {
           <Icon name="info" size={16} color={colors.blue} />
           <Label size={13} weight="bold" color={colors.blue}>
             {judgeActive
-              ? remaining === 0 ? 'Live limit reached · Switch to demo' : 'Judge mode · ' + (remaining !== undefined ? remaining + ' left' : 'Live AI') + ' · Switch'
-              : visitorActive ? 'xKiro AI · Manage' : judgeStatus !== 'off' ? 'Demo · Judge access' : 'Demo · Try real AI'}
+              ? remaining === 0
+                ? 'Live limit reached · Switch to demo'
+                : 'Judge mode · ' +
+                  (remaining !== undefined ? remaining + ' left' : 'Live AI') +
+                  ' · Switch'
+              : visitorActive
+                ? 'xKiro AI · Manage'
+                : judgeStatus !== 'off'
+                  ? 'Demo · Judge access'
+                  : 'Demo · Try real AI'}
           </Label>
         </Button>
       ) : testDays > 0 ? (

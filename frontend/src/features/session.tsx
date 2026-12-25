@@ -1,6 +1,4 @@
 import { practicedOn, useDemoRevision } from './academy/demo-progress';
-import type { ShiftNote } from '@/services/preferences';
-import { localDay, shiftGroup } from '@/services/attempt';
 import { useEncounterClock } from './hq/encounter-clock';
 import { router, usePathname } from 'expo-router';
 import {
@@ -14,10 +12,9 @@ import {
 } from 'react';
 import { timerLeft } from '@/services/timer';
 import { rememberOpening } from './hq/opening';
-import { loadWorkspace, saveWorkspace } from '@/services/preferences';
 import { progressCue, usePrecinctAudio } from '@/services/audio';
 import { AccessibilityInfo, type View } from 'react-native';
-import { available, missionDue, savePlan, changeAttempt, type Change } from '@/services/attempt';
+import { localDay, shiftGroup, available, missionDue, savePlan, changeAttempt, type Change } from '@/services/attempt';
 import { getJailCaseStage, completeJailMission, useJailEvents } from './jail/mission-state';
 import { addCustomMember, useCustomMembers } from './characters/custom-members';
 import { configuredService } from '@/services/config';
@@ -33,6 +30,9 @@ import {
   writeChat,
   savePreferences,
   type Preferences,
+  type ShiftNote,
+  loadWorkspace,
+  saveWorkspace,
 } from '@/services/preferences';
 import type {
   ManualCharacter,
@@ -889,6 +889,14 @@ function useSessionState(service: PrecinctService, owner: string) {
   }
   function status(m: Member) {
     if (m.kind === 'academy' && m.source === 'demo' && practicedOn(m.id, today)) return 'Practiced';
+    // V3 servers expose combined credit only. Avoid offering a duplicate practice write.
+    if (
+      m.kind === 'academy' &&
+      m.source === 'server' &&
+      m.lastSeen === undefined &&
+      m.lastPractice === day
+    )
+      return 'Credit earned';
     if (m.lastSeen === day) return m.kind === 'jail' ? 'It happened' : 'Practiced';
     return notes[m.id]?.day === day ? notes[m.id].value : undefined;
   }

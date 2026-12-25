@@ -1,4 +1,4 @@
-import {Showcase} from '../characters/showcase';
+import { Showcase } from './showcase';
 import {QuickLog} from './quick-log';
 import { Icon } from '@/components/art/symbols';
 import { groupClues } from './evidence';

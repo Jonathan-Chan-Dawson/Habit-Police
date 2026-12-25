@@ -1,5 +1,14 @@
 # Habit Police frontend
 
+## V4 daily use
+
+- Open Today’s Shift from HQ. When a mission is running, its controls take priority. Dispatch still opens the agenda.
+- Add a habit in Academy or Jail. A name is enough. New manual habits join the Watchlist. Use the eye to opt other characters in or out. Schedule options live under the character settings and the roster’s three dots.
+- A practice report is evidence. A worked training mission may already have earned that date’s XP. The report can still be filed without earning a second award. Small step, Avoided and Close call are editable notes, never evidence or clean days.
+- Confirm It happened only for a current sighting. A connected sighting can reopen a case. Filed observations cannot be undone. Use New without a team for a standalone task. Finishing it requires no strategy rating.
+- Open a profile and choose Cell inspection or Training grounds. Use Previous and Next to browse, tap a photo for a reply and exit to return to the original file.
+- Demo play resets on reload. Connected mode stores pins, weekday choices and the latest personal note per member in the existing device workspace by owner. Server records hold actual evidence, mission outcomes and progression. Deploy the matching API before enabling connected V4. Existing V3 judge preview credentials are not automatically available on this branch.
+
 ## Vercel demo
 
 The public build enables **Demo & AI** with `EXPO_PUBLIC_VISITOR_AI=1`.

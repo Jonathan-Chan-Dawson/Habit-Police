@@ -10,7 +10,7 @@ from psycopg import Connection
 
 from app import rules
 from app.ai.client import HabitAI
-from app.ai.evidence import explicit_pattern, find_quote
+from app.ai.evidence import current_observations, explicit_pattern, find_quote, mentions_history
 from app.ai.models import DetectedHabit, MissionOutcome, ReportAnalysis, clean_question
 from app.config import Settings
 from app.db import lock_user, transaction
@@ -45,6 +45,12 @@ def submit_report(
             return saved, True
         payload = _ai_payload(conn, user_id, body, today)
     analysis = ai.analyze_report(payload)
+    if mentions_history(body.text):
+        analysis.habits = current_observations(body.text, analysis.habits)
+        # Mission outcomes lack source quotes. Require an explicit review instead.
+        analysis.mission_results = []
+        if not analysis.habits:
+            analysis.is_report = False
 
     with transaction() as conn:
         lock_user(conn, user_id)
@@ -115,6 +121,9 @@ def count_report(user_id: UUID, report_id: UUID, ai: HabitAI, settings: Settings
     analysis = ai.analyze_report(payload)
     # The user has the last word, whatever the AI answers.
     analysis.is_report = True
+    if mentions_history(body.text):
+        analysis.habits = current_observations(body.text, analysis.habits)
+        analysis.mission_results = []
 
     with transaction() as conn:
         lock_user(conn, user_id)

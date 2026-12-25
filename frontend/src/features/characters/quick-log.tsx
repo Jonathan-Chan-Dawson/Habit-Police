@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { Button, Label, ConfirmDialog, center, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
@@ -7,7 +7,15 @@ import { useSession } from '../session';
 import { practiceOnce, undoPractice } from '../academy/demo-progress';
 import { DayPicker } from './add-habit';
 
-export function QuickLog({ member: m, afterSave }: { member: Member; afterSave?: () => void }) {
+export function QuickLog({
+  member: m,
+  afterSave,
+  children,
+}: {
+  member: Member;
+  afterSave?: () => void;
+  children?: ReactNode;
+}) {
   const { shift, busy, caseFailure, connected, logPractice, cue, changeCase, pins } = useSession();
   const [more, expand] = useState(false);
   const [confirm, ask] = useState(false);
@@ -15,7 +23,7 @@ export function QuickLog({ member: m, afterSave }: { member: Member; afterSave?:
   if (m.archived) return null;
   const jail = m.kind === 'jail';
   const status = shift.status(m);
-  const filed = status === 'It happened' || status === 'Practiced';
+  const filed = status === 'Credit earned' || status === 'It happened' || status === 'Practiced';
   const credited = m.kind === 'academy' && m.source === 'server' && m.lastPractice === shift.day;
   const ink = jail ? '#ffd394' : '#89edd0';
   function primary() {
@@ -35,7 +43,9 @@ export function QuickLog({ member: m, afterSave }: { member: Member; afterSave?:
   const action = jail
     ? (status ?? 'Check in')
     : filed
-      ? '✓ Practiced today'
+      ? status === 'Credit earned'
+        ? 'Credit earned'
+        : '✓ Practiced today'
       : status
         ? 'Small step · Finish'
         : credited
@@ -43,7 +53,8 @@ export function QuickLog({ member: m, afterSave }: { member: Member; afterSave?:
           : 'Log practice · +25 XP';
   return (
     <View style={{ gap: 4 }}>
-      <View style={[row, { gap: 4 }]}>
+      <View style={[row, { gap: 4, flexWrap: 'wrap' }]}>
+        {children}
         <Button
           accessibilityLabel={action + ' · ' + m.habit}
           disabled={!!busy}
@@ -51,7 +62,8 @@ export function QuickLog({ member: m, afterSave }: { member: Member; afterSave?:
           style={[
             center,
             {
-              flex: 1,
+              flex: children ? 0 : 1,
+              minWidth: children ? 76 : undefined,
               backgroundColor: jail ? '#392f33' : '#183c39',
               borderRadius: 13,
               paddingHorizontal: 6,
@@ -59,7 +71,7 @@ export function QuickLog({ member: m, afterSave }: { member: Member; afterSave?:
           ]}
         >
           <Label weight="heavy" size={14} color={ink}>
-            {action}
+            {children && !jail ? (filed ? '✓ Done' : status ? 'Finish' : 'Log') : action}
           </Label>
         </Button>
         <Button
@@ -125,7 +137,9 @@ export function QuickLog({ member: m, afterSave }: { member: Member; afterSave?:
             {filed
               ? jail
                 ? 'Sighting filed. Take the next step when you’re ready.'
-                : 'Practice recorded for today.'
+                : status === 'Credit earned'
+                  ? 'The server reports training credit today.'
+                  : 'Practice recorded for today.'
               : jail
                 ? 'Avoided and Close call are notes on this device. Only successful missions earn clean days.'
                 : 'Try one page, one minute or one rep. A small step is a note, without full credit.'}
@@ -169,8 +183,8 @@ export function QuickLog({ member: m, afterSave }: { member: Member; afterSave?:
             ask(false);
             expand(false);
             if (connected) {
-              afterSave?.();
               await logPractice(m.id, jail);
+              afterSave?.();
             } else if (m.kind === 'jail') {
               shift.annotate(m.id, 'It happened');
               changeCase(m);

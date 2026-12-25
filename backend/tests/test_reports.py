@@ -325,3 +325,13 @@ def test_flagged_guidance_has_no_gameplay(world):
     result = response.json()
     assert result["safety_flag"] and not result["goal"] and not result["steps"]
     assert world.client.get("/reports").json() == []
+
+
+def test_past_mentions_cannot_reset_a_case_or_credit_practice(world):
+    assert not world.report(habit(), text="Yesterday I was scrolling.")["habits_found"]
+    result = world.report(
+        habit(),
+        habit("reading", kind="good", quote="reading"),
+        text="I used to spend time scrolling. Today I enjoyed reading.",
+    )
+    assert [row["quote"] for row in result["habits_found"]] == ["reading"]

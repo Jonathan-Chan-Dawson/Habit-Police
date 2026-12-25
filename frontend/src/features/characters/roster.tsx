@@ -1,4 +1,4 @@
-import {Showcase} from '../characters/showcase';
+import { Showcase } from './showcase';
 import {QuickLog} from './quick-log';
 import { linked } from '@/services/attempt';
 import { MissionLibrary } from '../missions/mission-card';
