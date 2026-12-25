@@ -279,7 +279,7 @@ just because a report or result was saved.
 ### Sound & music
 
 Audio uses expo-audio for playback only. The original cues and loops live in
-`assets/audio`. Effects default to 60% and music to 35%. New profiles default to Mix. Browsers may wait for the first interaction before playing audio. Profiles without a saved radio preference stay off. Former Patrol and Night selections use Footprints and Blue Hour. Music pauses in the background. Track and volume choices persist locally.
+`assets/audio`. Effects default to 60% and music to 35%. Music starts off. Select a station in HQ radio to turn it on. Browsers may wait for the first interaction before playing audio. Profiles without a saved radio preference stay off. Former Patrol and Night selections use Footprints and Blue Hour. Music pauses in the background. Track and volume choices persist locally.
 
 ### V3 · Dispatch
 Expand Missions to see all assignments or history. Police Report counts distinct nonvisitor entries over the last seven local calendar days in the loaded page. Helpful means worked divided by rated attempts. Partly and negative results stay in the denominator. Cancellations are excluded. Standing orders clear on reload. Forget removes only the order. Case History follows source IDs and marks missing sources. Connected lists need server pagination beyond 50 records.
@@ -351,7 +351,7 @@ Connected chat uses `/ask`. A report uses `/reports`. Character creation, archiv
 
 In **Settings → Sound & music**, set effects to **60%** and music to **35%**. Try 20% music when narrating. Tap **Preview effect** to hear the clue. The mission speaker opens the same controls. Returning to the mission keeps the attempt running.
 
-- **HQ radio** — A fresh profile uses Mix. The selected radio and both volumes persist on this device. Older saved profiles with no radio setting start Off. Choose Stakeout or Lamplight, one of Footprints, Blue Hour and Pursuit, or Mix to rotate Footprints, Pursuit, Stakeout and Blue Hour with a time-of-day opener. Off stops the radio. Switching away pauses playback.
+- **HQ radio** — A fresh profile starts with music off. The selected radio and both volumes persist on this device. Older saved profiles with no radio setting start Off. Choose Stakeout or Lamplight, one of Footprints, Blue Hour and Pursuit, or Mix to rotate Footprints, Pursuit, Stakeout and Blue Hour with a time-of-day opener. Off stops the radio. Switching away pauses playback.
 - **Everyday actions** — Buttons use a dry click. Top navigation is softer. Back and Close have a release click. File opening, Watchlist and the Hotline preview have their own cues. The mixer keeps one foreground effect at a time. It suppresses clicks within 110 ms of a click and 420 ms of a longer cue, and spaces reply sounds at least eight seconds apart. Rapid tapping still advances the counter.
 - **Bean** — Listen for the first pop, reply at 3, clue at 5, radio at 10, success at 15, shades at 20 and undercover chirp at 25. The encore adds sleepy Bean at 40, the softer promotion snap at 50, short jokes at 60 and 90, gold shades at 75 and the crown badge at 100. Later taps extend the hold without replaying the badge.
 - **Progress** — Recruits share practice, level-up and badge cues. Suspects share discovery, jailbreak, containment and closure cues. Listen for the bolt when recovery is confirmed. Missions have start, pause, resume, checklist and result feedback. A single report with multiple updates plays one priority cue.

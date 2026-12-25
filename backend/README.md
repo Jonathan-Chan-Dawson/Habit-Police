@@ -55,7 +55,9 @@ Apply `20261223030000_optional_mood.sql` before accepting unrated reports. Omitt
 
 ### Approved mission plans
 
-Apply `20261223010000_approved_missions.sql` after the optional mood migration.
+Apply migrations in filename order. After `20261223000000_officer_requests.sql`, apply
+`20261223010000_approved_missions.sql`, `20261223020000_manual_characters.sql`, then
+`20261223030000_optional_mood.sql`. Check the existing migration ledger before upgrading.
 The chat endpoint stays read-only. It can suggest up to six steps. Only an explicit
 approval submits `POST /missions` with a per-draft `Idempotency-Key` and a body like
 

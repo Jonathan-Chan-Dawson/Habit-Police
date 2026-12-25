@@ -260,7 +260,11 @@ export function SoundControls() {
       <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
         <Label weight="bold">HQ radio</Label>
         <Label size={13} color={colors.muted}>
-          Mix · 4 tracks · Starts by time of day
+          {preferences.radio === 'Off'
+            ? 'Choose a station to play music'
+            : preferences.radio === 'Mix'
+              ? 'Mix · 4 tracks · Starts by time of day'
+              : preferences.radio}
         </Label>
       </View>
       <View style={[row, { flexWrap: 'wrap', gap: 6 }]}>

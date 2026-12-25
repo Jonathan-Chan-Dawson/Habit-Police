@@ -88,7 +88,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     changePanel(next);
   }
   const [preferencesReady, setPreferencesReady] = useState(false);
-  const [preferences, setPreferences] = useState<Preferences>({ ...defaults, radio: 'Off' });
+  const [preferences, setPreferences] = useState<Preferences>(defaults);
   const { still, suggestions } = preferences;
   const [systemStill, setSystemStill] = useState(true);
   const [draft, setDraft] = useState('');

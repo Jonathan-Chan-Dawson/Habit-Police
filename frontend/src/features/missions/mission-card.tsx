@@ -600,6 +600,7 @@ export function MissionCard({
   const { motion } = useSession();
   const paused = !!(m.pausedAt || m.local?.pausedAt);
   const details = plan ?? m.plan;
+  const primary = members.find((member) => member.id === m.memberId);
   const scheduled = !!details?.when && !m.startedAt && m.active;
   const early = scheduled && !available(m);
   const checked = checks[m.id] ?? [];
@@ -776,7 +777,7 @@ export function MissionCard({
         </View>
       )}
       {!!details?.resource && <Label>{details.resource}</Label>}
-      {!!members.length && (showMember || members.length > 1) && (
+      {!!members.length && (showMember || members.length > 1) && !(m.plan && phase === 'help') && (
         <View style={wrap}>
           {members.map((person) => (
             <Button
@@ -836,6 +837,11 @@ export function MissionCard({
             <Label accessibilityRole="alert">{caseFailure.text}</Label>
           )}
         </View>
+      )}
+      {connected && m.plan && m.active && phase === 'run' && !editingSteps && (
+        <Label size={13} color={colors.muted}>
+          Finish this plan here. Filing a report won’t complete it.
+        </Label>
       )}
       {m.active && phase === 'run' && !editingSteps && (!clash || (m.startedAt && !paused)) && (
         <View style={row}>
@@ -1012,6 +1018,15 @@ export function MissionCard({
               <Label weight="heavy" size={20}>
                 Did it help?
               </Label>
+              {connected && m.plan && (
+                <Label size={14} color={colors.muted}>
+                  {primary
+                    ? 'Only ' + primary.name + ' can earn credit for “It worked”.'
+                    : m.memberId
+                      ? 'Only the primary character can earn credit.'
+                      : 'Personal plan · No character credit'}
+                </Label>
+              )}
             </View>
           </View>
           <View style={{ gap: 7 }}>
