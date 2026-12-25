@@ -78,7 +78,7 @@ export function Officer({
         <Ellipse cx="140" cy="264" rx="90" ry="7" fill="#101a2b" />
         <Path
           d="M57 262Q64 217 140 215Q216 217 223 262Q140 273 57 262"
-          fill={'url(#hat' + id + ')'}
+          fill={season === 'Christmas' ? '#c52743' : 'url(#hat' + id + ')'}
           stroke="#101d35"
           strokeWidth="5"
         />
@@ -213,13 +213,13 @@ export function Officer({
         )}
         <Path
           d="M50 88L30 60Q24 49 37 42L127 8Q140 3 153 8L243 42Q256 49 250 60L230 88Z"
-          fill={'url(#hat' + id + ')'}
+          fill={season === 'Christmas' ? '#c52743' : 'url(#hat' + id + ')'}
           stroke="#101d35"
           strokeWidth="5"
         />
         <Path
           d="M39 54L129 18Q140 14 151 18L241 54"
-          stroke={gold ? '#fffbd8' : '#80b5ff'}
+          stroke={season === 'Christmas' ? '#ff8292' : gold ? '#fffbd8' : '#80b5ff'}
           strokeWidth="5"
           fill="none"
           strokeLinecap="round"

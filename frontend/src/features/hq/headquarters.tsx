@@ -1,6 +1,7 @@
 import { crownAt, tapStage } from './tap-levels';
 import { Spotlight } from './spotlight';
 import { HiddenClue } from './hidden-clue';
+import { SeasonScene } from '@/components/art/season-scene';
 import { currentSeason } from '@/services/preferences';
 import { Visitor, useVisitors, type Visit } from './visitors';
 import { router, useFocusEffect } from 'expo-router';
@@ -8,7 +9,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   AppState,
-  Easing,
   Keyboard,
   Platform,
   ScrollView,
@@ -253,61 +253,6 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
 }
 
 // A single clock for the whole snowfall. Keep the desk and all controls clear.
-function Snow({ size }: { size: number }) {
-  const [fall] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    const animation = Animated.loop(
-      Animated.timing(fall, {
-        toValue: 1,
-        duration: 10500,
-        easing: Easing.linear,
-        isInteraction: false,
-        useNativeDriver: Platform.OS !== 'web',
-      }),
-    );
-    animation.start();
-    return () => animation.stop();
-  }, [fall]);
-  return (
-    <View
-      pointerEvents="none"
-      accessible={false}
-      style={{ position: 'absolute', width: '100%', height: size, overflow: 'hidden' }}
-    >
-      {[4, 90, 22, 76, 12, 94, 32, 6, 85, 16, 96, 65].map((x, i) => {
-        const t = Animated.modulo(Animated.add(fall, i / 12), 1);
-        const diameter = 3 + (i % 4);
-        return (
-          <Animated.View
-            key={x}
-            style={{
-              position: 'absolute',
-              left: `${x}%`,
-              width: diameter,
-              height: diameter,
-              borderRadius: 5,
-              backgroundColor: '#d5efff',
-              opacity: t.interpolate({
-                inputRange: [0, 0.15, 0.75, 1],
-                outputRange: [0, 0.7, 0.42, 0],
-              }),
-              transform: [
-                { translateY: Animated.multiply(t, size) },
-                {
-                  translateX: t.interpolate({
-                    inputRange: [0, 0.5, 1],
-                    outputRange: [0, i % 2 ? 9 : -9, 0],
-                  }),
-                },
-              ],
-            }}
-          />
-        );
-      })}
-    </View>
-  );
-}
-
 function Bean({ size, room, visit: guest }: { size: number; room: number; visit?: Visit }) {
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const small = room < 260;
@@ -384,7 +329,9 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
     !!uncertain ||
     (mood !== undefined && mood < 2);
   const playful = !quiet && humor !== 'Off';
-  const theme = playful && !pending ? currentSeason(season) : 'Off';
+  // Uniforms are an appearance preference. Keep serious conversations quiet.
+  const theme = !quiet && !pending ? currentSeason(season) : 'Off';
+  const decorated = theme !== 'Off';
   const combo = playful && !pending ? tap : 0;
   function inspect() {
     setVisible(true);
@@ -596,13 +543,16 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   const radio = palette.academy.accent;
   return (
     <>
-      <View style={[center, { width: Math.max(235, size), maxWidth: '100%' }]}>
+      <View style={[center, { width: decorated ? '100%' : Math.max(235, size), maxWidth: '100%' }]}>
+        {decorated && <SeasonScene season={theme} motion={motion} height={size} />}
+        {decorated && combo === 7 && motion && (
+          <Spotlight tint="#ffcf65" motion height={size} burst />
+        )}
         {level > 0 && motion && (
           <Spotlight key={level} tint={accent} motion={motion} height={size} burst />
         )}
-        {theme === 'Christmas' && motion && size > 120 && <Snow size={size} />}
         <Pressable
-          style={{ zIndex: 1 }}
+          style={[{ zIndex: 1 }, decorated && center, decorated && { height: size }]}
           accessibilityRole="button"
           ref={hqBean}
           collapsable={false}
@@ -612,7 +562,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
         >
           <Pondering key={visits} active={pending} motion={motion} taps={bounce}>
             <Officer
-              size={size}
+              size={decorated && size > 115 ? Math.round(size * 0.9) : size}
               glance={
                 guest && !tap
                   ? (guest.entrance === 'Peek' ? guest.guest.kind === 'jail' : guest.spot < 2)

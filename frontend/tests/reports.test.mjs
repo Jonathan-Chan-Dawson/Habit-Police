@@ -8,7 +8,7 @@ import { demo } from '../src/services/demo.ts';
 import { userToken } from '../src/services/auth.ts';
 import { leadSchema, mapResult } from '../src/services/wire.ts';
 import storage from '@react-native-async-storage/async-storage';
-import { defaults, loadPreferences, savePreferences, readChat, writeChat } from '../src/services/preferences.ts';
+import { currentSeason, defaults, loadPreferences, savePreferences, readChat, writeChat } from '../src/services/preferences.ts';
 
 test('chat snapshots exclude attachments, stay scoped and can be deleted', async (t) => {
   const saved = new Map();
@@ -460,5 +460,18 @@ test('interrupted practice and incident writes reuse their key, conflicts never 
     await assert.rejects(service.cases.practice(memberId, [], incident), { status: 409 });
     assert.equal(keys.length, 3);
     assert.notEqual(keys[0], keys[2]);
+  }
+});
+
+test('holiday choices override the local calendar, including New Year across December', () => {
+  for (const [month, day, expected] of [
+    [12, 17, 'Off'], [12, 18, 'Christmas'], [12, 26, 'Christmas'], [12, 27, 'Off'],
+    [12, 30, 'New Year'], [1, 4, 'New Year'], [1, 5, 'Off'],
+    [2, 14, 'Valentine'], [10, 31, 'Halloween'],
+  ]) {
+    const date = new Date(2026, month - 1, day);
+    assert.equal(currentSeason('Automatic', date), expected);
+    assert.equal(currentSeason('Off', date), 'Off');
+    assert.equal(currentSeason('Christmas', date), 'Christmas');
   }
 });

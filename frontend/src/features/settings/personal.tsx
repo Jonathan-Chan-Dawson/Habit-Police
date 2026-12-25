@@ -1,4 +1,5 @@
-import { seasons } from '@/services/preferences';
+import { SeasonScene, themes } from '@/components/art/season-scene';
+import { currentSeason, seasons } from '@/services/preferences';
 import { Slider } from '@expo/ui/community/slider';
 import { useState } from 'react';
 import { router } from 'expo-router';
@@ -323,6 +324,8 @@ export function Settings() {
   } = useSession();
   const [reset, confirm] = useState<'preferences' | 'draft'>();
   const [seasonOpen, showSeasons] = useState(false);
+  const season = currentSeason(preferences.season);
+  const [tint, , title] = themes[season];
   const [advanced, setAdvanced] = useState(false);
   const card = {
     padding: 16,
@@ -335,7 +338,7 @@ export function Settings() {
   return (
     <Screen title="Settings" back>
       <View style={[row, { paddingHorizontal: 8 }]}>
-        <Officer size={80} motion={motion} happy={false} />
+        <Officer size={80} motion={motion} happy={false} season={season} />
         <View style={{ flex: 1, gap: 3 }}>
           <Label weight="heavy" size={21}>
             Officer & AI
@@ -400,39 +403,61 @@ export function Settings() {
           />
         </View>
         <Button
-          style={row}
+          accessibilityLabel="Seasonal touches"
+          accessibilityHint="Choose a holiday theme for HQ"
           accessibilityState={{ expanded: seasonOpen }}
+          style={[row, { gap: 10, padding: 10, borderRadius: 16, backgroundColor: '#142135' }]}
           onPress={() => showSeasons(!seasonOpen)}
         >
-          <Label style={{ flex: 1 }}>Seasonal touches</Label>
-          <Label color={colors.blue} weight="bold">
-            {preferences.season}
-          </Label>
-          <Icon name={seasonOpen ? 'up' : 'down'} size={16} />
+          <Officer size={50} season={season} motion={false} happy />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Label weight="heavy">Seasonal touches</Label>
+            <Label size={14} weight="bold" color={tint}>
+              {preferences.season === 'Automatic' ? 'Automatic · ' : ''}
+              {season === 'Off' ? 'Classic HQ' : season}
+            </Label>
+          </View>
+          <Icon name={seasonOpen ? 'up' : 'down'} size={18} color={colors.blue} />
         </Button>
         {seasonOpen && (
           <>
-            <View style={[row, { flexWrap: 'wrap' }]}>
-              {seasons.map((season) => (
-                <Button
-                  key={season}
-                  accessibilityState={{ selected: season === preferences.season }}
-                  style={{
-                    paddingHorizontal: 11,
-                    borderRadius: 14,
-                    backgroundColor: season === preferences.season ? '#355480' : '#142135',
-                  }}
-                  onPress={() => prefer({ season })}
-                >
-                  <Label size={14} weight="bold">
-                    {season}
-                  </Label>
-                </Button>
-              ))}
+            <View style={[center, { height: 144 }]}>
+              <SeasonScene season={season} motion={motion} height={144} />
+              <Officer size={114} season={season} motion={motion} happy />
+            </View>
+            <Label weight="heavy" color={tint} style={{ textAlign: 'center' }}>
+              {title}
+            </Label>
+            <View style={[row, { flexWrap: 'wrap', gap: 7 }]}>
+              {seasons.map((choice) => {
+                const selected = preferences.season === choice;
+                const accent = themes[choice][0];
+                return (
+                  <Button
+                    key={choice}
+                    accessibilityLabel={choice}
+                    accessibilityState={{ selected }}
+                    style={[row, {
+                      flexBasis: '46%', flexGrow: 1, gap: 7, paddingHorizontal: 10,
+                      paddingVertical: 7, borderRadius: 13, borderWidth: 1,
+                      backgroundColor: selected ? accent + '22' : '#152339',
+                      borderColor: selected ? accent : '#334962',
+                    }]}
+                    onPress={() => prefer({ season: choice })}
+                  >
+                    {selected ? <Icon name="check" size={16} color={accent} /> : (
+                      <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: accent }} />
+                    )}
+                    <Label style={{ flexShrink: 1 }} size={14} weight="bold" color={selected ? accent : colors.paper}>
+                      {choice}
+                    </Label>
+                  </Button>
+                );
+              })}
             </View>
             <Label size={13} color={colors.muted}>
-              Automatic celebrates Christmas, New Year, Valentine’s Day and Halloween. Pick any
-              theme year-round.
+              Automatic follows local dates for Christmas, New Year, Valentine’s Day and Halloween.
+              Pick any theme year-round.
             </Label>
           </>
         )}

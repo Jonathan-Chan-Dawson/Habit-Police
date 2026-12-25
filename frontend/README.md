@@ -2,6 +2,13 @@
 
 ## V4.1 review
 
+**Christmas at HQ** — Open Menu → Settings → Appearance & accessibility →
+Seasonal touches. Choose Christmas to preview Bean in the snow. Go back to HQ
+with a clear draft. Tap Bean seven times with humor on for the Silent Night
+line and a star burst. Reduce motion keeps the scene still. Turn humor off to
+keep the costume without the jokes. Off restores classic HQ. Automatic uses
+local dates (Dec 18–26, Dec 30–Jan 4, Feb 14 and Oct 31).
+
 Open Menu → Profile to see your detective record. For the local guide, open
 Jail → Snooze Bandit → Ask Bean → Investigate. Type “I keep sleeping in.”
 Choose Low energy, then Explore further → Five minutes. Check the case note,
