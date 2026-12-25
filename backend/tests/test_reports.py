@@ -284,6 +284,19 @@ def test_plan_or_unrelated_frequency_is_not_a_pattern(world):
     assert not result["newly_ready_leads"]
 
 
+def test_day_one_invitation_requires_a_current_personal_pattern(world):
+    for text in (
+        "My roommate is scrolling every day.",
+        "I stopped scrolling every morning.",
+        "I want to stop scrolling every evening.",
+        "I used to spend every night scrolling.",
+    ):
+        assert not world.report(habit(), text=text)["newly_ready_leads"]
+    lead = world.report(habit(), text="I spend every night scrolling.")["newly_ready_leads"][0]
+    assert lead["distinct_days"] == 1
+    assert world.client.get("/jail").json() == []
+
+
 def test_guidance_respects_depth_skip_and_listening(world):
     from app.ai.models import Guidance
 

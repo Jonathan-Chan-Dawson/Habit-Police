@@ -1,7 +1,8 @@
 # Habit Police backend
 
 FastAPI + Postgres (Supabase) + LangChain. A report goes in, the AI finds habits, evidence adds
-up, and after 3 different days the app announces a suspect or recruit that the user can promote.
+up, and the user decides whether to promote a lead. The default is three distinct days. A clear
+recurring pattern or explicit confirmation can unlock an invitation after one observed day.
 
 ## Run it locally (no Supabase account needed)
 
@@ -70,8 +71,11 @@ credit the primary. Personal plans never update a character. Reports cannot
 auto-complete an approved plan.
 
 Use the existing start and result endpoints. For an approved plan only, POST to
-`/missions/{id}/control/{action}` with pause, resume or cancel. Cancellation
-ends the attempt with no rating. Schedule and zone are display metadata, not
+`/missions/{id}/control/{action}` with pause, resume, cancel or skip. Cancellation
+ends the attempt without completion credit. Skipping the rating on a started linked plan records
+one unrated completion in Case History and grants no progress. Only a worked result credits the
+primary character. Existing clean-day totals carry forward until a new sighting. The client
+resolves scheduled times in the saved zone. There are no
 server notifications. Start timestamps use the actual clock during playtesting.
 
 ## Demo: "Suspect found!"
@@ -119,7 +123,7 @@ and several other images.
 | Rule | Behavior |
 |---|---|
 | Day | The user's local day. Send `timezone` (like `Asia/Karachi`) with each report; default UTC. |
-| Ready | Evidence on 3 different days (`READY_THRESHOLD_DAYS`). |
+| Ready | Evidence on 3 different days by default (`READY_THRESHOLD_DAYS`), a clear recurring pattern in the report, or explicit confirmation of a tracked lead with evidence. An invitation adds no sightings and creates no character. |
 | Dismissed | Suggested again only after 3 new days of evidence. |
 | Clean day | A distinct local day after the last sighting with a mission marked worked for that suspect. Unrelated reports never count. |
 | Missions | Each character starts with about three. One is open at a time, and a result opens the next. After the last one, missions repeat, starting with those that did not fail. |
@@ -149,6 +153,7 @@ and several other images.
 | `POST /characters/suggest` | Preview an AI name and portrait without saving |
 | `POST /characters` | Open a file without inventing evidence or practice |
 | `POST /characters/{id}/archive` or `restore` | Toggle roster visibility. Department responses include archived files for history and restoration. Progress rules stay active. |
+| `POST /leads/{id}/confirm` | Confirm a recurring pattern on an owned tracking lead with evidence. Repeating confirmation adds no days. |
 | `POST /leads/{id}/promote` | Create the character |
 | `POST /leads/{id}/dismiss` | Dismiss the lead |
 | `GET /jail`, `GET /academy` | Suspects, recruits |

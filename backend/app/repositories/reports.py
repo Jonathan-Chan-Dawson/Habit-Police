@@ -104,12 +104,19 @@ def recent_for_ai(
     ).fetchall()
 
 
-def count_clean_days(conn: Connection, user_id: UUID, character_id: UUID, last_seen: date) -> int:
-    """Only a successful attempt for this suspect can establish a clean day."""
-    return conn.execute(
+def count_clean_days(
+    conn: Connection, user_id: UUID, character_id: UUID, last_seen: date, today: date, previous: int
+) -> int:
+    """Called under the user lock immediately after saving a successful mission."""
+    row = conn.execute(
         """
-        select count(distinct finished_on) as days from missions
+        select count(distinct finished_on) as days,
+               count(*) filter (where finished_on = %s) as today_count
+        from missions
         where user_id = %s and character_id = %s and result = 'worked' and finished_on > %s
         """,
-        (user_id, character_id, last_seen),
-    ).fetchone()["days"]
+        (today, user_id, character_id, last_seen),
+    ).fetchone()
+    # Pre-V3 totals can include report days. Keep earned credit until a new sighting,
+    # adding at most one day even when two different missions succeed on the same date.
+    return max(row["days"], previous + int(row["today_count"] == 1))

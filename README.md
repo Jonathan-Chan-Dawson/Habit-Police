@@ -11,7 +11,7 @@ Open HQ and choose **Smart Bean → File a report**. Type “I kept scrolling in
 For a connected investigation, start with **Smart Bean**. Tell Bean what interrupted a study session, correct one detail and ask for a two-minute plan. Chat alone does not file a report. Review the proposed action before starting it.
 
 - [Setup, two-minute walkthrough and release checks](frontend/README.md#v3-review-candidate)
-- [Connect FastAPI](frontend/README.md#connecting-hq-to-fastapi) for server analysis, persistent reports and live rosters. The default lead threshold is evidence on three distinct days. Opening a case or recruiting a character requires confirmation.
+- [Connect FastAPI](frontend/README.md#connecting-hq-to-fastapi) for server analysis, persistent reports and live rosters. Bean normally needs evidence on three distinct days. A clear recurring pattern in a report or your explicit confirmation can unlock an invitation on day one. Only observed days count. Opening a case or recruiting a character requires confirmation.
 - [Testing and submission board](https://trello.com/b/IEJ9l8pY/testing-submission-stretch)
 
 ## Repository layout

@@ -52,7 +52,14 @@ def control(user_id: UUID, mission_id: UUID, action: str) -> dict:
             raise HTTPException(409, "This mission does not support that action")
         if action != "cancel" and not mission["started_at"]:
             raise HTTPException(409, "Start the mission first")
-        return missions.control(conn, mission_id, action)
+        updated = missions.control(conn, mission_id, action)
+        # The lock and the completed-state check above make retries a no-op.
+        # Skipping records the completion, never a rating or progression.
+        if action == "skip" and mission["character_id"] is not None:
+            events.insert(
+                conn, user_id, mission["character_id"], "mission_done", mission_id=mission_id
+            )
+        return updated
 
 
 def start(user_id: UUID, mission_id: UUID) -> dict:

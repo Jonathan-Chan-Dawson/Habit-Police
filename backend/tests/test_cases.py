@@ -2,6 +2,8 @@ from uuid import uuid4
 
 from conftest import habit
 
+from app.db import transaction
+
 BAD = habit("scrolling")
 GOOD = habit("walking", kind="good", quote="walking")
 
@@ -130,6 +132,7 @@ def test_users_cannot_reach_each_others_data(world, make_user):
     lead, mission = suspect["lead_id"], suspect["missions"][0]["id"]
     assert world.client.get(f"/characters/{suspect['id']}").status_code == 404
     assert world.client.post(f"/characters/{suspect['id']}/archive").status_code == 404
+    assert world.client.post(f"/leads/{lead}/confirm").status_code == 404
     assert world.client.post(f"/leads/{lead}/promote").status_code == 404
     assert world.client.post(f"/leads/{lead}/dismiss").status_code == 404
     response = world.client.post(f"/missions/{mission}/result", json={"result": "worked"})
@@ -264,7 +267,7 @@ def test_archive_only_changes_roster_visibility(world):
         assert world.client.get(path).json() == {**suspect, "archived": archived}
 
 
-def test_skip_rating_does_not_grant_progress(world):
+def test_skip_rating_does_not_grant_progress(world, make_user):
     suspect = world.promoted(BAD)
     world.next_day()
     plan = approve(world, [suspect["id"]], "unrated").json()
@@ -272,6 +275,29 @@ def test_skip_rating_does_not_grant_progress(world):
     first = world.client.post(path).json()
     assert first["status"] == "done" and not first["cancelled"] and first["result"] is None
     assert world.client.post(path).json() == first
+    assert world.client.get("/jail").json()[0]["clean_days"] == 0
+
+    events = [e for e in world.client.get("/events").json() if e["event"] == "mission_done"]
+    assert len(events) == 1
+    assert events[0]["mission_id"] == plan["id"] and events[0]["result"] is None
+    assert events[0]["character_id"] == suspect["id"]
+    world.user_id = make_user()
+    assert world.client.post(path).status_code == 404
+    assert world.client.get("/events").json() == []
+    assert approve(world, [suspect["id"]], "foreign").status_code == 404
+
+
+def test_existing_credit_survives_until_a_confirmed_recurrence(world):
+    cid = world.promoted(BAD)["id"]
+    with transaction() as conn:
+        conn.execute("update characters set clean_days = 2 where id = %s", (cid,))
+    world.next_day()
+    world.finish(approve(world, [cid], "first").json())
+    world.finish(approve(world, [cid], "same-day").json())
+    row = world.client.get("/jail").json()[0]
+    assert (row["clean_days"], row["status"]) == (3, "contained")
+    world.next_day()
+    world.report(BAD)
     assert world.client.get("/jail").json()[0]["clean_days"] == 0
 
 

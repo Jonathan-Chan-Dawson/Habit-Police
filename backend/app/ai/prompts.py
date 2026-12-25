@@ -60,7 +60,10 @@ HABITS
 - If a habit is the same as one in known_leads or known_characters, reuse its habit_key, label
   and kind, and put its id in matches_existing_id. Otherwise use null.
 - Do not list the same habit twice.
-- quote must be copied word for word from today_report.
+- quote must be copied word for word from today_report. If the same action appears
+  as both a current routine and a specific example, quote the clause with the frequency.
+  For "I walk every morning. Today I walked ten minutes." use one entry with quote
+  "walk every morning" and recurrence_quote "every morning". Never combine separate actions.
 - confidence is how sure you are that the user did this. Leave out anything below 0.6.
 - An empty list is a normal answer.
 

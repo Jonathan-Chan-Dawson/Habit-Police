@@ -35,7 +35,12 @@ def advance(
             0
             if seen
             else reports.count_clean_days(
-                conn, user_id, character["id"], character["last_seen"] or date.min
+                conn,
+                user_id,
+                character["id"],
+                character["last_seen"] or date.min,
+                today,
+                clean_days,
             )
         )
         status = rules.next_suspect_status(

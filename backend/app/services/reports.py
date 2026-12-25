@@ -40,12 +40,19 @@ def explicit_pattern(text: str, habit: DetectedHabit, quote: str, single: bool) 
     for clause in re.split(r"[.!?;\n]|\b(?:but|and|instead)\b", text, flags=re.I):
         if quote.lower() not in clause.lower():
             continue
+        # Keep first-person shorthand ("scrolling every night"), but don't
+        # fast-track a pattern clearly attributed to someone else.
+        if re.search(
+            r"\b(?:he|she|they|my (?:friend|roommate|partner|brother|sister))\b", clause, re.I
+        ) and not re.search(r"\b(?:I|we)\b", clause, re.I):
+            continue
         cue = habit.recurrence_quote.strip()
         if (not cue or not find_quote(clause, cue)) and not single:
             continue
         if re.search(
             r"\b(?:not|never|no longer|used to|want|plan|will|should|might|if|wish|"
-            r"trying to|going to|hope|intend|start|goal|don.t|didn.t|haven.t)\b",
+            r"trying to|going to|hope|intend|start|goal|don.t|didn.t|haven.t|"
+            r"stopped|quit|gave up|no more|would|could|avoided)\b",
             clause,
             re.I,
         ):
