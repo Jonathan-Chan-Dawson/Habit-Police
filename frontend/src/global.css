@@ -20,21 +20,16 @@ textarea { color-scheme: dark; }
 }
 
 /* The two-line wordmark stays selectable and scales with the illustrated stage. */
-.precinct-title {
-  margin: 0;
-  color: #fff9e9;
-  line-height: .86;
-  text-align: center;
-  letter-spacing: -.045em;
-  transform: rotate(-4deg);
+#title-habit, #title-police {
+  overflow: visible;
   paint-order: stroke fill;
   -webkit-text-stroke: .105em #081937;
   text-shadow: 0 .065em #3764ac, 0 .105em #071735, 0 .14em .15em #061039;
   pointer-events: none;
 }
-.precinct-title span { color: #ffce52; text-shadow: 0 .065em #d46616, 0 .105em #071735, 0 .14em .15em #061039; }
+#title-police { text-shadow: 0 .065em #d46616, 0 .105em #071735, 0 .14em .15em #061039; }
 @media (prefers-reduced-motion: no-preference) {
-  .precinct-bean { animation: precinct-arrive .55s ease-out; }
+  #precinct-bean { animation: precinct-arrive .55s ease-out; }
   @keyframes precinct-arrive {
     from { transform: translateY(18px) scale(.88); }
     65% { transform: translateY(-4px) scale(1.025); }

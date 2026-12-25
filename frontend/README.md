@@ -59,7 +59,7 @@ for `TEST_DATABASE_URL`. All 84 backend and 14 frontend tests passed.
 
 ### Browser review
 
-- Open `/welcome`, enter HQ and visit both departments. Check narrow phone
+- Open `/`, check the automatic handoff to HQ and visit both departments. Returning to HQ should skip the intro. Check narrow phone
   widths (360 and 390 pixels), a short viewport and desktop web.
 - With FastAPI and PostgreSQL running, send a synthetic walk report.
   Double-tap send and verify one POST. Compare the reply with Police Report

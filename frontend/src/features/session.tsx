@@ -90,8 +90,10 @@ function useSessionState(service: PrecinctService, owner: string) {
   const { still, suggestions } = preferences;
   const [systemStill, setSystemStill] = useState(true);
   const [draft, setDraft] = useState('');
-  const atEntrance = usePathname() === '/welcome';
-  const { cue, withClick } = usePrecinctAudio(preferences, atEntrance);
+  const path = usePathname();
+  // Capture the launch route once. Tab changes and returning from another screen never rearm it.
+  const [launching, setLaunching] = useState(path === '/');
+  const { cue, withClick } = usePrecinctAudio(preferences, launching || path === '/welcome');
   const chatOwner = service.mode + ':' + owner;
   const encounters = useEncounterClock(chatOwner);
   const [savedChat, setSavedChat] = useState<BeanTurn[]>();
@@ -730,6 +732,8 @@ function useSessionState(service: PrecinctService, owner: string) {
   return {
     cue,
     withClick,
+    launching,
+    setLaunching,
     historyFilter,
     filterHistory,
     selectedEvent,

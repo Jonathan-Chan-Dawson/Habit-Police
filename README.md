@@ -36,7 +36,7 @@ Paths in this section and the next are relative to `frontend/`.
   stack. `src/app/(tabs)/` keeps Jail, HQ and Academy at `/jail`, `/` and
   `/academy`. HQ opens first. The menu links to `/profile` and `/settings`.
 - `/character?id=later` and `/character?id=focus` show example profiles.
-- The web-only public landing page is at `/welcome`; its call to action opens HQ.
+- Opening `/` shows the illustrated intro once per launch, then opens HQ automatically. `/welcome` replays it.
 - The app uses Expo Router NativeTabs on iOS/Android and Expo Router Tabs on web.
 - `src/components/` contains reusable interface pieces shared by routes.
 - `src/constants/` and `src/hooks/` contain shared theme values and hooks.

@@ -1,4 +1,6 @@
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
+import { View } from 'react-native';
+import Welcome from './welcome';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { Nunito_600SemiBold } from '@expo-google-fonts/nunito/600SemiBold';
@@ -10,12 +12,15 @@ import { typeface } from '@/constants/precinct';
 import '@/global.css';
 
 function Navigation() {
-  const { motion } = useSession();
+  const { motion, launching } = useSession();
   return (
     <ThemeProvider value={DarkTheme}>
       <StatusBar style="light" />
-      <Stack screenOptions={{ headerShown: false, animation: motion ? 'default' : 'none' }} />
-      <Panels />
+      <View style={{ flex: 1 }} aria-hidden={launching} pointerEvents={launching ? 'none' : 'auto'}>
+        <Stack screenOptions={{ headerShown: false, animation: motion ? 'default' : 'none' }} />
+        <Panels />
+      </View>
+      {launching && <Welcome />}
     </ThemeProvider>
   );
 }
