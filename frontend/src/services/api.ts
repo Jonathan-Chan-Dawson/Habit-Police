@@ -101,7 +101,7 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
     leads: () => request<ApiLead[]>('/leads'),
     confirmPattern: (id: string) =>
       request<unknown>('/leads/' + encodeURIComponent(id) + '/confirm', undefined, {}),
-    practice: (id: string, incident = false) =>
+    practice: (id: string, incident = false, key?: string) =>
       request<unknown>(
         (incident ? '/reports/incident/' : '/reports/practice/') +
           encodeURIComponent(id) +
@@ -109,6 +109,7 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
           encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone),
         undefined,
         {},
+        key,
       ),
     readyLeads: (signal?: AbortSignal) => request<ApiLead[]>('/leads?status=ready', signal),
     reports: (offset = 0, signal?: AbortSignal) =>

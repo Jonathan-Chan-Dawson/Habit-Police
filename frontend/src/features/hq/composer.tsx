@@ -557,15 +557,18 @@ export function ComposerPanel() {
     );
   return (
     <View style={{ gap: 14 }}>
-      <Label>
+      <View style={[row, { padding: 14, borderRadius: 15, backgroundColor: '#263b56', gap: 12 }]}>
+        <Icon name={visitorActive ? 'ask' : 'missions'} color={colors.gold} size={25} />
+        <Label style={{ flex: 1 }}>
         {visitorActive
           ? 'xKiro analyzes only the note and mood. You decide whether to add a character to this session.'
           : connected
             ? 'This saves a regular report. Your words can count as evidence or update missions.'
             : 'This adds a regular demo report and may update sample cases. Replies are prewritten.'}
-      </Label>
+        </Label>
+      </View>
       {!!references.length && (
-        <View style={{ gap: 6 }}>
+        <View style={{ gap: 6, padding: 12, borderRadius: 14, backgroundColor: '#393134' }}>
           <Label color={colors.gold} weight="bold">
             This mode can’t use attached context.
           </Label>

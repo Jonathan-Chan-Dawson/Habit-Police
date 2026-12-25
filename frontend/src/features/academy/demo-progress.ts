@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
-export type DemoProgress = { level: number; xp: number; day: string | null; streak: number };
+export type DemoProgress = { level: number; xp: number; day: string | null; streak: number; best: number };
 
 // Fictional practice through yesterday, scoped to the four sample recruits only.
 const sampleStreaks: Record<string, number> = { focus: 6, books: 3, strong: 4 };
@@ -45,7 +45,7 @@ function read(id: string, start: { level: number; xp: number }): DemoProgress {
   let first = starts.get(id);
   if (!first) {
     const streak = sampleStreaks[id] ?? 0;
-    first = { level: start.level, xp: start.xp, day: streak ? yesterday() : null, streak };
+    first = { level: start.level, xp: start.xp, day: streak ? yesterday() : null, streak, best: streak };
     starts.set(id, first);
   }
   return first;
@@ -68,23 +68,37 @@ export function saveDemoProgress(id: string, next: DemoProgress) {
 }
 
 export function allPracticedToday(ids: string[], today: string) {
-  return ids.length > 0 && ids.every((id) => progress.get(id)?.day === today);
+  return ids.length > 0 && ids.every((id) => observations.get(id) === today);
 }
 
+// Mission credit survives undoing a separate observation on the same date.
+const training = new Map<string, string>();
+const observations = new Map<string, string>();
+export function trainedOn(id: string, date: Date) {
+  return training.get(id) === date.toDateString();
+}
 const previous = new Map<string, DemoProgress>();
 export function practicedOn(id: string, date: Date) {
-  return progress.get(id)?.day === date.toDateString();
+  return observations.get(id) === date.toDateString();
 }
-export function practiceOnce(id: string, initial: { level: number; xp: number }) {
+export function practiceOnce(id: string, initial: { level: number; xp: number }, mission = false) {
   const before = read(id, initial);
-  if (practicedOn(id, new Date())) return;
-  previous.set(id, before);
+  const today = new Date().toDateString();
+  const entries = mission ? training : observations;
+  if (entries.get(id) === today) return;
+  entries.set(id, today);
+  if (!mission) previous.set(id, before);
+  if (before.day === today) {
+    saveDemoProgress(id, before);
+    return before;
+  }
   const xp = before.xp + 25;
   const next = {
     day: new Date().toDateString(),
     xp: xp % 100,
     level: before.level + Number(xp >= 100),
     streak: activeStreak(before) + 1,
+    best: Math.max(before.best, activeStreak(before) + 1),
   };
   saveDemoProgress(id, next);
   return next;
@@ -93,5 +107,6 @@ export function undoPractice(id: string) {
   const before = previous.get(id);
   if (!before || !practicedOn(id, new Date())) return;
   previous.delete(id);
-  saveDemoProgress(id, before);
+  observations.delete(id);
+  saveDemoProgress(id, trainedOn(id, new Date()) ? progress.get(id)! : before);
 }

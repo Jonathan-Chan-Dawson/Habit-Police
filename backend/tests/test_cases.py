@@ -338,3 +338,19 @@ def test_training_can_earn_credit_without_logging_actual_habit(world):
     assert after["last_practice"] == after["last_seen"]
     assert after["practice_days"] == row["practice_days"]
     assert after["streak"] == row["streak"]
+
+
+def test_checkin_replay_after_midnight_never_credits_tomorrow(world, make_user):
+    for observation, kind in [(GOOD, "practice"), (BAD, "incident")]:
+        member = world.promoted(observation)
+        path = f"/reports/{kind}/{member['id']}"
+        headers = {"Idempotency-Key": "interrupted-save"}
+        world.next_day()
+        first = world.client.post(path, headers=headers)
+        assert first.status_code == 200
+        assert world.client.post(path).status_code == 409
+        world.next_day()
+        assert world.client.post(path, headers=headers).json() == first.json()
+        assert world.client.post(path).status_code == 200
+        world.user_id = make_user()
+        assert world.client.post(path, headers=headers).status_code == 404

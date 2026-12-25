@@ -49,12 +49,13 @@ def record_practice(
     settings: Annotated[Settings, Depends(get_settings)],
     now: Annotated[datetime, Depends(get_now)],
     timezone: str = "UTC",
+    key: Annotated[str | None, Header(alias="Idempotency-Key", min_length=1, max_length=50)] = None,
 ):
     try:
         day = now.astimezone(ZoneInfo(timezone)).date()
     except (KeyError, ValueError, OSError) as exc:
         raise HTTPException(422, "Invalid timezone") from exc
-    return log_observation(user_id, character_id, day, settings, incident=False)
+    return log_observation(user_id, character_id, day, settings, incident=False, key=key)
 
 
 @router.post("/incident/{character_id}", response_model=ReportResult)
@@ -64,12 +65,13 @@ def record_incident(
     settings: Annotated[Settings, Depends(get_settings)],
     now: Annotated[datetime, Depends(get_now)],
     timezone: str = "UTC",
+    key: Annotated[str | None, Header(alias="Idempotency-Key", min_length=1, max_length=50)] = None,
 ):
     try:
         day = now.astimezone(ZoneInfo(timezone)).date()
     except (KeyError, ValueError, OSError) as exc:
         raise HTTPException(422, "Invalid timezone") from exc
-    return log_observation(user_id, character_id, day, settings, incident=True)
+    return log_observation(user_id, character_id, day, settings, incident=True, key=key)
 
 
 @router.post("/{report_id}/count", response_model=ReportResult)

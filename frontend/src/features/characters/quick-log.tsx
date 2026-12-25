@@ -7,21 +7,21 @@ import type { Member } from '@/services/precinct';
 import { useSession } from '../session';
 import { CelebrationModal } from '../academy/celebration-modal';
 import { demoRank, InsigniaPatch, useRevealScale } from '../academy/rank';
-import { allPracticedToday, currentLevel, practiceOnce } from '../academy/demo-progress';
+import { allPracticedToday, currentLevel, practiceOnce, trainedOn } from '../academy/demo-progress';
 import { DayPicker } from './add-habit';
 
 function LevelRibbon({
-  before,
+  best,
   level,
   onClose,
 }: {
-  before: number;
+  best: number;
   level: number;
   onClose: () => void;
 }) {
   const { motion } = useSession();
   const scale = useRevealScale(motion);
-  const rank = demoRank(level);
+  const rank = demoRank(best);
   return (
     <Animated.View style={{ transform: [{ scale }] }}>
       <Button
@@ -43,9 +43,7 @@ function LevelRibbon({
         <InsigniaPatch rank={rank} />
         <View style={{ flex: 1 }}>
           <Label weight="heavy" color={colors.gold}>
-            {rank !== demoRank(before)
-              ? 'Promoted to ' + rank + ' · Lv ' + level
-              : 'Level ' + level + ' reached!'}
+            Level {level} reached!
           </Label>
           <Label size={13}>Bean salutes. “That’s my squad.”</Label>
         </View>
@@ -82,13 +80,13 @@ export function QuickLog({
   const [more, expand] = useState(false);
   const [confirm, ask] = useState(false);
   const [help, backup] = useState(false);
-  const [award, announce] = useState<{ before: number; level: number; day: string }>();
+  const [award, announce] = useState<{ best: number; level: number; day: string }>();
   const [full, celebrate] = useState(false);
   if (m.archived) return null;
   const jail = m.kind === 'jail';
   const status = shift.status(m);
   const filed = status === 'Credit earned' || status === 'It happened' || status === 'Practiced';
-  const credited = m.kind === 'academy' && m.source === 'server' && m.lastPractice === shift.day;
+  const credited = m.kind === 'academy' && (m.source === 'server' ? m.lastPractice === shift.day : trainedOn(m.id, shift.today));
   const ink = jail ? '#ffd394' : '#89edd0';
   function primary() {
     if (jail || filed) {
@@ -98,14 +96,14 @@ export function QuickLog({
     if (m.kind === 'academy' && m.source === 'demo') {
       const before = currentLevel(m.id, m.level);
       const next = practiceOnce(m.id, m);
-      if (next) {
+      if (next?.day) {
         const rosterDone = allPracticedToday(
           onDuty.filter((r) => r.kind === 'academy' && r.source === 'demo').map((r) => r.id),
           next.day,
         );
         const leveled = next.level > before;
         if (leveled) encounters.signal('practice', m.id);
-        if (leveled) announce({ before, level: next.level, day: shift.day });
+        if (leveled) announce({ best: next.best, level: next.level, day: shift.day });
         celebrate(rosterDone);
         cue(leveled ? 'promotion' : rosterDone ? 'badge' : 'worked');
       }
@@ -114,7 +112,7 @@ export function QuickLog({
   }
   // Check-ins and completed practices already open the menu. Give them one tap target.
   const disclosure = jail || filed;
-  const earnsXp = !jail && !status && !credited;
+  const earnsXp = !jail && !filed && !credited;
   const action = jail
     ? status === 'It happened'
       ? 'Sighting filed'
@@ -125,7 +123,7 @@ export function QuickLog({
         : 'Practiced today'
       : status
         ? 'Small step · Finish'
-        : 'Log practice';
+        : credited ? 'Log practice · XP earned' : 'Log practice';
   const panel = children ? '#192941' : jail ? '#292a38' : '#153331';
   const canUndo = shift.canUndo(m);
   const undo = canUndo && (
@@ -190,7 +188,7 @@ export function QuickLog({
                   size={15}
                 />
                 <Label weight="bold" size={14} color={ink} style={{ flexShrink: 1 }}>
-                  {action}
+                  {busy === m.id ? 'Saving…' : action}
                   {earnsXp ? ' · +25 XP' : ''}
                 </Label>
               </View>
@@ -206,7 +204,7 @@ export function QuickLog({
                 <Icon name={jail ? 'missions' : filed ? 'check' : 'plus'} size={15} color={ink} />
               </View>
               <Label weight="heavy" size={14} color={ink} style={{ flex: 1 }}>
-                {action}
+                {busy === m.id ? 'Saving…' : action}
               </Label>
               {earnsXp && (
                 <Label weight="heavy" size={13} color={colors.gold}>
@@ -233,7 +231,7 @@ export function QuickLog({
       </View>
       {award && award.day === shift.day && filed && (
         <LevelRibbon
-          before={award.before}
+          best={award.best}
           level={award.level}
           onClose={() => announce(undefined)}
         />
@@ -325,9 +323,11 @@ export function QuickLog({
                     ? m.stage === 'Jailbreak'
                       ? 'Undo removes this sighting and any jailbreak it triggered.'
                       : 'Undo removes today’s sighting.'
-                    : 'Undo restores your previous XP and streak.'
+                    : credited
+                      ? 'Undo removes this note. Your training credit stays.'
+                      : credited ? 'Undo removes the practice entry. Your training credit stays.' : 'Undo restores your previous XP and streak.'
               : jail
-                ? 'Avoided and Close call stay on this device. Earn clean days with successful missions.'
+                ? 'Avoided and Close call stay on this device. Earn mission credits with successful missions.'
                 : 'One page, one minute, one rep. Save a note without using today’s practice credit.'}
           </Label>
           {!!(children || undo) && (
@@ -355,7 +355,7 @@ export function QuickLog({
             jail
               ? connected
                 ? m.habit +
-                  ' happened today. This can reset clean days or reopen a case. This cannot be undone.'
+                  ' happened today. This can reset mission credits or reopen a case. This cannot be undone.'
                 : 'Log ' +
                   m.habit +
                   ' for today? This can reopen a case. You can undo it before starting recovery.'
@@ -371,8 +371,7 @@ export function QuickLog({
             ask(false);
             expand(false);
             if (connected) {
-              await logPractice(m.id, jail);
-              afterSave?.();
+              if (await logPractice(m.id, jail)) afterSave?.();
             } else if (m.kind === 'jail') {
               shift.annotate(m.id, 'It happened', changeCase(m));
             }

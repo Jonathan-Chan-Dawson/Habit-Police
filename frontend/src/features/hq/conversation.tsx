@@ -6,7 +6,7 @@ import { Pondering, ThinkingNotes } from './thinking';
 import { reportLabel } from '@/services/precinct';
 import { LeadCard, DiscoveryOffer } from '../characters/lead-card';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { TextInput, ScrollView, View } from 'react-native';
+import { TextInput, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Icon } from '@/components/art/symbols';
 import { Officer } from '@/components/art/officer';
 import { Button, Label, center, row } from '@/components/ui';
@@ -1377,6 +1377,7 @@ export function Conversation({ height }: { height?: number }) {
 }
 
 function LocalConversation() {
+  const compact = useWindowDimensions().height < 680;
   const {
     cue,
     draft,
@@ -1434,9 +1435,13 @@ function LocalConversation() {
   const clues = [answers[0] || correction, ...facts].filter(Boolean);
   const proposal = intent === 'Mission' && !selected ? missionDraft(draft) : undefined;
   const win = intent !== 'Mission' && facts.includes('Study') && facts.length === 1;
+  const sleep = /oversleep|sleeping in|snooz/i.test(person?.habit || draft);
+  const sleepChoices = ['Late night', 'Hit snooze', 'Missed alarm', 'Low energy'];
   const choices = answers.length
     ? ['One minute', 'Five minutes', 'No timer']
-    : /phone|scroll|social media/i.test(draft)
+    : sleep
+      ? sleepChoices
+      : /phone|scroll|social media/i.test(person?.habit || draft)
       ? ['Notification', 'Boredom', 'Avoiding work', 'Low energy']
       : ['Too big', 'Unclear', 'Distractions', 'Low energy'];
   const clue = answers[0] || correction || report?.text || draft;
@@ -1445,7 +1450,11 @@ function LocalConversation() {
     proposal?.objective ??
     (intent === 'Mission' && !person && !report
       ? draft.trim().slice(0, 400)
-      : suggestion(clue, previous, person?.tip));
+      : sleep && !previous && sleepChoices.includes(clue)
+        ? clue === 'Late night'
+          ? 'Set a reminder to wind down before bed tonight.'
+          : 'Put your alarm across the room before bed.'
+        : suggestion(clue, previous, person?.tip));
   const minutes =
     answers[1] === 'No timer'
       ? 0
@@ -1462,15 +1471,38 @@ function LocalConversation() {
     const value = input.trim();
     if (value) submit(value);
   };
+  const hints = intent === 'Investigate' || answers.length || report ? [...new Set(clues)] : [];
+  const quote = person?.kind === 'jail' ? person.quote : person?.tip;
+  const showQuote = preferences.humor !== 'Off' && quote && quote !== goal;
+  const canChange = !asking && !!answers.length;
   return (
-    <View style={{ gap: 12, paddingBottom: 12 }}>
-      <Label size={13} weight="heavy" color={colors.gold}>
-        LOCAL GUIDE · NO REPORT FILED
-      </Label>
-      <View style={[row, { alignItems: 'flex-start' }]}>
-        <Officer motion={false} happy={win && !listening} size={58} />
-        <View style={{ flex: 1, padding: 14, borderRadius: 16, backgroundColor: '#293c59' }}>
-          <Label weight="bold">
+    <View style={{ gap: compact ? 7 : 15, paddingBottom: 12 }}>
+      <View style={[row, { gap: 6 }]}>
+        <Icon name="lock" color={colors.muted} size={15} />
+        <Label size={13} weight="bold" color={colors.muted} style={{ flex: 1 }}>
+          Local guide · No report filed
+        </Label>
+      </View>
+      <View style={[row, { gap: 13 }]}>
+        <Officer motion={false} happy={win && !listening} size={compact ? 54 : 82} />
+        <View
+          style={{ flex: 1, padding: compact ? 10 : 16, borderRadius: 19, backgroundColor: '#283e5c', gap: 5 }}
+        >
+          <View
+            style={{
+              position: 'absolute',
+              left: -6,
+              top: 34,
+              width: 14,
+              height: 14,
+              backgroundColor: '#283e5c',
+              transform: [{ rotate: '45deg' }],
+            }}
+          />
+          <Label color="#a6cbff" size={12} weight="heavy" style={{ letterSpacing: 1.2 }}>
+            OFFICER BEAN
+          </Label>
+          <Label weight="heavy" size={compact ? 16 : 18}>
             {listening
               ? mood !== undefined && mood < 2
                 ? 'That sounds heavy. I’m here.'
@@ -1489,52 +1521,169 @@ function LocalConversation() {
       </View>
       {!listening && (
         <>
-          {!!person && preferences.humor !== 'Off' && (
-            <Label size={14} color={colors.muted}>
-              {person.name} · {person.kind === 'jail' ? 'Their story' : 'Field tip'}{' '}
-              {person.kind === 'jail' ? person.quote : person.tip}
-            </Label>
-          )}
-          {!!report && (
-            <Label>
-              Report · {reportLabel(report)} · {facts.join(' + ') || 'No clear action'}
-            </Label>
-          )}
-          {intent === 'Investigate' && clues.length > 0 && (
-            <View style={{ gap: 5 }}>
-              <Label color={colors.blue} weight="bold">
-                Clues so far
-              </Label>
-              <Label>{clues.join(' · ')}</Label>
+          {(person || hints.length > 0 || report || canChange) && (
+            <View
+              style={{
+                backgroundColor: '#ffedce',
+                padding: compact ? 10 : 15,
+                borderRadius: 18,
+                borderColor: '#dca55c',
+                borderBottomWidth: 4,
+                gap: compact ? 5 : 12,
+              }}
+            >
+              {person && (
+                <View style={[row, { gap: 15 }]}>
+                  <View
+                    style={{
+                      padding: 4,
+                      borderRadius: 3,
+                      backgroundColor: '#fffaf0',
+                      borderWidth: 1,
+                      borderColor: '#d7b688',
+                      transform: [{ rotate: '-4deg' }],
+                    }}
+                  >
+                    <CasePortrait member={person} size={compact ? 50 : 74} />
+                    <View
+                      style={{
+                        position: 'absolute',
+                        top: -10,
+                        left: 11,
+                        width: 10,
+                        height: 25,
+                        borderWidth: 3,
+                        borderColor: '#ad6b25',
+                        borderRadius: 7,
+                        transform: [{ rotate: '16deg' }],
+                      }}
+                    />
+                  </View>
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <Label weight="heavy" color="#8c4b16" size={11} style={{ letterSpacing: 1.2 }}>
+                      {person.kind === 'jail' ? 'CASE FILE' : 'ACADEMY'} · {person.habit}
+                    </Label>
+                    <Label size={20} weight="heavy" color={colors.ink}>
+                      {person.name}
+                    </Label>
+                    {!!showQuote && (
+                      <Label color="#654735" size={15}>
+                        “{quote}”
+                      </Label>
+                    )}
+                  </View>
+                </View>
+              )}
+              {!!report && (
+                <Label color="#654735" size={14}>
+                  Report · {reportLabel(report)}
+                </Label>
+              )}
+              {(hints.length > 0 || canChange) && (
+                <View
+                  style={{
+                    borderTopWidth: person || report ? 1 : 0,
+                    borderColor: '#dfc395',
+                    paddingTop: person || report ? 7 : 0,
+                    gap: 4,
+                  }}
+                >
+                  <View style={[row, { gap: 7, flexWrap: 'wrap' }]}>
+                    {!!hints.length && (
+                      <>
+                        <Icon name="search" size={18} color="#87430a" />
+                        <Label weight="heavy" color={colors.ink} style={{ flexGrow: 1 }}>
+                          Clues so far
+                        </Label>
+                      </>
+                    )}
+                    {canChange && (
+                      <Button style={[row, { gap: 4 }]} onPress={() => answer([])}>
+                        <Icon name="pencil" color="#814414" size={15} />
+                        <Label size={14} weight="bold" color="#814414">
+                          Change answers
+                        </Label>
+                      </Button>
+                    )}
+                  </View>
+                  <View style={wrap}>
+                    {hints.map((h) => (
+                      <View
+                        key={h}
+                        style={{
+                          maxWidth: '100%',
+                          borderRadius: 9,
+                          backgroundColor: '#ffda93',
+                          paddingHorizontal: 10,
+                          paddingVertical: 5,
+                        }}
+                      >
+                        <Label color="#613412" weight="heavy" size={14}>
+                          {h}
+                        </Label>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              )}
             </View>
           )}
           {asking ? (
             <>
               <View style={wrap}>
                 {choices.map((c) => (
-                  <Action key={c} title={c} onPress={() => submit(c)} />
+                  <Button
+                    key={c}
+                    style={[
+                      center,
+                      {
+                        flexGrow: 1,
+                        flexBasis: '46%',
+                        flexDirection: 'row',
+                        gap: 6,
+                        borderWidth: 1,
+                        borderColor: '#405d81',
+                        borderRadius: 13,
+                        backgroundColor: '#293f5e',
+                        padding: 10,
+                      },
+                    ]}
+                    onPress={() => submit(c)}
+                  >
+                    {!!answers.length && (
+                      <Icon name={c === 'No timer' ? 'right' : 'history'} size={16} color={colors.gold} />
+                    )}
+                    <Label size={15} weight="heavy" color="#c9e0ff" style={{ flexShrink: 1 }}>
+                      {c}
+                    </Label>
+                  </Button>
                 ))}
               </View>
-              <TextInput
-                value={input}
-                onChangeText={type}
-                returnKeyType="send"
-                onSubmitEditing={submitInput}
-                maxLength={200}
-                style={fieldStyle}
-                accessibilityLabel="Your answer"
-                placeholder="Other…"
-                placeholderTextColor={colors.muted}
-              />
-              <View style={wrap}>
-                {!!input.trim() && <Action title="Answer" primary onPress={submitInput} />}
-                <Action
-                  title="Skip"
-                  onPress={() =>
-                    answer([...answers, ...Array<string>(questions - answers.length).fill('')])
-                  }
-                />
-              </View>
+              {!answers.length && (
+                <View style={row}>
+                  <TextInput
+                    value={input}
+                    onChangeText={type}
+                    returnKeyType="send"
+                    onSubmitEditing={submitInput}
+                    maxLength={200}
+                    style={[fieldStyle, { flex: 1 }]}
+                    accessibilityLabel="Your answer"
+                    placeholder="In your own words…"
+                    placeholderTextColor={colors.muted}
+                  />
+                  {input.trim() ? (
+                    <Action title="Answer" primary onPress={submitInput} />
+                  ) : (
+                    <Action
+                      title="Skip"
+                      onPress={() =>
+                        answer([...answers, ...Array<string>(questions - answers.length).fill('')])
+                      }
+                    />
+                  )}
+                </View>
+              )}
             </>
           ) : (
             <>
@@ -1550,47 +1699,51 @@ function LocalConversation() {
                 </Label>
               )}
               {win && !answers.length ? (
-                <Action title="Make a mission" onPress={() => setIntent('Mission')} />
-              ) : (
                 <Action
-                  title="Review mission"
                   primary
-                  onPress={() =>
-                    editPlan({
-                      ...planFor(goal, people, proposal?.steps),
-                      minutes,
-                    })
-                  }
+                  icon="target"
+                  title="Make a mission"
+                  onPress={() => setIntent('Mission')}
                 />
+              ) : (
+                <Button
+                  style={[
+                    row,
+                    center,
+                    { backgroundColor: colors.gold, minHeight: 52, borderRadius: 15, gap: 8 },
+                  ]}
+                  onPress={() => editPlan({ ...planFor(goal, people, proposal?.steps), minutes })}
+                >
+                  <Icon name="missions" color={colors.ink} size={20} />
+                  <Label color={colors.ink} weight="heavy">
+                    Review mission
+                  </Label>
+                  {!!answers[1] && (
+                    <Label color={colors.ink} size={14} weight="bold">
+                      · {minutes ? minutes + ' min' : 'No timer'}
+                    </Label>
+                  )}
+                  <Icon name="right" size={17} color={colors.ink} />
+                </Button>
               )}
               {answers.length < 2 && (
-                <Action
-                  title="Explore further"
-                  onPress={() => {
-                    explore(true);
-                  }}
-                />
-              )}
-              {!!answers.length && (
-                <Action
-                  title="Change answers"
-                  onPress={() => {
-                    answer([]);
-                  }}
-                />
+                <Button style={[row, center, { gap: 6 }]} onPress={() => explore(true)}>
+                  <Icon name="search" size={18} color={colors.blue} />
+                  <Label weight="bold" color={colors.blue}>
+                    Explore further
+                  </Label>
+                </Button>
               )}
             </>
           )}
         </>
       )}
-      {!asking && (
+      {listening && (
         <View style={wrap}>
-          {listening && <Action title="Make a mission" onPress={() => setIntent('Mission')} />}
-          {listening && <Action title="Dig deeper" onPress={() => setIntent('Investigate')} />}
-          <Action title="Edit note" onPress={() => setPanel(undefined)} />
+          <Action title="Make a mission" onPress={() => setIntent('Mission')} />
+          <Action title="Dig deeper" onPress={() => setIntent('Investigate')} />
         </View>
       )}
-      {!asking && <Action title="Back to HQ" onPress={stop} />}
     </View>
   );
 }

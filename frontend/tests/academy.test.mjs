@@ -35,3 +35,25 @@ test('practice carries excess XP into the next level without repeating the award
   assert.equal(result.xp, 9);
   assert.equal(practiceOnce(id, initial), undefined);
 });
+
+
+import { allPracticedToday, trainedOn, currentLevel } from '../src/features/academy/demo-progress.ts';
+
+test('training and practice share credit in either order, undo only removes evidence', () => {
+  for (const missionFirst of [true, false]) {
+    const id = 'training-' + missionFirst;
+    const start = {level: 1, xp: 75};
+    const first = practiceOnce(id, start, missionFirst);
+    assert.equal(practicedOn(id, new Date()), !missionFirst);
+    assert.equal(first.level, 2);
+    assert.equal(allPracticedToday([id], first.day), !missionFirst);
+    assert.deepEqual(practiceOnce(id, start, !missionFirst), first);
+    assert.equal(allPracticedToday([id], first.day), true);
+    undoPractice(id);
+    assert.equal(allPracticedToday([id], first.day), false);
+    assert.equal(trainedOn(id, new Date()), true);
+    assert.equal(practicedOn(id, new Date()), false);
+    assert.equal(currentLevel(id, 1), 2);
+    assert.equal(practiceOnce(id, start).xp, 0);
+  }
+});

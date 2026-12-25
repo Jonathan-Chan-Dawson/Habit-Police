@@ -14,9 +14,9 @@ export const nextRank: Partial<Record<Rank, { rank: Rank; days: number }>> = {
   Corporal: { rank: 'Sergeant', days: 7 },
 };
 
-// Cosmetic demo bands only. Connected profiles always display their API rank.
-export function demoRank(level: number): Rank {
-  return level >= 7 ? 'Sergeant' : level >= 5 ? 'Corporal' : level >= 3 ? 'Private' : 'Recruit';
+// Demo and connected ranks use the longest earned practice streak.
+export function demoRank(best: number): Rank {
+  return best >= 7 ? 'Sergeant' : best >= 5 ? 'Corporal' : best >= 3 ? 'Private' : 'Recruit';
 }
 export function InsigniaPatch({ rank }: { rank: Rank }) {
   return (
@@ -119,17 +119,23 @@ export function AcademyHall() {
 export function RankLine({ member }: { member: Extract<Recruit, { source: 'server' }> }) {
   const { rank, streak } = member;
   const next = nextRank[rank];
+  const xp = (member.practiceDays ?? 0) * 25;
   return (
     <View style={{ gap: 5 }}>
       <View style={[row, { gap: 5, flexWrap: 'wrap', justifyContent: 'space-between' }]}>
         <View style={[row, { gap: 4 }]}>
           <InsigniaPatch rank={rank} />
           <Label weight="bold" size={13} color={colors.gold}>
-            {rank} · {(member.practiceDays ?? 0) * 25} XP
+            Badge · {rank}
           </Label>
         </View>
         <Streak days={streak} />
       </View>
+      {member.practiceDays !== undefined && (
+        <Label size={13} weight="bold" color="#b7e2d6">
+          Level {1 + Math.floor(xp / 100)} · {xp % 100}/100 XP · {xp} total
+        </Label>
+      )}
       {next && (
         <View style={[row, { gap: 4, flexWrap: 'wrap' }]}>
           <View style={[row, { gap: 3, flex: 1, minWidth: 60 }]}>

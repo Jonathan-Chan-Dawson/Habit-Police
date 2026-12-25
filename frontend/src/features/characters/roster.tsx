@@ -50,7 +50,7 @@ function DemoLevel({
     <View style={{ gap: 3, width: '100%' }}>
       <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 3 }]}>
         <View style={[row, { gap: 4 }]}>
-          <InsigniaPatch rank={demoRank(level)} />
+          <InsigniaPatch rank={demoRank(progress.best)} />
           <Label size={13} color={colors.gold} weight="bold">
             Level {level}
           </Label>
@@ -77,10 +77,10 @@ function DemoLevel({
 }
 
 function DemoRankLabel({ member }: { member: Extract<Recruit, { source: 'demo' }> }) {
-  const { level } = useDemoProgress(member.id, member);
+  const { level, best } = useDemoProgress(member.id, member);
   return (
     <Label color={palette.academy.accent} size={12} weight="heavy">
-      {demoRank(level).toUpperCase()} · LV {level}
+      BADGE · {demoRank(best).toUpperCase()} · LV {level}
     </Label>
   );
 }
@@ -106,8 +106,8 @@ export function MemberLink({ member: m }: { member: Member }) {
   const pinned = pins.includes(m.id);
   const pin = (
     <Button
-      accessibilityLabel={pinned ? 'Remove ' + m.name + ' from Watchlist' : 'Watch ' + m.name}
-      accessibilityHint="Include in Today’s Shift and keep at the top"
+      accessibilityLabel={pinned ? 'Remove ' + m.name + ' from Today’s Shift' : 'Show ' + m.name + ' in Today’s Shift'}
+      accessibilityHint={pinned ? "Keep the habit in the roster" : "Pin to the top on scheduled days"}
       accessibilityState={{ selected: pinned }}
       style={[
         center,
@@ -585,7 +585,7 @@ export function CharacterProfile() {
               <DemoRankLabel member={m} />
             ) : (
               <Label color={theme.accent} size={12} weight="heavy">
-                {m.rank.toUpperCase()} · AC-{m.id.slice(-6).toUpperCase()}
+                BADGE · {m.rank.toUpperCase()} · AC-{m.id.slice(-6).toUpperCase()}
               </Label>
             )}
             <Label weight="heavy" size={21}>

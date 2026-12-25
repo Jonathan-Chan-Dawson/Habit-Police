@@ -373,12 +373,12 @@ export function CaseTrail({ suspect }: { suspect: Suspect }) {
       </View>
       {focus === undefined && connected ? (
         <Label size={14} color={colors.muted}>
-          Clean days come from missions marked “It worked” for this suspect. Reports alone don’t count.
+          Mission credits come from missions marked “It worked” for this suspect. Reports alone don’t count.
         </Label>
       ) : focus !== undefined && (
         <Label size={14} color={colors.muted}>
           {connected && focus >= 2
-            ? 'After the last sighting, rate a mission for this suspect “It worked” to earn one clean day per date. Unrelated reports don’t count.'
+            ? 'After the last sighting, rate a mission for this suspect “It worked” to earn one mission credit per date. Unrelated reports don’t count.'
             : steps[focus][0] + ' · ' + steps[focus][1]}
         </Label>
       )}

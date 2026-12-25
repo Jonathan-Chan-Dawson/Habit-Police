@@ -259,7 +259,7 @@ export function Identity({
           {member.habit}
           {member.kind === 'jail' &&
             !!member.cleanDays &&
-            ' · ' + member.cleanDays + (member.cleanDays === 1 ? ' clean day' : ' clean days')}
+            ' · ' + member.cleanDays + (member.cleanDays === 1 ? ' mission credit' : ' mission credits')}
         </Label>
       </View>
     </View>

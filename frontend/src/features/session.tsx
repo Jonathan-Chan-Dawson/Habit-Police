@@ -1,4 +1,4 @@
-import { practicedOn, undoPractice, useDemoRevision } from './academy/demo-progress';
+import { practicedOn, practiceOnce, currentLevel, undoPractice, useDemoRevision } from './academy/demo-progress';
 import { useEncounterClock } from './hq/encounter-clock';
 import { router, usePathname } from 'expo-router';
 import {
@@ -374,8 +374,14 @@ function useSessionState(service: PrecinctService, owner: string) {
     if (panel === 'Mission' && !updated.active) setPanel('Missions');
     updatePlans((old) => old.map((item) => (item.id === m.id && item.active ? updated : item)));
     if (change.action === 'finish' && !updated.active) {
-      let sound: 'tick' | 'worked' | 'lock' | 'badge' =
+      let sound: 'tick' | 'worked' | 'lock' | 'badge' | 'promotion' =
         change.result === 'worked' ? 'worked' : 'tick';
+      const primary = roster.find((member) => member.id === m.memberId);
+      if (!connected && change.result === 'worked' && primary?.kind === 'academy' && primary.source === 'demo') {
+        const before = currentLevel(primary.id, primary.level);
+        const credit = practiceOnce(primary.id, primary, true);
+        if (credit && credit.level > before) sound = 'promotion';
+      }
       if (!connected && m.local.plan.daily) {
         const suspect = roster.find((member) => member.id === m.memberId);
         completeJailMission(m.memberId, m.id, {
@@ -528,7 +534,10 @@ function useSessionState(service: PrecinctService, owner: string) {
     let current = true;
     service.load().then(
       (snapshot) => {
-        if (current) setData(snapshot);
+        if (current) {
+          setData(snapshot);
+          setError('');
+        }
       },
       (err) => {
         if (current) setError(explain(err));
@@ -552,6 +561,16 @@ function useSessionState(service: PrecinctService, owner: string) {
     result: MissionResult;
     updates: Update[];
   }>();
+  // A level boundary can be crossed without a rank event, even after a streak gap.
+  function levelCue(members?: Member[]) {
+    const advanced = members?.some((m) => {
+      if (m.kind !== 'academy' || m.source !== 'server' || !m.practiceDays) return false;
+      const old = data?.members.find((item) => item.id === m.id);
+      return old?.kind === 'academy' && old.source === 'server' && old.practiceDays !== undefined &&
+        Math.floor(m.practiceDays / 4) > Math.floor(old.practiceDays / 4);
+    });
+    return advanced ? 'promotion' as const : undefined;
+  }
   function refresh({ members, missions, history, leads }: Refresh) {
     setData(
       (old) =>
@@ -565,18 +584,21 @@ function useSessionState(service: PrecinctService, owner: string) {
     );
   }
   async function act(id: string, action: () => Promise<void>) {
-    if (locked.current || uncertain) {
+    if (locked.current) return false;
+    if (uncertain) {
       setCaseFailure({ id, text: 'Finish the pending report at HQ first.' });
-      return;
+      return false;
     }
     locked.current = true;
     setBusy(id);
     setCaseFailure(undefined);
     try {
       await action();
+      return true;
     } catch (err) {
       setCaseFailure({ id, text: explain(err, 'case') });
       if (connected) retry((n) => n + 1);
+      return false;
     } finally {
       locked.current = false;
       setBusy(undefined);
@@ -716,7 +738,7 @@ function useSessionState(service: PrecinctService, owner: string) {
         ],
       });
       rememberOpening(chatOwner, updates, result === 'worked' ? 'dawn' : undefined, 'mission');
-      cue(progressCue(updates) ?? (result === 'worked' ? 'worked' : 'tick'));
+      cue(progressCue(updates) ?? levelCue(rest.members) ?? (result === 'worked' ? 'worked' : 'tick'));
       if (panel === 'Mission') setPanel('Missions');
       encounters.signal(result === 'worked' ? 'win' : 'retry', mission.memberId);
       setOutcome({ id, title: mission.title, memberId: mission.memberId, result, updates });
@@ -745,7 +767,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     setOutcome(undefined);
     if (!response.flagged)
       cue(
-        progressCue(response.updates) ??
+        progressCue(response.updates) ?? levelCue(members) ??
           (response.leads.some((l) => l.kind === 'bad')
             ? 'clue'
             : response.leads.length
@@ -1069,7 +1091,7 @@ function useSessionState(service: PrecinctService, owner: string) {
           if (!rest.members) retry((n) => n + 1);
           rememberOpening(chatOwner, response.updates);
         }
-        cue(progressCue(response.updates) ?? (incident ? 'tick' : 'worked'));
+        cue(progressCue(response.updates) ?? levelCue(rest.members) ?? (incident ? 'tick' : 'worked'));
         if (response.updates.length) {
           setReply(response);
           router.navigate('/');

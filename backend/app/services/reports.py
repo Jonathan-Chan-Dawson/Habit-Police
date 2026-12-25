@@ -66,7 +66,13 @@ def submit_report(
 
 
 def log_observation(
-    user_id: UUID, character_id: UUID, today: date, settings: Settings, *, incident: bool
+    user_id: UUID,
+    character_id: UUID,
+    today: date,
+    settings: Settings,
+    *,
+    incident: bool,
+    key: str | None = None,
 ) -> dict:
     """A deliberate check-in targets one owned lead without model interpretation."""
     kind = "suspect" if incident else "recruit"
@@ -82,11 +88,18 @@ def log_observation(
         )
         if not member:
             raise HTTPException(404, "Character not found")
+        label = member["title"]
+        prefix = "Jail sighting" if incident else "Academy practice"
+        body = ReportCreate(text=f"{prefix}: {label}")
+        # A lost acknowledgment may be retried after midnight. Replay before checking the date.
+        operation = f"check:{character_id}:{key}" if key else None
+        saved = _saved(conn, user_id, body, operation)
+        if saved is not None:
+            return saved
         # A worked training mission can already have earned XP. An actual
         # observation is still valid. next_streak and practice_dates deduplicate it.
         if member["last_seen"] and member["last_seen"] >= today:
             raise HTTPException(409, "Already recorded today")
-        label = member["title"]
         habit = DetectedHabit(
             habit_key=member["habit_key"],
             kind="bad" if incident else "good",
@@ -103,9 +116,7 @@ def log_observation(
             safety_flag=False,
             response_type="evidence_added",
         )
-        prefix = "Jail sighting" if incident else "Academy practice"
-        body = ReportCreate(text=f"{prefix}: {label}")
-        result = _save_analyzed(conn, user_id, body, analysis, today, settings, None)
+        result = _save_analyzed(conn, user_id, body, analysis, today, settings, operation)
         reports.save_result(conn, result["report_id"], result)
         return result
 

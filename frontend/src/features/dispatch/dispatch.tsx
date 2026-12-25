@@ -253,7 +253,7 @@ function CaseHistory() {
       {!!events.length && (
         <Label size={12} color={colors.muted}>
           {connected
-            ? 'Latest 50 events plus session activity'
+            ? 'Saved events and session activity'
             : 'Demo · Session and sample events'}
         </Label>
       )}

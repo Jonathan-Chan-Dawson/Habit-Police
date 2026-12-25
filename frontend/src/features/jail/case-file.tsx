@@ -260,7 +260,7 @@ export function CaseFile({
   const theme = palette.jail;
   const details = demoCases[suspect.id] ?? fallback;
   ensureJailPortrait(suspect.id, suspect.portrait);
-  seedJailMissionCount(suspect.id, details.past.length);
+  seedJailMissionCount(suspect.id, details.past.filter((attempt) => attempt.better === 'Yes').length);
   const missionProgress = useJailMissionProgress(suspect.id);
   const casePortrait = getJailPortrait(suspect.id, suspect.portrait);
   const [visiblePortrait, setVisiblePortrait] = useState(casePortrait);
@@ -270,7 +270,7 @@ export function CaseFile({
       ? 'Jailbreak'
       : completedCount >= 7
         ? 'Closed'
-        : completedCount >= 5
+        : completedCount >= 3
           ? 'Contained'
           : suspect.stage;
   const labels: Record<string, string[]> = {
@@ -400,11 +400,11 @@ export function CaseFile({
             </Label>
           </Button>
           <Label color={colors.muted} size={14}>
-            Demo · {completedCount} completed.{' '}
+            Demo · {completedCount} mission {completedCount === 1 ? 'credit' : 'credits'}.{' '}
             {caseStage === 'Jailbreak'
               ? 'Earlier milestones kept.'
-              : completedCount < 5
-                ? 'Contain at 5.'
+              : completedCount < 3
+                ? 'Contain at 3.'
                 : completedCount < 7
                   ? 'Close at 7.'
                   : 'Case closed.'}
@@ -471,7 +471,7 @@ export function CaseFile({
             }
           />
           <Label color={theme.accent}>
-            {completedCount} demo missions completed{todayCompleted ? ' · Today filed' : ''}
+            {completedCount} demo mission {completedCount === 1 ? 'credit' : 'credits'}{todayCompleted ? ' · Today filed' : ''}
           </Label>
         </View>
       ) : null}

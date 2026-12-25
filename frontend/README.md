@@ -1,5 +1,38 @@
 # Habit Police frontend
 
+## V4.1 review
+
+Open Menu → Profile to see your detective record. For the local guide, open
+Jail → Snooze Bandit → Ask Bean → Investigate. Type “I keep sleeping in.”
+Choose Low energy, then Explore further → Five minutes. Check the case note,
+try Change answers, then Review mission. Reviewing does not start a timer or file
+a report. Guided mode asks both questions up front.
+
+Start at HQ → Today’s Shift → Choose from my department. Select Studying and
+Procrastination together. The picker excludes archived and already pinned habits.
+The eye on a roster card changes visibility without deleting history. Existing
+weekday choices still apply. Use New for an independent task.
+
+| Check | Session demo | Connected |
+| --- | --- | --- |
+| Practice and training | Reversible demo practice, separate training credit | Filed evidence, one daily credit across both sources |
+| Rank | Best practice streak including sample history | Server-awarded permanent badge |
+| Incident | Local return with limited undo | Confirmed report, may reopen the case, no undo |
+| Close call, Avoided, Small step | Local note | Latest note per character on this device |
+| Reports and events | Session and sample data | All pages from the API, original entries expand in batches |
+| Bean and visitors | Temporary tap game, local encounter preferences | Same game, no practice credit |
+
+One eligible practice date earns 25 XP. Every 100 XP advances one level.
+Badge targets are 3, 5 and 7 consecutive days. A helpful suspect mission
+earns mission credit, which does not establish an incident-free day. Old API
+fields retain their names for compatibility. Use the matching V4.1 API for retries.
+
+Review with the Node tests, TypeScript and lint below, plus backend pytest using
+disposable PostgreSQL. Check an empty roster, two accounts, a lost response,
+a date change, a return after inactivity and a history beyond 50 rows. Leave
+visitor AI disabled for normal consumer previews. A web export does not prove
+native playback or production sign-in.
+
 ## V4 daily use
 
 - Open Today’s Shift from HQ. When a mission is running, its controls take priority. Dispatch still opens the agenda.
@@ -350,7 +383,7 @@ For recovery, record a current occurrence on day zero in an isolated test accoun
 
 Use this as the labeled offline fallback. For the main video, show the connected correction above and a real accepted mission, then verify the result after refresh. Keep a recording of the actual provider run in case the network stalls.
 
-Start a fresh **demo** session on `habit-police-v3`. The six recruits and five suspects have fictional histories. Reloading clears demo activity, so keep the same tab open through the debrief. Device preferences survive reload. The timings below are presentation targets. Disclose any time cut or timer adjustment.
+Start a fresh **demo** session on `habit-police-v4`. The six recruits and five suspects have fictional histories. Reloading clears demo activity, so keep the same tab open through the debrief. Device preferences survive reload. The timings below are presentation targets. Disclose any time cut or timer adjustment.
 
 | Time | Show | What to point out |
 | --- | --- | --- |
@@ -363,7 +396,7 @@ Start a fresh **demo** session on `habit-police-v3`. The six recruits and five s
 
 ### Integrated V3 demo variations
 
-- **Academy** — Open Captain Focus → Training → Log practice. From a fresh demo, 75 XP plus 25 rolls level 5 to 6. The flame moves from a six-day sample streak to seven days, and the button changes to Practiced today. Return to the roster to verify both changes. Officer Riff starts without a streak. New custom recruits start at zero. Demo ranks use levels. Connected recruits use the server’s streak and earned rank, with promotion targets at 3, 5 and 7 consecutive days. Missing a day does not revoke an earned rank.
+- **Academy** — Open Captain Focus → Training → Log practice. From a fresh demo, 75 XP plus 25 rolls level 5 to 6. The flame moves from a six-day sample streak to seven days, and the button changes to Practiced today. Return to the roster to verify both changes. Officer Riff starts without a streak. New custom recruits start at zero. Demo badges use best practice streaks. Connected recruits use the server’s streak and earned rank, with promotion targets at 3, 5 and 7 consecutive days. Missing a day does not revoke an earned rank.
 - **Jail** — Show the evidence board, at-large count and color-coded case files. Open Captain Cloudhead → Report a return → Confirm recurrence. The demo starts with three at large and moves to four. Check the red Jailbreak label and HQ preview. Choose Recovery mission, review the plan and try it. After a helpful result, use Confirm it’s contained again. Show both events in Case History.
 - **Roster controls** — Use the eye to add someone to Watchlist. Use Manage to archive and restore a sample character. Archiving hides the shortcut and preserves history. Add recruit and Add suspect are manual paths. Change a demo portrait and verify that its roster, file and HQ preview agree. HQ shows only a selection and prioritizes a jailbreak.
 - **HQ** — Smart Bean, Just listen, Get advice, Plan a mission and Investigate are conversation choices. File a report is a separate action. Mood is optional. A starter fills the draft. Enter or the send button submits. Review attachments before sharing chat context. Reports exclude attachments. The handset opens the Officer Hotline preview, with no live call. Low moods and sensitive reports keep Bean’s response calm.

@@ -438,3 +438,27 @@ test('history distinguishes Academy check-ins from written notes with the same p
   assert.doesNotMatch(reportLabel({ ...record, reply: 'Nice work.' }), /Practice log/);
   assert.doesNotMatch(reportLabel({ ...record, flagged: true }), /Practice log/);
 });
+
+
+test('interrupted practice and incident writes reuse their key, conflicts never retry', async () => {
+  for (const incident of [false, true]) {
+    const keys = [];
+    const service = connectedService({
+      ...local,
+      transport: async (url, request) => {
+        if (request.method !== 'POST') return Response.json([]);
+        assert.ok(url.includes(incident ? '/incident/' : '/practice/'));
+        keys.push(request.headers.get('Idempotency-Key'));
+        if (keys.length === 1) throw new Error('lost acknowledgment');
+        if (keys.length === 2) return Response.json(result);
+        return new Response(null, { status: 409 });
+      },
+    });
+    await service.cases.practice(memberId, [], incident);
+    assert.ok(keys[0]);
+    assert.equal(keys[0], keys[1]);
+    await assert.rejects(service.cases.practice(memberId, [], incident), { status: 409 });
+    assert.equal(keys.length, 3);
+    assert.notEqual(keys[0], keys[2]);
+  }
+});

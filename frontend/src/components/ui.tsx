@@ -359,9 +359,12 @@ export function ListLink({
   return (
     <Button
       onPress={onPress}
-      style={[row, { minHeight: 58, borderBottomWidth: 1, borderColor: colors.line }]}
+      style={[row, { minHeight: 58, gap: 12, marginVertical: 3, paddingHorizontal: 12,
+        borderRadius: 15, backgroundColor: '#243650' }]}
     >
-      {icon}
+      <View style={[center, { backgroundColor: colors.ink, borderRadius: 11, width: 36, height: 36 }]}>
+        {icon}
+      </View>
       <Label weight="bold" style={{ flex: 1 }}>
         {title}
       </Label>

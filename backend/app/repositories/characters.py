@@ -38,7 +38,9 @@ def insert(
     ).fetchone()
 
 
-def list_for_user(conn: Connection, user_id: UUID, kind: str | None = None) -> list[dict]:
+def list_for_user(
+    conn: Connection, user_id: UUID, kind: str | None = None, *, character_id: UUID | None = None
+) -> list[dict]:
     """Adds what the AI and the rules need: the lead's habit_key and last_seen, and
     last_practice, which also counts missions that worked.
     """
@@ -60,16 +62,16 @@ def list_for_user(conn: Connection, user_id: UUID, kind: str | None = None) -> l
           )) as last_practice
         from characters c join leads l on l.id = c.lead_id
         where c.user_id = %(user)s and (%(kind)s::text is null or c.kind = %(kind)s)
+        and (%(character)s::uuid is null or c.id = %(character)s)
         order by c.created_at desc
         """,
-        {"user": user_id, "kind": kind},
+        {"user": user_id, "kind": kind, "character": character_id},
     ).fetchall()
 
 
 def get(conn: Connection, user_id: UUID, character_id: UUID) -> dict | None:
-    return conn.execute(
-        "select * from characters where id = %s and user_id = %s", (character_id, user_id)
-    ).fetchone()
+    # Raw character rows omit earned practice days and observation dates.
+    return next(iter(list_for_user(conn, user_id, character_id=character_id)), None)
 
 
 def get_by_lead(conn: Connection, user_id: UUID, lead_id: UUID) -> dict | None:
@@ -99,7 +101,8 @@ def update_progress(
 def set_archived(
     conn: Connection, user_id: UUID, character_id: UUID, archived: bool
 ) -> dict | None:
-    return conn.execute(
-        "update characters set archived = %s where user_id = %s and id = %s returning *",
+    conn.execute(
+        "update characters set archived = %s where user_id = %s and id = %s",
         (archived, user_id, character_id),
-    ).fetchone()
+    )
+    return get(conn, user_id, character_id)

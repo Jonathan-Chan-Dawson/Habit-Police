@@ -26,6 +26,8 @@ import { MissionEditor } from './missions/mission-editor';
 export function Panels() {
   const {
     panel: currentPanel,
+    detective,
+    modeLabel,
     choosingStyle: picker,
     setChoosingStyle,
     cue,
@@ -296,6 +298,23 @@ export function Panels() {
                 <DevTools />
               ) : menu ? (
                 <>
+                  <Button
+                    accessibilityLabel="Profile"
+                    onPress={() => {
+                      close();
+                      router.push('/profile');
+                    }}
+                    style={[row, { backgroundColor: '#ffedce', padding: 14, borderRadius: 16, gap: 12, marginBottom: 8 }]}
+                  >
+                    <View style={[center, { backgroundColor: colors.ink, width: 54, height: 54, borderRadius: 27 }]}>
+                      <Icon name="hq" size={34} color={colors.gold} />
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Label color="#804516" size={12} weight="heavy">Profile · {modeLabel}</Label>
+                      <Label color={colors.ink} size={19} weight="heavy">{detective}</Label>
+                    </View>
+                    <Icon name="right" size={18} color={colors.ink} />
+                  </Button>
                   {DevTools && (
                     <ListLink
                       icon={<Icon name="calendar" color={colors.gold} />}
@@ -310,14 +329,6 @@ export function Panels() {
                       onPress={() => setPanel('Demo & AI')}
                     />
                   )}
-                  <ListLink
-                    icon={<Icon name="profile" color={colors.gold} />}
-                    title="Profile"
-                    onPress={() => {
-                      close();
-                      router.push('/profile');
-                    }}
-                  />
                   <ListLink
                     icon={<Icon name="missions" color={colors.blue} />}
                     title="Dispatch"

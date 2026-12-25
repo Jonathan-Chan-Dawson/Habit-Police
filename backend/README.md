@@ -190,3 +190,13 @@ Avoidance and partial steps are local notes only. Guidance includes safety_flag.
 Clear English historical markers suppress inferred mission results and exclude
 past clauses from evidence. This guard supplements the model and cannot disambiguate
 every phrase or language.
+
+
+## V4.1 check-in compatibility
+
+Practice and incident requests accept an optional Idempotency-Key up to 50 characters.
+Reuse it for a retry of the same check-in. A matching owned character and operation
+replay the original receipt, including across midnight. A separate observation on
+the same date still returns 409. This uses the existing report ledger and lock.
+No new schema is needed. The UI calls clean_days mission credits because a helpful
+mission does not prove an entire day without an incident.

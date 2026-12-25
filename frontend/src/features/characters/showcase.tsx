@@ -89,12 +89,12 @@ function Scenery({ jail, alarm }: { jail: boolean; alarm: boolean }) {
   );
 }
 function DemoStats({ m }: { m: Extract<Recruit, { source: 'demo' }> }) {
-  const { level, xp } = useDemoProgress(m.id, m);
+  const { level, xp, best } = useDemoProgress(m.id, m);
 
   return (
     <View style={{ gap: 7 }}>
       <Label weight="heavy" color={colors.gold}>
-        {demoRank(level)} · Level {level} · {xp}/100 XP
+        Badge · {demoRank(best)} · Level {level} · {xp}/100 XP
       </Label>
       <View style={{ height: 7, borderRadius: 5, backgroundColor: '#385453' }}>
         <View
@@ -214,7 +214,7 @@ function Encounter({ m, close }: { m: Member; close: () => void }) {
         {jail ? (
           <Label size={14} weight="heavy" color={accent}>
             {phase === 'Testing' ? 'Testing a strategy' : phase}
-            {m.cleanDays !== undefined ? ' · ' + m.cleanDays + ' clean days' : ''}
+            {m.cleanDays !== undefined ? ' · ' + m.cleanDays + (m.cleanDays === 1 ? ' mission credit' : ' mission credits') : ''}
           </Label>
         ) : m.source === 'demo' ? (
           <DemoStats m={m} />

@@ -406,6 +406,72 @@ export function replayPlan(m: Mission, roster: Member[], steps: string[] = []): 
   };
 }
 
+function ShiftPicker({ empty }: { empty: boolean }) {
+  const { roster, pins, setPins, setPanel, cue } = useSession();
+  const [picking, show] = useState(false);
+  const [chosen, choose] = useState<string[]>([]);
+  const options = roster.filter((m) => !m.archived && !pins.includes(m.id));
+  return (
+    <View style={{ backgroundColor: '#253955', borderRadius: 18, padding: 16, gap: 8 }}>
+      {empty && <Label color={colors.gold} weight="heavy" size={13}>TODAY’S SHIFT</Label>}
+      <Label weight="heavy" size={19}>
+        {picking ? 'Choose your habits' : pins.length ? 'No habits scheduled today' : empty ? 'What would make today easier?' : 'Add a habit to your shift'}
+      </Label>
+      {picking ? (
+        <>
+          <Label color={colors.muted} size={14}>
+            Selected habits will appear on their scheduled days. Use the eye on a roster card to remove them.
+          </Label>
+          {options.map((m) => {
+            const selected = chosen.includes(m.id);
+            return (
+              <Button key={m.id} accessibilityRole="checkbox" accessibilityState={{ checked: selected }}
+                accessibilityLabel={m.habit + ' · ' + m.name}
+                onPress={() => choose((old) => selected ? old.filter((id) => id !== m.id) : [...old, m.id])}
+                style={[row, { padding: 8, borderRadius: 13, gap: 10, backgroundColor: selected ? '#17504a' : '#192941' }]}>
+                <CasePortrait member={m} size={38} />
+                <View style={{ flex: 1 }}>
+                  <Label weight="bold">{m.habit}</Label>
+                  <Label size={13} color={colors.muted}>{m.name}</Label>
+                </View>
+                <Icon name={selected ? 'check' : 'plus'} color={selected ? '#89edd0' : colors.muted} size={19} />
+              </Button>
+            );
+          })}
+          <Button disabled={!chosen.length} onPress={() => {
+            setPins((old) => Array.from(new Set([...old, ...chosen])));
+            cue('watch');
+            show(false);
+            choose([]);
+          }} style={[center, { borderRadius: 13, backgroundColor: chosen.length ? colors.gold : colors.line }]}>
+            <Label weight="heavy" color={colors.ink}>Add to Shift{chosen.length ? ' · ' + chosen.length : ''}</Label>
+          </Button>
+          <Button onPress={() => { choose([]); show(false); }} style={center}><Label>Cancel</Label></Button>
+        </>
+      ) : (
+        <>
+          {empty && <Label color={colors.muted} size={14}>Use New for a personal task, or choose a habit below.</Label>}
+          {!!options.length && (
+            <Button onPress={() => show(true)} style={[center, { borderRadius: 13, backgroundColor: '#183c39' }]}>
+              <Label weight="heavy" color="#83e5ce">Choose from my department</Label>
+            </Button>
+          )}
+          <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
+            {(['academy', 'jail'] as const).map((area) => (
+              <Button key={area} style={[center, { flexGrow: 1, paddingHorizontal: 8 }]}
+                onPress={() => { setPanel(undefined); router.navigate(area === 'academy' ? '/academy' : '/jail'); }}>
+                <Label weight="bold" size={14} color={area === 'academy' ? '#83e5ce' : '#ffd394'}>
+                  {area === 'academy' ? 'Build a habit' : 'Reduce a habit'}
+                </Label>
+              </Button>
+            ))}
+          </View>
+        </>
+      )}
+    </View>
+  );
+}
+
 export function MissionLibrary({
   member,
   suggestion,
@@ -532,38 +598,8 @@ export function MissionLibrary({
       {today && featured && remaining.includes(featured) && (
         <MissionCard mission={featured} spotlight />
       )}
-      {today &&
-        !shift.watched.length &&
-        !shift.recorded.length &&
-        !shift.completed.length &&
-        !open.length && (
-          <View style={{ backgroundColor: '#253955', borderRadius: 18, padding: 16, gap: 6 }}>
-            <Label color={colors.gold} weight="heavy" size={13}>
-              TODAY’S SHIFT
-            </Label>
-            <Label weight="heavy" size={19}>
-              What would make today easier?
-            </Label>
-            <Label color={colors.muted} size={14}>
-              Use New for a personal task. A timer and steps are optional.
-            </Label>
-            <Button
-              onPress={() => {
-                setPanel(undefined);
-                router.navigate('/academy');
-              }}
-              style={[center, { borderRadius: 12, backgroundColor: '#183c39' }]}
-            >
-              <Label weight="heavy" color="#83e5ce">
-                Pick a habit to practice
-              </Label>
-            </Button>
-          </View>
-        )}
-      {today && !shift.watched.length && !shift.recorded.length && !shift.completed.length && (
-        <Label color={colors.muted} size={14}>
-          Add a habit in Academy or Jail, or tap the eye on a roster card to include it here.
-        </Label>
+      {today && !checkIns.length && (
+        <ShiftPicker empty={!shift.completed.length && !open.length} />
       )}
       {upcoming && !open.length && (
         <Label color={colors.muted}>No later assignments. Choose New to schedule one.</Label>
@@ -1729,7 +1765,7 @@ export function Recovery({
               {suspect.cleanDays
                 ? 'RECOVERY · ' +
                   suspect.cleanDays +
-                  (suspect.cleanDays === 1 ? ' CLEAN DAY' : ' CLEAN DAYS')
+                  (suspect.cleanDays === 1 ? ' MISSION CREDIT' : ' MISSION CREDITS')
                 : 'JAILBREAK'}
             </Label>
             <Label size={17} weight="heavy">
@@ -1768,7 +1804,7 @@ export function Recovery({
         {compact && !!suspect.cleanDays && (
           <Label style={{ paddingLeft: 10 }} color={colors.gold} size={14}>
             {suspect.cleanDays}
-            {suspect.cleanDays === 1 ? ' clean day' : ' clean days'}
+            {suspect.cleanDays === 1 ? ' mission credit' : ' mission credits'}
           </Label>
         )}
         {response && !connected ? (
