@@ -332,6 +332,9 @@ export function useVisitors() {
         ? '#8bcfff'
         : palette[guest.kind].accent;
   const playful = preferences.humor !== 'Off';
+  // Keep facts, choices and mission text independent of the character's delivery.
+  const say = (plain: string, balanced: string, high: string) =>
+    !playful ? plain : preferences.humor === 'High' ? high : balanced;
   const lastChoice = previous && callbacks[previous.choice];
   const objective = recruit ? training(guest.habit) : firstMove(guest.habit);
   function close(choice = 'later', reject = false) {
@@ -388,23 +391,23 @@ export function useVisitors() {
   let decision = 'later';
   let evidence: Report[] = [];
   if (link) {
-    title = 'CLASSIFIED  /  POSSIBLE LINK';
+    title = 'POSSIBLE CONNECTION';
     line = people.map((m) => m.habit).join('  +  ');
     detail =
       link.days.size === 1
-        ? 'One report suggests a connection. Does that fit?'
-        : 'Filed together on ' + link.days.size + ' days. Connected, or coincidence?';
+        ? 'You mentioned both in one report. Do they feel connected?'
+        : 'Both came up on ' + link.days.size + ' different days. Do you see a link?';
     if (scene === 'evidence') {
       evidence = [...link.days.values()].slice(0, 2);
       action('Hide evidence', () => step('arrival'));
     } else action('Inspect evidence', () => beat('evidence'));
-    action('Plan together', () => plan());
-    action('Clarify', () =>
+    action('Plan a mission', () => plan());
+    action('Explain to Bean', () =>
       investigate('I want to clarify the possible link between these habits. '),
     );
     action('Unrelated', () => close('unrelated', true));
   } else if (hidden) {
-    title = 'TRACE  /  ' + (scene === 'arrival' ? '01' : '02');
+    title = scene === 'arrival' ? 'FOLLOW THE CLUES' : 'ONE LAST CLUE';
     line =
       scene === 'arrival'
         ? entrance === 'Crumbs'
@@ -415,72 +418,122 @@ export function useVisitors() {
         : recruit
           ? 'It leads toward the Academy.'
           : 'It leads toward Jail.';
-    detail = 'Who’s hiding behind Bean?';
+    detail = say(
+      'Find the visitor at HQ.',
+      'Who’s hiding behind Bean?',
+      'Who leaves a trail in a police station?',
+    );
     action(scene === 'arrival' ? 'Follow trail' : 'Peek behind Bean', () =>
       beat(scene === 'arrival' ? 'trail' : 'found'),
     );
   } else if (trail) {
-    title = 'FOUND  /  ' + guest.name;
-    detail = playful ? guest.habit : 'The trail ends here.';
+    title = guest.name;
+    line = say(
+      'You found me.',
+      'You found me! Was it the ' +
+        (entrance === 'Crumbs' ? 'crumbs' : entrance === 'Print' ? 'fingerprint' : 'tracks') +
+        '?',
+      punchline[entrance] ?? 'Caught me!',
+    );
+    detail = guest.habit;
     action('Look for a trigger', ask);
     decision = 'trail';
-    done = 'Case solved';
+    done = 'Done';
   } else if (scene === 'challenge' || scene === 'pass') {
     line =
       scene === 'challenge'
-        ? 'My witness? A rubber duck. He refuses to squeak.'
-        : 'An extension! I’ll start writing tomorrow.';
-    detail = 'Bean · No change to the case file.';
+        ? say(
+            'I don’t have a witness.',
+            'My only witness is a rubber duck.',
+            'My witness is a rubber duck. On legal advice, he’s refusing to squeak.',
+          )
+        : say(
+            'Thanks for the extra time.',
+            'An extra day? I’ll start tomorrow.',
+            'Excellent. I’ll put off writing my alibi until I’ve finished putting it off.',
+          );
+    detail = 'Just for fun · Your case file stays the same.';
     decision = scene;
-    done = 'Dismiss';
-    if (scene === 'challenge') action('Check the real clues', ask);
+    done = 'Done';
+    if (scene === 'challenge') action('Investigate with Bean', ask);
   } else if (scene === 'share' || scene === 'coffee' || scene === 'quiet') {
     line =
       scene === 'share'
-        ? 'Half for you, half for me. The hole goes to Dispatch.'
+        ? say(
+            'Thanks for sharing.',
+            'Half for you, half for me.',
+            'Half for you, half for me. Dispatch gets the hole.',
+          )
         : scene === 'coffee'
-          ? 'One coffee, two tiny cups. Stakeout rules.'
-          : 'Even the radio can take a breather.';
+          ? say(
+              'Your coffee is ready.',
+              'Two cups. One quiet stakeout.',
+              'Two coffees. One stakeout. Zero chance of a nap.',
+            )
+          : say(
+              'Take a moment for yourself.',
+              'The radio can wait.',
+              'I’ve told the radio to use its indoor voice.',
+            );
     detail = 'Officer Bean · Off duty';
     decision = scene;
     done = 'Back to work';
   } else if (entrance === 'Donut' || entrance === 'Coffee' || (entrance === 'Balloon' && !reward)) {
-    title = 'BEAN  /  BREAK ROOM';
-    if (reason === 'taps') line = 'Eight fingerprints on my badge. Was that you?';
+    title = 'OFFICER BEAN · BREAK ROOM';
+    line =
+      reason === 'taps'
+        ? say(
+            'Time for a break?',
+            'That’s quite a few taps. Doughnut break?',
+            'Eight fingerprints on my badge. You’re under a-rest. Doughnut?',
+          )
+        : say(
+            'Would you like a quick break?',
+            entrance === 'Coffee' ? 'Coffee break, Detective?' : 'Want to split a doughnut?',
+            entrance === 'Coffee'
+              ? 'The coffee is strong. My case for a break is stronger.'
+              : 'Someone left a doughnut in evidence. We should investigate.',
+          );
     detail = 'A quick break with ' + guest.name;
     action(entrance === 'Coffee' ? 'Pour two cups' : 'Split a doughnut', () =>
       beat(entrance === 'Coffee' ? 'coffee' : 'share'),
     );
-    action('Quiet minute', () => beat('quiet'));
+    action('Take a breather', () => beat('quiet'));
   } else if (reward) {
-    title = 'COMMENDATION  /  ' + guest.name;
+    title = 'COMMENDATION · ' + guest.name;
     line =
       reason === 'practice'
-        ? 'Practice logged. Roll call, please!'
-        : 'That worked. Take a bow, Detective.';
+        ? say(
+            'Practice recorded.',
+            'Practice logged. Nice work, Detective!',
+            'Practice logged! Even the filing cabinet is applauding.',
+          )
+        : say(
+            'You marked this strategy as helpful.',
+            'That worked. Nice work, Detective!',
+            'That worked! I’m putting your name on the good clipboard.',
+          );
     detail = strategy ?? guest.habit;
-    action('Take a bow', () => {
+    action(playful ? 'Take a bow' : 'Done', () => {
       cue('badge');
       close('celebrate');
     });
-    if (strategy) action('Try again', replay);
+    if (strategy) action('Use again', replay);
   } else if (entrance === 'Photo' || entrance === 'Lens' || entrance === 'Letter') {
-    title = 'CASE REVIEW  /  ' + guest.name;
-    line = record
-      ? 'What do you see in this report?'
-      : 'What should Bean know about ' + guest.habit + '?';
-    detail = record ? 'Original report · ' + reportLabel(record) : 'No linked report available.';
+    title = 'CASE REVIEW · ' + guest.name;
+    line = record ? 'Does this still sound right?' : 'What should Bean know about this habit?';
+    detail = record ? 'Original report · ' + reportLabel(record) : guest.habit;
     if (record) evidence = [record];
     action(record ? 'Clarify with Bean' : 'Add context', () =>
       investigate('I want to clarify something about ' + guest.habit + '. ', record),
     );
     if (record) action('Looks right', () => close('review'));
   } else if (entrance === 'Key' || entrance === 'Bandage') {
-    title = strategy ? 'ON FILE  /  WORKED BEFORE' : 'PLAN B  /  ' + guest.name;
+    title = strategy ? 'WHAT WORKED LAST TIME' : 'PLAN B · ' + guest.name;
     line = strategy ?? 'What would make the next try easier?';
-    detail = strategy ? guest.name : 'Choose a smaller step or talk it through.';
+    detail = strategy ? guest.name : 'Try one step or ask Bean for a simpler plan.';
     if (strategy) action('Reuse strategy', replay);
-    action('Make it easier', () =>
+    action('Ask Bean to simplify', () =>
       investigate(
         'Help me simplify this plan for ' + guest.habit + ': ' + (strategy ?? objective) + '. ',
       ),
@@ -489,44 +542,68 @@ export function useVisitors() {
   } else if (team) {
     const helper = team.find((m) => m.kind === 'academy')!;
     const suspect = team.find((m) => m.kind === 'jail')!;
-    title = 'BACKUP  /  ' + helper.name;
-    line = 'Two tasks, one patrol?';
+    title = 'BACKUP · ' + helper.name;
+    line = say(
+      'Try both habits in one mission?',
+      'Two tasks, one patrol?',
+      'Permission to bring backup? I’ve got a badge and a spare snack.',
+    );
     detail = suspect.habit + '  +  ' + helper.habit;
     action('Team up', () =>
       plan('Joint patrol · ' + suspect.habit + ' + ' + helper.habit, false, [suspect, helper]),
     );
     action('Train solo', () => plan(training(helper.habit), false, [helper]));
   } else if (['Dice', 'Ticket', 'Bolt'].includes(entrance)) {
-    title = 'YOUR CALL  /  ' + guest.name;
-    line = 'One step or a sprint?';
-    detail = objective;
-    action('One step', () => plan());
+    title = 'CHOOSE A PACE · ' + guest.name;
+    line = objective;
+    detail = say(
+      'Choose a timer or go at your own pace.',
+      'Your pace or a two-minute sprint?',
+      'Your pace or a race against my tiny stopwatch?',
+    );
+    action('No timer', () => plan());
     action('2-minute sprint', () => plan(objective, true));
   } else if (['Radio', 'Plane', 'Stamp'].includes(entrance)) {
-    title = 'DISPATCH  /  ' + guest.name;
+    title = 'DISPATCH · ' + guest.name;
     line =
       scene === 'alternate'
         ? 'Write one thing that would make ' + guest.habit + ' easier to manage'
         : objective;
-    detail = 'Optional assignment · 2 min';
-    action('Review assignment', () => plan(line, true));
+    detail = say(
+      '2 minutes · Review before starting',
+      '2-minute mission · Ready when you are.',
+      '2 minutes. I’ve cleared the airwaves.',
+    );
+    action('Review mission', () => plan(line, true));
     action(scene === 'alternate' ? 'Original' : 'Another idea', () =>
       beat(scene === 'alternate' ? 'arrival' : 'alternate'),
     );
   } else if (!recruit && ['Peek', 'Banana'].includes(entrance) && playful) {
-    line = lastChoice ?? alibi(guest);
-    detail = guest.habit + ' · Alibi desk';
-    action('Challenge', () => beat('challenge'));
-    action('Allow extension', () => beat('pass'));
+    line =
+      lastChoice ??
+      say(
+        'Can I explain?',
+        alibi(guest),
+        entrance === 'Banana'
+          ? 'I demand an appeal. Actually, that’s my banana peel.'
+          : alibi(guest) + ' I’d like a lawyer.',
+      );
+    detail = guest.habit + ' · Do you buy that alibi?';
+    action('Ask for proof', () => beat('challenge'));
+    action('Give more time', () => beat('pass'));
   } else {
     line =
       playful && lastChoice
         ? lastChoice
         : recruit
-          ? 'Ready for a shift, Detective?'
+          ? say(
+              'Would you like to practice?',
+              'Ready for a shift, Detective?',
+              'Reporting for duty. I even polished my shoelaces.',
+            )
           : 'What would you like to try?';
     detail = objective;
-    action(recruit ? 'Deploy' : 'Plan one step', () => plan());
+    action(recruit ? 'Plan practice' : 'Plan one step', () => plan());
     action('Ask Bean', ask);
   }
 
@@ -541,8 +618,7 @@ export function useVisitors() {
     ['Radio', 'Dice', 'Key', 'Ticket', 'Plane'].includes(entrance)
   ) {
     // A callback only changes the greeting. It never becomes a report or mission objective.
-    if (detail === guest.name) detail = lastChoice;
-    else detail = lastChoice + ' · ' + detail;
+    if (detail === guest.name || preferences.humor === 'High') detail = lastChoice;
   }
   const reaction = reward
     ? 'stars'

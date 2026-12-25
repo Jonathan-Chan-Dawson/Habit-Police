@@ -134,7 +134,7 @@ export function AskAbout({
 }
 
 // The picker edits the session draft directly. Dismissing it keeps every checkmark.
-export function ContextPicker() {
+export function ContextPicker({ onDone }: { onDone?: () => void } = {}) {
   const session = useSession();
   const { roster, data, active, picking, editor, setEditor, setPicking, setPanel, origin } =
     session;
@@ -172,7 +172,7 @@ export function ContextPicker() {
   const filtered = items.filter((item) =>
     (item.title + ' ' + item.preview).toLowerCase().includes(query),
   );
-  const close = () => (picking ? setPicking(false) : setPanel(undefined));
+  const close = () => onDone ? onDone() : (picking ? setPicking(false) : setPanel(undefined));
   function entry(item: DraftReference) {
     const key = referenceKey(item);
     const checked = keys.has(key);
@@ -600,6 +600,7 @@ export function Composer({
     onDuty,
     connected,
     visitorActive,
+    roster,
     mockAI,
     reply,
     setPanel,
@@ -698,7 +699,7 @@ export function Composer({
   useLayoutEffect(() => {
     if (focusAnswer) input.current?.focus();
   }, [focusAnswer]);
-  const shown = width < 370 || fontScale > 1.2 ? 1 : 2;
+  const multiple = references.length > 1;
   return (
     <View style={{ gap: 5 }}>
       <View
@@ -750,54 +751,52 @@ export function Composer({
         )}
         {!!references.length && (
           <View style={[row, { gap: 5 }]}>
-            {references.slice(0, shown).map((item) => {
-              const key = referenceKey(item);
-              const { accent, icon } = groups[item.kind];
-              return (
-                <View
-                  key={key}
-                  style={[
-                    row,
-                    { flex: 1, gap: 0, borderRadius: 15, backgroundColor: accent + '17' },
-                  ]}
-                >
-                  <Button
-                    disabled={locked}
-                    accessibilityLabel={'Review ' + item.title}
-                    onPress={() => setPanel('Context')}
-                    style={[row, { flex: 1, gap: 5, paddingLeft: 9 }]}
-                  >
-                    <Icon name={icon} size={16} color={accent} />
-                    <Label size={13} weight="bold" numberOfLines={1} style={{ flex: 1 }}>
-                      {item.title.replace(/^(Professor|Inspector|Captain|Sergeant|Officer) /, '')}
-                    </Label>
-                  </Button>
-                  <Button
-                    disabled={locked}
-                    accessibilityLabel={'Remove ' + item.title}
-                    onPress={() =>
-                      setReferences((old) => old.filter((r) => referenceKey(r) !== key))
-                    }
-                    style={[center, { width: 44 }]}
-                  >
-                    <Icon name="close" color={colors.muted} size={16} />
-                  </Button>
-                </View>
-              );
-            })}
-            {references.length > shown && (
-              <Button
-                disabled={locked}
-                accessibilityLabel={'Review all ' + references.length + ' attachments'}
+            <ScrollView horizontal nestedScrollEnabled keyboardShouldPersistTaps="handled"
+              showsHorizontalScrollIndicator={false} style={{ flex: 1 }}
+              contentContainerStyle={{ flexGrow: 1, gap: 6 }}>
+              {references.map((item) => {
+                const { accent, icon } = groups[item.kind];
+                const member = (item.kind === 'suspect' || item.kind === 'recruit') &&
+                  roster.find((m) => m.id === item.id);
+                return (
+                  <View key={referenceKey(item)} style={[row, {
+                    ...(multiple ? { width: Math.min(225, width * 0.56) } : { flex: 1 }),
+                    gap: 0, borderRadius: 14, backgroundColor: accent + '17',
+                  }]}>
+                    <Button disabled={locked} accessibilityLabel={'Review ' + item.title + ', ' + item.preview}
+                      onPress={() => setPanel('Context')}
+                      style={[row, { flex: 1, gap: 8, paddingLeft: 6, paddingVertical: 4 }]}>
+                      {member ? (
+                        <View style={{ overflow: 'hidden', borderRadius: 9 }}>
+                          <CasePortrait member={member} size={35} />
+                        </View>
+                      ) : <Icon name={icon} size={20} color={accent} />}
+                      <View style={{ flex: 1 }}>
+                        <Label size={14} weight="bold" numberOfLines={1}>
+                          {member && multiple && width < 420
+                            ? item.title.replace(/^(Professor|Inspector|Captain|Sergeant|Officer) (?=\S)/, '')
+                            : item.title}
+                        </Label>
+                        {!!item.preview && item.preview !== item.title && (
+                          <Label size={13} numberOfLines={1} color={colors.muted}>{item.preview}</Label>
+                        )}
+                      </View>
+                    </Button>
+                    <Button disabled={locked} accessibilityLabel={'Remove ' + item.title}
+                      onPress={() => setReferences((old) => old.filter((r) => referenceKey(r) !== referenceKey(item)))}
+                      style={[center, { width: 44 }]}>
+                      <Icon name="close" color={colors.muted} size={17} />
+                    </Button>
+                  </View>
+                );
+              })}
+            </ScrollView>
+            {multiple && (
+              <Button disabled={locked} accessibilityLabel={'Review all ' + references.length + ' attachments'}
                 onPress={() => setPanel('Context')}
-                style={[
-                  center,
-                  { minWidth: 44, borderRadius: 15, backgroundColor: palette.hq.panel },
-                ]}
-              >
-                <Label weight="heavy" color={colors.blue}>
-                  +{references.length - shown}
-                </Label>
+                style={[center, { minWidth: 44, borderRadius: 14, backgroundColor: palette.hq.panel }]}>
+                <Icon name="clip" color={colors.blue} size={16} />
+                <Label size={13} weight="heavy" color={colors.blue}>{references.length}</Label>
               </Button>
             )}
           </View>

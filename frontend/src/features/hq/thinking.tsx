@@ -125,7 +125,7 @@ export function ThinkingNotes({ checking=false,mode }: { checking?: boolean;mode
       clearTimeout(slow);
     };
   }, []);
-  if(mode)return <Label size={15} accessibilityLiveRegion="polite">{tick<2?notes[mode][tick]:dialogue.waiting[2]}</Label>;
+  if(mode)return <Label weight="bold" style={{flexShrink:1}} size={16} accessibilityLiveRegion="polite">{tick<2?notes[mode][tick]:dialogue.waiting[2]}</Label>;
   return (
     <Label
       accessibilityLiveRegion="polite"

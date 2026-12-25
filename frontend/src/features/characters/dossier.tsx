@@ -291,7 +291,9 @@ export function Finding({
             ? 'Two mornings were hard starts. On Sunday, moving the alarm seemed to help.'
             : top
               ? top.reports > 1
-                ? top.title + ' shows up on ' + top.days + ' different days.'
+                ? top.title === 'Reported sightings'
+                  ? 'You reported this habit ' + top.reports + ' times across ' + top.days + (top.days === 1 ? ' day.' : ' days.')
+                  : '“' + top.title + '” came up in ' + top.reports + ' reports.'
                 : '“' + top.entries[0].quote + '”'
               : 'What usually happens just before this?'}
       </Label>

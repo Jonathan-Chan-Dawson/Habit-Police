@@ -344,10 +344,17 @@ export function Settings() {
       <View style={card}>
         <Label weight="heavy">Humor</Label>
         <Segments
-          items={['Off', 'Moderate', 'High'] as const}
-          current={preferences.humor}
-          onChange={(humor) => prefer({ humor })}
+          items={['Off', 'Balanced', 'High'] as const}
+          current={preferences.humor === 'Moderate' ? 'Balanced' : preferences.humor}
+          onChange={(humor) => prefer({ humor: humor === 'Balanced' ? 'Moderate' : humor })}
         />
+        <Label size={14} color={colors.muted}>
+          {preferences.humor === 'Off'
+            ? 'Bean and visitors keep it straightforward.'
+            : preferences.humor === 'High'
+              ? 'Expect sillier alibis and more banter at HQ.'
+              : 'Bean and visitors mix practical advice with the occasional joke.'}
+        </Label>
         <Label weight="heavy">Bean’s guidance</Label>
         <Segments
           items={['Quick', 'Balanced', 'Guided'] as const}

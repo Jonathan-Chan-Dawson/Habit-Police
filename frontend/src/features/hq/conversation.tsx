@@ -1,5 +1,6 @@
-import { ThinkingNotes } from './thinking';
-import {reportLabel} from '@/services/precinct';
+import { CasePortrait } from '../characters/identity';
+import { Pondering, ThinkingNotes } from './thinking';
+import { reportLabel } from '@/services/precinct';
 import { LeadCard, DiscoveryOffer } from '../characters/lead-card';
 import { useEffect, useRef, useState } from 'react';
 import { TextInput, ScrollView, View } from 'react-native';
@@ -10,7 +11,7 @@ import { colors } from '@/constants/precinct';
 import { explain, newKey } from '@/services/connected';
 import { planFor, tomorrowMorning } from '@/services/attempt';
 import { missionDraft, observations, sensitive, support, suggestion } from '@/services/guidance';
-import { Composer, modes } from './composer';
+import { Composer, ContextPicker, modes } from './composer';
 import { Action, wrap, fieldStyle } from '../missions/mission-editor';
 import { MissionBrief, resultLabel } from '../missions/mission-card';
 import { useSession } from '../session';
@@ -73,6 +74,8 @@ export function Conversation({ height }: { height?: number }) {
   const [expandClues, setExpandClues] = useState(false);
   const [showHistory, show] = useState(false);
   const [error, fail] = useState('');
+  const [editingRefs, setEditingRefs] = useState(false);
+  const [reviewHistory, toggleHistory] = useState(false);
   const [approved, approve] = useState<string>();
   const [request, send] = useState(() => (panel === 'Bean chat' ? '' : draft.trim()));
   const last = thread[thread.length - 1];
@@ -83,7 +86,7 @@ export function Conversation({ height }: { height?: number }) {
     references.some((r) => r.kind === 'report' && r.id === receipt.id)
       ? data?.leads.find((l) => receipt.habits.some((h) => h.leadId === l.id))
       : undefined;
-  const previous = thread.slice(0, -1);
+  const previous = request ? thread : thread.slice(0, -1);
   const followups = thread.slice(-2).filter((t) => !!t.answer.question).length;
   const allowQuestion =
     request.startsWith('Ask me one helpful') ||
@@ -92,28 +95,41 @@ export function Conversation({ height }: { height?: number }) {
       (!last?.answer.question || (preferences.guidance === 'Guided' && followups < 2)));
   const people = references.filter((r) => r.kind === 'suspect' || r.kind === 'recruit');
   // Only the summaries shown in the confirmation can leave the device. No identifiers.
-  const context = references.map((r) => {
-    if (r.kind === 'report') return ('Report: ' + r.preview).slice(0, 1200);
-    if (r.kind === 'mission') return ('Mission: ' + r.title + ' · ' + r.preview).slice(0, 1200);
+  // Clamp once so the preview and the AI request use exactly the same text.
+  function record(parts: string[]) {
+    const full = parts.join(' · ');
+    const text = full.slice(0, 1200);
+    let remaining = text.length;
+    const lines = parts
+      .map((part) => {
+        const shown = part.slice(0, Math.max(0, remaining));
+        remaining -= part.length + 3;
+        return shown;
+      })
+      .filter(Boolean);
+    return { text, lines, shortened: full.length > text.length };
+  }
+  const records = references.map((r) => {
+    if (r.kind === 'report') return record(['Report: ' + r.preview]);
+    if (r.kind === 'mission') return record(['Mission: ' + r.title, r.preview]);
     const member = roster.find((m) => m.id === r.id);
     const stage =
       member?.kind === 'jail' ? member.stage : member?.source === 'server' ? member.rank : '';
     const recent = missions.find((m) => m.memberId === r.id && m.result);
     const tried = missions.find((m) => m.memberId === r.id && m.result === 'worked');
-    return [
-      r.title,
-      r.preview,
-      stage,
-      recent &&
-        recent !== tried &&
-        'Recent attempt: ' + recent.title + ' (' + resultLabel(recent.result) + ')',
-      tried && 'Worked before: ' + tried.title,
-      tried && orders[tried.id] && 'Standing order: ' + orders[tried.id],
-    ]
-      .filter(Boolean)
-      .join(' · ')
-      .slice(0, 1200);
+    return record(
+      [
+        r.title,
+        [r.preview, stage].filter(Boolean).join(' · '),
+        recent &&
+          recent !== tried &&
+          'Recent attempt: ' + recent.title + ' (' + resultLabel(recent.result) + ')',
+        tried && 'Worked before: ' + tried.title,
+        tried && orders[tried.id] && 'Standing order: ' + orders[tried.id],
+      ].filter((v): v is string => !!v),
+    );
   });
+  const context = records.map((r) => r.text);
   const selection = JSON.stringify(context);
   const review = !!context.length && approved !== selection && !!request;
   const guarded =
@@ -122,8 +138,23 @@ export function Conversation({ height }: { height?: number }) {
     references.some(
       (r) => r.kind === 'report' && data?.reports.some((x) => x.id === r.id && x.flagged),
     );
-  const waiting = !!request && !review && !guarded && !error;
+  const waiting = !!request && !editingRefs && !review && !guarded && !error;
   // A stable value keeps unrelated session renders from repeating a paid request.
+  const history = thread.map(({ note, answer, draftSteps }) => ({
+    note,
+    reply: (answer.goal && !answer.question
+      ? 'Mission (' +
+        answer.minutes +
+        ' min): ' +
+        answer.goal +
+        ' · ' +
+        (draftSteps ?? answer.steps ?? []).join(' / ') +
+        ' · ' +
+        answer.reply
+      : answer.reply
+    ).slice(0, 700),
+    question: answer.question,
+  }));
   const payload = JSON.stringify({
     text: request,
     mode: intent,
@@ -135,21 +166,7 @@ export function Conversation({ height }: { height?: number }) {
       preferences.humor +
       ' humor' +
       (mood === undefined ? '' : ', current mood ' + mood + '/5 (0 awful, 5 great)'),
-    history: thread.map(({ note, answer, draftSteps }) => ({
-      note,
-      reply: (answer.goal && !answer.question
-        ? 'Mission (' +
-          answer.minutes +
-          ' min): ' +
-          answer.goal +
-          ' · ' +
-          (draftSteps ?? answer.steps ?? []).join(' / ') +
-          ' · ' +
-          answer.reply
-        : answer.reply
-      ).slice(0, 700),
-      question: answer.question,
-    })),
+    history,
   });
   useEffect(() => {
     if (!waiting || !askBean || local) return;
@@ -254,6 +271,20 @@ export function Conversation({ height }: { height?: number }) {
     );
   }
   if (!askBean || local || !intent) return <LocalConversation />;
+  if (editingRefs)
+    return (
+      <View style={{ height }}>
+        <ContextPicker
+          onDone={() => {
+            if (references.length) setEditingRefs(false);
+            else {
+              setDraft(request);
+              setPanel(undefined);
+            }
+          }}
+        />
+      </View>
+    );
   if (guarded)
     return (
       <>
@@ -261,26 +292,225 @@ export function Conversation({ height }: { height?: number }) {
         <Composer focused />
       </>
     );
-  if (review)
+  if (review) {
+    const overLimit = context.length > 8;
+    const edit = () => setEditingRefs(true);
+    const compact = (height ?? 600) < 510;
     return (
-      <View style={{ gap: 12 }}>
-        <Label weight="heavy">Share with Bean?</Label>
-        <Label color={colors.muted} size={14}>
-          Live AI will use these details and recent chat turns. No report will be filed.
-        </Label>
-        {context.map((value, i) => (
-          <Label key={i} size={14}>
-            {value}
-          </Label>
-        ))}
-        {context.length > 8 ? (
-          <Action title="Choose up to 8 records" onPress={() => setPanel('Context')} />
-        ) : (
-          <Action title="Share and ask" primary onPress={() => approve(selection)} />
-        )}
-        <Action title="Edit attachments" onPress={() => setPanel('Context')} />
+      <View style={{ height, gap: 6 }}>
+        <ScrollView
+          nestedScrollEnabled
+          contentContainerStyle={{
+            flexGrow: 1,
+            justifyContent: 'center',
+            paddingVertical: compact ? 0 : 8,
+            gap: compact ? 4 : 10,
+          }}
+        >
+          <View style={[row, { gap: 12 }]}>
+            <Officer size={(height ?? 600) < 510 ? 56 : 78} happy motion={motion} />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Label size={21} weight="heavy">
+                Share with Bean?
+              </Label>
+              <Label size={14} color={colors.muted}>
+                Live AI sees the details below. No report filed.
+              </Label>
+            </View>
+          </View>
+          <View
+            style={{
+              backgroundColor: '#253b57',
+              borderRadius: 18,
+              paddingHorizontal: 14,
+              paddingBottom: compact ? 9 : 14,
+              paddingTop: 2,
+              gap: 2,
+            }}
+          >
+            <View style={[row, { gap: 7 }]}>
+              <Icon name="ask" size={16} color={colors.blue} />
+              <Label color={colors.blue} weight="heavy" size={15} style={{ flex: 1 }}>
+                Your message
+              </Label>
+              {mood !== undefined && (
+                <Label size={13} color={colors.muted}>
+                  Mood {mood}/5
+                </Label>
+              )}
+              <Button
+                accessibilityLabel="Edit message"
+                style={[row, { gap: 5, paddingHorizontal: 5 }]}
+                onPress={() => {
+                  setDraft(request);
+                  setPanel(undefined);
+                }}
+              >
+                <Icon name="pencil" color={colors.blue} size={15} />
+                <Label size={14} color={colors.blue} weight="bold">
+                  Edit
+                </Label>
+              </Button>
+            </View>
+            <Label size={16} weight="bold">
+              {request}
+            </Label>
+          </View>
+          <View style={{ gap: compact ? 2 : 8 }}>
+            <View style={[row, { gap: 6 }]}>
+              <Icon name="clip" size={17} color={colors.gold} />
+              <Label weight="bold" size={15} style={{ flex: 1 }}>
+                {context.length === 1 ? '1 attachment' : context.length + ' attachments'}
+              </Label>
+              <Button
+                accessibilityLabel="Edit attachments"
+                style={[row, { gap: 5, paddingHorizontal: 5 }]}
+                onPress={edit}
+              >
+                <Icon name="pencil" color={colors.blue} size={15} />
+                <Label size={14} color={colors.blue} weight="bold">
+                  Edit
+                </Label>
+              </Button>
+            </View>
+            {references.map((r, i) => {
+              const person = roster.find(
+                (m) => m.id === r.id && (r.kind === 'suspect' || r.kind === 'recruit'),
+              );
+              const [heading, summary, ...details] = records[i].lines;
+              const report = r.kind === 'report';
+              return (
+                <View
+                  key={r.kind + r.id}
+                  style={{
+                    backgroundColor: '#ffefd1',
+                    borderBottomColor: '#e6ac5b',
+                    borderBottomWidth: 3,
+                    borderRadius: 16,
+                    padding: compact ? 10 : 13,
+                    gap: compact ? 5 : 10,
+                  }}
+                >
+                  <View style={row}>
+                    {person ? (
+                      <View style={{ overflow: 'hidden', borderRadius: 10 }}>
+                        <CasePortrait member={person} size={compact ? 40 : 48} />
+                      </View>
+                    ) : (
+                      <Icon name={report ? 'history' : 'target'} color="#94531c" size={24} />
+                    )}
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Label size={16} weight="heavy" color="#172b45">
+                        {report ? 'Report · ' + r.title : heading}
+                      </Label>
+                      {!!summary && (
+                        <Label size={14} color="#475366">
+                          {summary}
+                        </Label>
+                      )}
+                    </View>
+                  </View>
+                  {(report || details.length > 0) && (
+                    <View
+                      style={{
+                        borderTopColor: '#dfc69f',
+                        borderTopWidth: 1,
+                        paddingTop: 9,
+                        gap: 7,
+                      }}
+                    >
+                      {report ? (
+                        <Label color="#26384e" size={15}>
+                          {heading.slice('Report: '.length)}
+                        </Label>
+                      ) : (
+                        details.map((text, n) => {
+                          const split = text.indexOf(': ');
+                          return (
+                            <View key={n} style={{ gap: 2 }}>
+                              {split >= 0 && (
+                                <Label size={13} weight="heavy" color="#854310">
+                                  {text.slice(0, split)}
+                                </Label>
+                              )}
+                              <Label size={15} color="#26384e">
+                                {split >= 0 ? text.slice(split + 2) : text}
+                              </Label>
+                            </View>
+                          );
+                        })
+                      )}
+                    </View>
+                  )}
+                  {records[i].shortened && (
+                    <Label weight="bold" color="#854310" size={13}>
+                      Only this excerpt will be shared.
+                    </Label>
+                  )}
+                </View>
+              );
+            })}
+          </View>
+          {!!history.length && (
+            <View style={{ gap: 6 }}>
+              <Button
+                accessibilityState={{ expanded: reviewHistory }}
+                style={row}
+                onPress={() => toggleHistory(!reviewHistory)}
+              >
+                <Icon name="history" color={colors.muted} size={17} />
+                <Label size={14} style={{ flex: 1 }} color={colors.muted}>
+                  {history.length === 1
+                    ? 'Includes 1 earlier exchange'
+                    : 'Includes ' + history.length + ' earlier exchanges'}
+                </Label>
+                <Icon name={reviewHistory ? 'up' : 'down'} size={16} />
+              </Button>
+              {reviewHistory &&
+                history.map((h, i) => (
+                  <View
+                    key={i}
+                    style={{
+                      gap: 5,
+                      borderLeftWidth: 2,
+                      borderColor: colors.blue,
+                      paddingLeft: 10,
+                    }}
+                  >
+                    <Label size={14} weight="bold">
+                      {h.note}
+                    </Label>
+                    <Label size={14} color={colors.muted}>
+                      {[h.reply, h.question].filter(Boolean).join(' ')}
+                    </Label>
+                  </View>
+                ))}
+            </View>
+          )}
+        </ScrollView>
+        <View style={{ borderTopWidth: 1, borderColor: '#35465c', paddingTop: 10, gap: 6 }}>
+          {overLimit && (
+            <Label color={colors.gold} size={14}>
+              Choose up to 8 attachments to continue.
+            </Label>
+          )}
+          <Button
+            style={[
+              row,
+              center,
+              { backgroundColor: colors.blue, borderRadius: 16, minHeight: 50, gap: 8 },
+            ]}
+            onPress={overLimit ? edit : () => approve(selection)}
+          >
+            <Icon name={overLimit ? 'clip' : 'send'} size={19} color={colors.ink} />
+            <Label color={colors.ink} weight="heavy">
+              {overLimit ? 'Edit attachments' : 'Share and ask'}
+            </Label>
+          </Button>
+        </View>
       </View>
     );
+  }
   function reply(text: string) {
     if (!text.trim() || waiting || busy || uncertain) return;
 
@@ -324,6 +554,7 @@ export function Conversation({ height }: { height?: number }) {
   }
   const listening = intent === 'Listen';
   const spacious =
+    !showHistory &&
     (height ?? 0) > 530 &&
     (waiting ||
       listening ||
@@ -356,21 +587,28 @@ export function Conversation({ height }: { height?: number }) {
           JSON.stringify(proposed.steps.map((v) => v.trim()).filter(Boolean)),
     );
   const primary = roster.find((m) => m.id === people[0]?.id);
-  const compactQuestion = !!question && !offer && !request && (height ?? 700) < 540;
+  const compactQuestion =
+    !!question && !offer && !request && (height ?? 700) < (references.length ? 660 : 540);
+  const compactBrief = !!proposed && !request && !showHistory && (height ?? 700) < 700;
   const shortAnswers = compactQuestion && !!draft.trim() && !showHistory;
+  const FindingsHeader = proposed ? Button : View;
   const choices = question ? [...new Set(answer?.choices?.filter(Boolean))] : [];
   return (
     <View style={{ gap: 8, height }}>
       <ScrollView
         ref={exchange}
         onContentSizeChange={(_, contentHeight) => {
+          if (more && !showHistory && !waiting) {
+            exchange.current?.scrollToEnd({ animated: motion });
+            return;
+          }
           if (!showSteps.current) return;
           showSteps.current = false;
           // Reveal the action row for short checklists without jumping past longer ones.
           if (contentHeight <= (height ?? 600) + 50)
             exchange.current?.scrollToEnd({ animated: motion });
         }}
-        key={thread.length + ':' + Boolean(request)}
+        key={thread.length + ':' + Boolean(request) + ':' + showHistory}
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
         contentContainerStyle={{
@@ -405,32 +643,71 @@ export function Conversation({ height }: { height?: number }) {
         </View>
         {showHistory &&
           previous.map(({ note, answer: a }, i) => (
-            <View key={i} style={{ gap: 5 }}>
-              <Label color={colors.muted}>{directions.get(note) ?? note}</Label>
-              {!draft && !waiting && !isDirection(note) && (
-                <Button
-                  style={[row, { gap: 5, alignSelf: 'flex-start' }]}
-                  onPress={() => {
-                    setDraft(
-                      'Correction to “' +
-                        (note.length > 34 ? note.slice(0, 33) + '…' : note) +
-                        '” — I meant ',
-                    );
-                    show(false);
-                    focusReply((n) => n + 1);
+            <View key={i} style={{ gap: 8, marginBottom: 6 }}>
+              <View style={[row, { justifyContent: 'flex-end', gap: 4 }]}>
+                {!draft && !waiting && !isDirection(note) && (
+                  <Button
+                    accessibilityLabel={'Clarify earlier answer ' + (i + 1)}
+                    style={[center, { width: 44 }]}
+                    onPress={() => {
+                      setDraft(
+                        'Correction to “' +
+                          (note.length > 34 ? note.slice(0, 33) + '…' : note) +
+                          '” — I meant ',
+                      );
+                      show(false);
+                      focusReply((n) => n + 1);
+                    }}
+                  >
+                    <Icon name="pencil" color={colors.blue} size={15} />
+                  </Button>
+                )}
+                <View
+                  style={{
+                    flexShrink: 1,
+                    maxWidth: '86%',
+                    backgroundColor: '#314f71',
+                    borderRadius: 16,
+                    borderBottomRightRadius: 4,
+                    padding: 12,
                   }}
                 >
-                  <Icon name="pencil" color={colors.blue} size={15} />
-                  <Label size={14} color={colors.blue} weight="bold">
-                    Clarify this answer
+                  <Label>{directions.get(note) ?? note}</Label>
+                </View>
+              </View>
+              <View
+                style={{
+                  alignSelf: 'flex-start',
+                  maxWidth: '93%',
+                  backgroundColor: '#22334c',
+                  padding: 12,
+                  borderRadius: 16,
+                  borderTopLeftRadius: 4,
+                  gap: 6,
+                }}
+              >
+                <Label color={colors.blue} size={13} weight="heavy">
+                  Officer Bean
+                </Label>
+                <Label>{a.reply}</Label>
+                {!!a.question && <Label weight="bold">{a.question}</Label>}
+                {!!a.goal && (
+                  <Label color={colors.gold} weight="bold">
+                    {a.goal}
                   </Label>
-                </Button>
-              )}
-              <Label>
-                {a.reply} {a.question} {a.goal}
-              </Label>
+                )}
+              </View>
             </View>
           ))}
+        {showHistory && !!previous.length && (
+          <View style={row}>
+            <View style={{ height: 1, flex: 1, backgroundColor: '#415570' }} />
+            <Label size={13} color={colors.muted} weight="bold">
+              Latest exchange
+            </Label>
+            <View style={{ height: 1, flex: 1, backgroundColor: '#415570' }} />
+          </View>
+        )}
         {!!visibleNote &&
           !isDirection(visibleNote) &&
           ((!task && !offer && !compactQuestion) || showHistory || !!request) && (
@@ -450,33 +727,46 @@ export function Conversation({ height }: { height?: number }) {
         <View
           style={spacious ? { alignItems: 'center', gap: 12 } : [row, { alignItems: 'flex-start' }]}
         >
-          <Officer
-            size={spacious ? 154 : compactOffer || compactQuestion ? 48 : 76}
-            motion={motion}
-            thinking={waiting}
-            happy={!question && !error && intent !== 'Listen'}
-            reaction={offer ? 'stars' : undefined}
-          />
+          <Pondering active={waiting} motion={motion} taps={0}>
+            <Officer
+              size={
+                spacious
+                  ? waiting
+                    ? 194
+                    : 154
+                  : compactOffer || compactBrief || compactQuestion
+                    ? 48
+                    : 76
+              }
+              motion={motion}
+              thinking={waiting}
+              happy={!question && !error && intent !== 'Listen'}
+              reaction={offer ? 'stars' : undefined}
+            />
+          </Pondering>
           <View
             style={{
               flex: spacious ? undefined : 1,
-              padding: compactOffer || compactQuestion ? 7 : 13,
+              padding: compactOffer || compactBrief || compactQuestion ? 7 : 13,
               borderRadius: 18,
               borderTopLeftRadius: spacious ? 18 : 4,
-              backgroundColor: '#293c59',
+              backgroundColor: waiting && spacious ? 'transparent' : '#293c59',
               gap: 8,
             }}
           >
-            {waiting && <ThinkingNotes mode={intent??'General'} />}
+            {waiting && (
+              <View style={[row, { justifyContent: 'center' }]}>
+                <Icon name="search" color={colors.blue} size={20} />
+                <ThinkingNotes mode={intent ?? 'General'} />
+              </View>
+            )}
             {!waiting && (!compactQuestion || showHistory) && (
               <Label
                 numberOfLines={compactOffer ? 3 : undefined}
                 size={compactOffer ? 14 : 15}
                 accessibilityLiveRegion="polite"
               >
-                {error
-                    ? error + ' Your draft is still here.'
-                    : answer?.reply}
+                {error ? error + ' Your draft is still here.' : answer?.reply}
               </Label>
             )}
             {!request && !!question && !offer && <Label weight="heavy">{question}</Label>}
@@ -598,36 +888,65 @@ export function Conversation({ height }: { height?: number }) {
               )}
               {!offer && last.mode === 'Investigate' && !question && !!findings?.length && (
                 <View
-                  style={{ gap: 6, borderLeftWidth: 3, borderColor: colors.gold, paddingLeft: 12 }}
+                  style={{
+                    backgroundColor: '#ffefd1',
+                    borderRadius: 16,
+                    borderBottomWidth: 3,
+                    borderBottomColor: '#e6ac5b',
+                    paddingHorizontal: 14,
+                    paddingBottom: proposed && !expandClues ? 0 : 13,
+                    gap: 4,
+                  }}
                 >
-                  {proposed ? (
-                    <Button
-                      style={[row, { gap: 6 }]}
-                      accessibilityState={{ expanded: expandClues }}
-                      onPress={() => setExpandClues((v) => !v)}
-                    >
-                      <Icon name="search" size={16} color={colors.gold} />
-                      <Label weight="heavy" color={colors.gold}>
-                        Case findings · {findings.length}
-                      </Label>
-                      <Icon name={expandClues ? 'up' : 'down'} size={15} color={colors.gold} />
-                    </Button>
-                  ) : (
-                    <Label weight="heavy" color={colors.gold}>
-                      Case findings · Your words
+                  <FindingsHeader
+                    style={[row, { gap: 7, minHeight: 44 }]}
+                    {...(proposed
+                      ? {
+                          accessibilityState: { expanded: expandClues },
+                          onPress: () => setExpandClues((v) => !v),
+                        }
+                      : {})}
+                  >
+                    <Icon name="search" size={19} color="#88450b" />
+                    <Label weight="heavy" size={17} color="#172b45" style={{ flex: 1 }}>
+                      Case findings
                     </Label>
-                  )}
+                    {proposed ? (
+                      <Icon name={expandClues ? 'up' : 'down'} size={16} color="#88450b" />
+                    ) : (
+                      <Label size={13} color="#88450b" weight="bold">
+                        In your words
+                      </Label>
+                    )}
+                  </FindingsHeader>
                   {(!proposed || expandClues) &&
                     findings.map(({ label, quote }) => (
-                      <Label key={label} size={14}>
-                        {label} · “{quote}”
-                      </Label>
-                    ))}
-                  {(!proposed || expandClues) &&
-                    people.map((person) => (
-                      <Label key={person.id}>
-                        {person.title} · {person.preview}
-                      </Label>
+                      <View
+                        key={label}
+                        style={[
+                          row,
+                          {
+                            borderTopColor: '#dfc69f',
+                            borderTopWidth: 1,
+                            paddingVertical: 7,
+                            columnGap: 8,
+                            rowGap: 3,
+                            flexWrap: 'wrap',
+                          },
+                        ]}
+                      >
+                        <Label size={13} color="#88450b" weight="bold" style={{ minWidth: 92 }}>
+                          {label}
+                        </Label>
+                        <Label
+                          size={16}
+                          color="#172b45"
+                          weight="bold"
+                          style={{ flexBasis: 170, flexGrow: 1 }}
+                        >
+                          “{quote}”
+                        </Label>
+                      </View>
                     ))}
                 </View>
               )}
@@ -698,7 +1017,10 @@ export function Conversation({ height }: { height?: number }) {
                       row,
                       {
                         gap: 5,
-                        paddingHorizontal: 10,
+                        flexBasis: 132,
+                        flexGrow: 1,
+                        justifyContent: 'center',
+                        paddingHorizontal: 5,
                         borderRadius: 13,
                         backgroundColor: '#c5adff14',
                       },
@@ -718,7 +1040,10 @@ export function Conversation({ height }: { height?: number }) {
                       row,
                       {
                         gap: 5,
-                        paddingHorizontal: 10,
+                        flexBasis: 132,
+                        flexGrow: 1,
+                        justifyContent: 'center',
+                        paddingHorizontal: 5,
                         borderRadius: 13,
                         backgroundColor: colors.gold + '13',
                       },
@@ -743,127 +1068,121 @@ export function Conversation({ height }: { height?: number }) {
             </>
           )
         )}
-      </ScrollView>
-      {answer && !waiting && !error && !request && !shortAnswers && (
-        <>
-          {!!chatError && <Label color={colors.gold}>{chatError}</Label>}
-          <View style={[row, { justifyContent: 'space-between', gap: 4 }]}>
-            {!draft ? (
+        {answer && !waiting && !error && !request && !shortAnswers && (
+          <>
+            {!!chatError && <Label color={colors.gold}>{chatError}</Label>}
+            <View style={[row, { justifyContent: 'space-between', gap: 4 }]}>
+              {!draft ? (
+                <Button
+                  style={[row, { gap: 6, paddingHorizontal: 8 }]}
+                  onPress={() => {
+                    setMore(false);
+                    confirm(false);
+                    focusReply((n) => n + 1);
+                    setDraft('What I meant was ');
+                  }}
+                >
+                  <Icon name="pencil" size={17} color="#c5adff" />
+                  <Label weight="bold" color="#d3beff" size={14}>
+                    Clarify reply
+                  </Label>
+                </Button>
+              ) : (
+                <View />
+              )}
               <Button
-                style={[
-                  row,
-                  { gap: 6, paddingHorizontal: 10, backgroundColor: '#c5adff14', borderRadius: 14 },
-                ]}
+                style={[row, { gap: 6, paddingHorizontal: 8 }]}
+                accessibilityState={{ expanded: more }}
                 onPress={() => {
-                  setMore(false);
                   confirm(false);
-                  focusReply((n) => n + 1);
-                  setDraft('What I meant was ');
+                  setMore(!more);
                 }}
               >
-                <Icon name="pencil" size={17} color="#c5adff" />
-                <Label weight="bold" color="#d3beff" size={14}>
-                  Clarify
+                <Icon name="ask" size={17} color={colors.blue} />
+                <Label weight="bold" size={14} color={colors.blue}>
+                  Manage chat
                 </Label>
+                <Icon name={more ? 'up' : 'down'} size={16} color={colors.blue} />
               </Button>
-            ) : (
-              <View />
-            )}
-            <Button
-              style={[row, { gap: 6, paddingHorizontal: 8 }]}
-              accessibilityState={{ expanded: more }}
-              onPress={() => {
-                confirm(false);
-                setMore(!more);
-              }}
-            >
-              <Icon name="ask" size={17} color={colors.blue} />
-              <Label weight="bold" size={14} color={colors.blue}>
-                Manage chat
-              </Label>
-              <Icon name={more ? 'down' : 'up'} size={16} color={colors.blue} />
-            </Button>
-          </View>
-          {more && (
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              style={{
-                flexGrow: 0,
-                maxHeight: Math.max(88, (height ?? 600) * 0.42),
-                borderRadius: 16,
-                backgroundColor: colors.ink,
-              }}
-            >
-              {confirmSave && (
-                <View
-                  style={{ gap: 8, backgroundColor: colors.ink, padding: 12, borderRadius: 16 }}
-                >
-                  <Label weight="heavy">Keep a copy on this device?</Label>
-                  <Label size={14} color={colors.muted}>
-                    The last six exchanges may include personal details. Anyone using this profile
-                    can read them. Saving replaces the previous copy.
-                  </Label>
-                  <View style={wrap}>
-                    <Action
-                      title="Save copy"
-                      primary
-                      onPress={() => {
-                        confirm(false);
-                        setMore(false);
-                        void saveChat(thread);
-                      }}
-                    />
-                    <Action title="Cancel" onPress={() => confirm(false)} />
+            </View>
+            {more && (
+              <View
+                style={{
+                  borderRadius: 16,
+                  backgroundColor: colors.ink,
+                }}
+              >
+                {confirmSave && (
+                  <View
+                    style={{ gap: 8, backgroundColor: colors.ink, padding: 12, borderRadius: 16 }}
+                  >
+                    <Label weight="heavy">Keep a copy on this device?</Label>
+                    <Label size={14} color={colors.muted}>
+                      The last six exchanges may include personal details. Anyone using this profile
+                      can read them. Saving replaces the previous copy.
+                    </Label>
+                    <View style={wrap}>
+                      <Action
+                        title="Save copy"
+                        primary
+                        onPress={() => {
+                          confirm(false);
+                          setMore(false);
+                          void saveChat(thread);
+                        }}
+                      />
+                      <Action title="Cancel" onPress={() => confirm(false)} />
+                    </View>
                   </View>
-                </View>
-              )}
+                )}
 
-              {!confirmSave && (
-                <View style={[row, { gap: 3, padding: 6 }]}>
-                  <Button
-                    style={[center, { flex: 1, gap: 4, minHeight: 56 }]}
-                    onPress={() => {
-                      setThread([]);
-                      setReferences([]);
-                      setPanel(undefined);
-                    }}
-                  >
-                    <Icon name="plus" size={19} color="#79e3ca" />
-                    <Label weight="bold" size={13} color="#79e3ca">
-                      New chat
-                    </Label>
-                  </Button>
-                  <Button
-                    style={[center, { flex: 1, gap: 4, minHeight: 56 }]}
-                    disabled={thread === savedChat}
-                    onPress={() => confirm(true)}
-                  >
-                    <Icon
-                      name={thread === savedChat ? 'check' : 'history'}
-                      size={19}
-                      color={colors.blue}
-                    />
-                    <Label weight="bold" size={13} color={colors.blue}>
-                      {thread === savedChat ? 'Saved' : 'Save chat'}
-                    </Label>
-                  </Button>
-                  {!draft && !!reportText && (
+                {!confirmSave && (
+                  <View style={[row, { gap: 3, padding: 6 }]}>
                     <Button
-                      style={[center, { flex: 1.2, gap: 4, minHeight: 56 }]}
-                      onPress={() => reviewReport(reportText)}
+                      style={[center, { flex: 1, gap: 4, minHeight: 56 }]}
+                      onPress={() => {
+                        setThread([]);
+                        setReferences([]);
+                        setPanel(undefined);
+                      }}
                     >
-                      <Icon name="missions" size={19} color={colors.gold} />
-                      <Label weight="bold" size={13} color={colors.gold}>
-                        Review & file
+                      <Icon name="plus" size={19} color="#79e3ca" />
+                      <Label weight="bold" size={13} color="#79e3ca">
+                        New chat
                       </Label>
                     </Button>
-                  )}
-                </View>
-              )}
-            </ScrollView>
-          )}
-        </>
-      )}
+                    <Button
+                      style={[center, { flex: 1, gap: 4, minHeight: 56 }]}
+                      disabled={thread === savedChat}
+                      onPress={() => confirm(true)}
+                    >
+                      <Icon
+                        name={thread === savedChat ? 'check' : 'history'}
+                        size={19}
+                        color={colors.blue}
+                      />
+                      <Label weight="bold" size={13} color={colors.blue}>
+                        {thread === savedChat ? 'Saved' : 'Save chat'}
+                      </Label>
+                    </Button>
+                    {!draft && !!reportText && (
+                      <Button
+                        style={[center, { flex: 1.2, gap: 4, minHeight: 56 }]}
+                        onPress={() => reviewReport(reportText)}
+                      >
+                        <Icon name="missions" size={19} color={colors.gold} />
+                        <Label weight="bold" size={13} color={colors.gold}>
+                          Review & file
+                        </Label>
+                      </Button>
+                    )}
+                  </View>
+                )}
+              </View>
+            )}
+          </>
+        )}
+      </ScrollView>
       {!waiting && !error && (
         <Composer onReply={reply} focusAnswer={focusRequest} answering={!!question} />
       )}
@@ -992,8 +1311,7 @@ function LocalConversation() {
           )}
           {!!report && (
             <Label>
-              Report · {reportLabel(report)} ·{' '}
-              {facts.join(' + ') || 'No clear action'}
+              Report · {reportLabel(report)} · {facts.join(' + ') || 'No clear action'}
             </Label>
           )}
           {intent === 'Investigate' && clues.length > 0 && (

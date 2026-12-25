@@ -767,11 +767,17 @@ export default function Headquarters() {
             <Label weight="heavy" size={18} color={alarm ? '#ff98a9' : colors.paper}>
               {chat ? 'Ask Bean' : alarm ? 'Dispatch alert' : 'Report received'}
             </Label>
-            <Button style={[row, { paddingHorizontal: 8 }]} onPress={() => setPanel(undefined)}>
+            <Button
+              style={[
+                row,
+                { paddingHorizontal: 13, gap: 6, borderRadius: 15, backgroundColor: '#243958' },
+              ]}
+              onPress={() => setPanel(undefined)}
+            >
+              <Icon name={chat ? 'back' : 'check'} color={colors.blue} size={18} />
               <Label weight="bold" color={colors.blue}>
                 {chat ? 'Back to HQ' : 'Done'}
               </Label>
-              <Icon name="close" color={colors.blue} size={16} />
             </Button>
           </View>
           {chat ? (
