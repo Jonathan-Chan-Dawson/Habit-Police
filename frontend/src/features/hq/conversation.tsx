@@ -1,5 +1,5 @@
 import { LeadCard, DiscoveryOffer } from '../characters/lead-card';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TextInput, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/art/symbols';
 import { Officer } from '@/components/art/officer';
@@ -60,6 +60,8 @@ export function Conversation({ height }: { height?: number }) {
     uncertain,
     caseFailure,
   } = useSession();
+  const exchange = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const showSteps = useRef(false);
   const [more, setMore] = useState(false);
   const [approval, renew] = useState(newKey);
   const [custom, customize] = useState(false);
@@ -334,6 +336,14 @@ export function Conversation({ height }: { height?: number }) {
   return (
     <View style={{ gap: 8, height }}>
       <ScrollView
+        ref={exchange}
+        onContentSizeChange={(_, contentHeight) => {
+          if (!showSteps.current) return;
+          showSteps.current = false;
+          // Reveal the action row for short checklists without jumping past longer ones.
+          if (contentHeight <= (height ?? 600) + 50)
+            exchange.current?.scrollToEnd({ animated: motion });
+        }}
         key={thread.length + ':' + Boolean(request)}
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
@@ -471,7 +481,13 @@ export function Conversation({ height }: { height?: number }) {
               )}
               {!offer && proposed && (
                 <View style={{ gap: 10 }}>
-                  <MissionBrief plan={proposed} member={primary} />
+                  <MissionBrief
+                    plan={proposed}
+                    member={primary}
+                    onExpand={() => {
+                      showSteps.current = true;
+                    }}
+                  />
                   {caseFailure?.id === 'approve' && (
                     <Label color={colors.gold}>{caseFailure.text}</Label>
                   )}

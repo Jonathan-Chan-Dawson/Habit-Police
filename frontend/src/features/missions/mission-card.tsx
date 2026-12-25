@@ -4,6 +4,7 @@ import { Action, wrap, fieldStyle, MissionField } from './mission-editor';
 import { available, linked, planFor, operationName } from '@/services/attempt';
 import { memberRef } from '../hq/composer';
 import { Icon } from '@/components/art/symbols';
+import { Officer } from '@/components/art/officer';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, View, TextInput, Animated } from 'react-native';
 import { CasePortrait } from '../characters/identity';
@@ -12,12 +13,20 @@ import { ConfirmDialog, Button, Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { useSession } from '@/features/session';
 import type { Mission, MissionResult, Member, Plan, Suspect } from '@/services/precinct';
-import { clock, timerLeft, timerStep } from '@/services/timer';
+import { clock, timerLeft, adjustedOffset } from '@/services/timer';
 import { useRevealScale } from '../academy/rank';
 import { EventBean, UpdateCard } from '../characters/update-card';
 
 // An unsigned brief stays read-only until the detective starts or saves it.
-export function MissionBrief({ plan, member }: { plan: Plan; member?: Member }) {
+export function MissionBrief({
+  plan,
+  member,
+  onExpand,
+}: {
+  plan: Plan;
+  member?: Member;
+  onExpand: () => void;
+}) {
   const [open, toggle] = useState(false);
   const { motion } = useSession();
   const scale = useRevealScale(motion);
@@ -82,7 +91,10 @@ export function MissionBrief({ plan, member }: { plan: Plan; member?: Member }) 
             <Button
               style={[row, { gap: 6 }]}
               accessibilityState={{ expanded: open }}
-              onPress={() => toggle(!open)}
+              onPress={() => {
+                if (!open) onExpand();
+                toggle(!open);
+              }}
             >
               <Icon name="missions" size={17} color={ink} />
               <Label weight="bold" size={15} color={ink} style={{ flex: 1 }}>
@@ -130,28 +142,28 @@ export const resultLabel = (value?: MissionResult) =>
 
 function Timer({
   mission: m,
+  fullscreen,
   paused,
   clash,
 }: {
   mission: Mission;
+  fullscreen: boolean;
   paused: boolean;
   clash: boolean;
 }) {
+  const diameter = fullscreen ? 212 : 164;
   const { offsets, setOffsets } = useSession();
   const [now, setNow] = useState(Date.now);
   const offset = offsets[m.id] ?? 0;
   const at = paused ? Date.parse(m.pausedAt ?? m.local!.pausedAt!) : now;
   const left = timerLeft(m.startedAt!, m.minutes, offset, at);
-  const step = timerStep(left);
-  const unit = step < 60 ? step + 's' : step / 60 + 'm';
   function adjust(delta: number) {
     const instant = paused ? at : Date.now();
     setNow(instant);
-    const elapsed = Math.max(0, Math.floor((instant - Date.parse(m.startedAt!)) / 1000));
-    // Extending an expired timer starts from now, not its old deadline.
-    const total =
-      elapsed + Math.max(0, timerLeft(m.startedAt!, m.minutes, offset, instant) + delta);
-    setOffsets((old) => ({ ...old, [m.id]: total - m.minutes * 60 }));
+    setOffsets((old) => ({
+      ...old,
+      [m.id]: adjustedOffset(m.startedAt!, m.minutes, old[m.id] ?? 0, instant, delta),
+    }));
   }
   const running = left > 0 && !paused;
   useEffect(() => {
@@ -160,22 +172,10 @@ function Timer({
     return () => clearInterval(id);
   }, [running, m.startedAt]);
   return (
-    <View
-      style={[
-        row,
-        {
-          justifyContent: 'space-evenly',
-          gap: 2,
-          paddingVertical: 8,
-          borderRadius: 20,
-          backgroundColor: colors.ink,
-        },
-      ]}
-    >
-      {left > 0 && <Action title={'−' + unit} onPress={() => adjust(-step)} />}
-      <View style={[center, { width: 124, height: 124 }]}>
+    <View style={[center, { gap: 6, padding: 8, borderRadius: 20, backgroundColor: colors.ink }]}>
+      <View style={[center, { width: diameter, height: diameter }]}>
         <View style={{ position: 'absolute' }}>
-          <Svg width={124} height={124}>
+          <Svg width={diameter} height={diameter} viewBox="0 0 124 124">
             <Circle cx={62} cy={62} r={56} stroke="#263650" strokeWidth={7} fill="none" />
             <Circle
               cx={62}
@@ -191,24 +191,69 @@ function Timer({
             />
           </Svg>
         </View>
+        <Icon
+          name={running ? 'lock' : paused ? 'pause' : 'check'}
+          color={running ? '#73e1c3' : colors.gold}
+          size={fullscreen ? 24 : 17}
+        />
         <Label
           weight="heavy"
           size={11}
           style={{ letterSpacing: 1 }}
           color={running ? '#73e1c3' : colors.gold}
         >
-          {!left ? 'TIME’S UP' : paused ? 'PAUSED' : 'FOCUS'}
+          {!left ? 'TIME’S UP' : paused ? 'PAUSED' : 'LOCKED IN'}
         </Label>
         <Label
           accessibilityRole="timer"
           weight="heavy"
-          size={left >= 6000 ? 24 : 29}
+          adjustsFontSizeToFit
+          numberOfLines={1}
+          size={left >= 6000 ? 33 : fullscreen ? 53 : 42}
           style={{ fontVariant: ['tabular-nums'] }}
         >
           {clock(left)}
         </Label>
       </View>
-      {!clash && <Action title={'+' + unit} onPress={() => adjust(step)} />}
+      <View
+        style={[
+          row,
+          { gap: 6, alignSelf: 'stretch', maxWidth: 410, width: '100%', marginHorizontal: 'auto' },
+        ]}
+      >
+        {[10, 60, 600].map((step) => (
+          <View key={step} style={{ flex: 1, gap: 4 }}>
+            {[1, -1].map((sign) => {
+              const disabled = sign > 0 ? clash : left === 0;
+              const tint = sign > 0 ? '#79e6c9' : '#a3c6ff';
+              return (
+                <Button
+                  key={sign}
+                  accessibilityLabel={
+                    (sign > 0 ? 'Add ' : 'Subtract ') +
+                    (step === 10 ? '10 seconds' : step === 60 ? '1 minute' : '10 minutes')
+                  }
+                  disabled={disabled}
+                  onPress={() => adjust(step * sign)}
+                  style={[
+                    center,
+                    {
+                      backgroundColor: tint + '14',
+                      borderRadius: 12,
+                      opacity: disabled ? 0.45 : 1,
+                    },
+                  ]}
+                >
+                  <Label color={tint} weight="heavy" size={15}>
+                    {sign > 0 ? '+' : '−'}
+                    {step === 10 ? '10s' : step / 60 + 'm'}
+                  </Label>
+                </Button>
+              );
+            })}
+          </View>
+        ))}
+      </View>
     </View>
   );
 }
@@ -260,7 +305,8 @@ function ChecklistEditor({
         </View>
       ))}
       <Action
-        title="+ Add step"
+        title="Add step"
+        icon="plus"
         disabled={items.length >= 40}
         onPress={() => set([...items, { text: '', done: false }])}
       />
@@ -464,10 +510,12 @@ export function MissionCard({
   mission: m,
   showMember = true,
   workspace = false,
+  fullscreen = false,
 }: {
   mission: Mission;
   showMember?: boolean;
   workspace?: boolean;
+  fullscreen?: boolean;
 }) {
   const {
     roster,
@@ -507,6 +555,7 @@ export function MissionCard({
     members[0]?.kind === 'jail' &&
     members[0].stage === 'Jailbreak';
   const theme = palette[members[0]?.kind ?? 'hq'];
+  const { motion } = useSession();
   const paused = !!(m.pausedAt || m.local?.pausedAt);
   const details = plan ?? m.plan;
   const checked = checks[m.id] ?? [];
@@ -630,12 +679,8 @@ export function MissionCard({
   return (
     <View
       style={{
-        padding: 13,
-        gap: 8,
-        borderRadius: 18,
-        backgroundColor: theme.panel,
-        borderLeftColor: marker.color,
-        borderLeftWidth: 4,
+        gap: 12,
+        paddingTop: 4,
       }}
     >
       <View style={[row, { gap: 6 }]}>
@@ -662,7 +707,7 @@ export function MissionCard({
                   ? 'Case'
                   : 'Connected'
               : 'Demo'}
-          {m.minutes && !expired ? ' · ' + duration : ''}
+          {m.minutes && !expired && !m.startedAt ? ' · ' + duration : ''}
         </Label>
       </View>
       {!!title && (
@@ -702,7 +747,78 @@ export function MissionCard({
         </View>
       )}
       {m.active && phase === 'run' && !!m.minutes && !!m.startedAt && (
-        <Timer key={m.startedAt} mission={m} paused={paused} clash={clash} />
+        <Timer
+          fullscreen={fullscreen}
+          key={m.startedAt}
+          mission={m}
+          paused={paused}
+          clash={clash}
+        />
+      )}
+      {m.active && phase === 'run' && !editingSteps && (
+        <View style={row}>
+          {!m.startedAt ? (
+            available(m) &&
+            !clash && (
+              <View style={{ flex: 1 }}>
+                <Action
+                  primary
+                  disabled={blocked}
+                  title="Start mission"
+                  onPress={() => (plan ? changeLocal(m, { action: 'start' }) : startMission(m.id))}
+                />
+              </View>
+            )
+          ) : (
+            <>
+              {!expired && (!clash || !paused) && (
+                <Button
+                  style={[
+                    row,
+                    center,
+                    {
+                      flex: 1,
+                      minHeight: 50,
+                      borderRadius: 15,
+                      backgroundColor: paused ? colors.blue : '#304462',
+                    },
+                  ]}
+                  disabled={blocked || (paused && clash)}
+                  onPress={() =>
+                    !plan
+                      ? controlMission(m.id, paused ? 'resume' : 'pause')
+                      : changeLocal(m, { action: paused ? 'resume' : 'pause' })
+                  }
+                >
+                  <Icon
+                    name={paused ? 'play' : 'pause'}
+                    size={19}
+                    color={paused ? colors.ink : colors.paper}
+                  />
+                  <Label weight="heavy" color={paused ? colors.ink : colors.paper}>
+                    {paused ? 'Resume' : 'Pause'}
+                  </Label>
+                </Button>
+              )}
+              {!paused && (
+                <Button
+                  style={[
+                    row,
+                    center,
+                    { flex: 1.35, minHeight: 50, borderRadius: 15, backgroundColor: '#73e1c3' },
+                  ]}
+                  disabled={blocked}
+                  onPress={() => setPhase('help')}
+                >
+                  <Icon name="check" size={21} color={colors.ink} />
+                  <Label weight="heavy" color={colors.ink}>
+                    Finish
+                  </Label>
+                </Button>
+              )}
+            </>
+          )}
+        </View>
       )}
       {m.active &&
         phase === 'run' &&
@@ -719,15 +835,16 @@ export function MissionCard({
             }}
           />
         ) : (
-          <View style={row}>
-            <Label weight="bold" size={14} color={marker.color} style={{ flex: 1 }}>
-              Checklist{steps.length ? ' · ' + checked.length + ' of ' + steps.length : ''}
+          <Button
+            onPress={() => editSteps(true)}
+            style={[row, { borderTopWidth: 1, borderColor: colors.line, paddingTop: 6 }]}
+          >
+            <Icon name="missions" color={colors.blue} size={19} />
+            <Label weight="bold" size={15} style={{ flex: 1 }}>
+              {steps.length ? 'Checklist · ' + checked.length + '/' + steps.length : 'Add steps'}
             </Label>
-            <Action
-              title={steps.length ? 'Edit steps' : '+ Add steps'}
-              onPress={() => editSteps(true)}
-            />
-          </View>
+            <Icon name={steps.length ? 'pencil' : 'plus'} color={colors.blue} size={18} />
+          </Button>
         ))}
       {m.active &&
         !editingSteps &&
@@ -779,18 +896,29 @@ export function MissionCard({
         </>
       ) : phase === 'help' ? (
         <>
-          <Label weight="heavy">Did it help?</Label>
-          <View style={wrap}>
+          <View style={row}>
+            <Officer motion={motion} size={76} happy />
+            <View style={{ flex: 1, gap: 3 }}>
+              <Label color={colors.blue} weight="heavy" size={12}>
+                MISSION DEBRIEF
+              </Label>
+              <Label weight="heavy" size={20}>
+                Did it help?
+              </Label>
+            </View>
+          </View>
+          <View style={{ gap: 7 }}>
             {results.map((r) => (
               <Button
                 key={r.value}
                 style={[
                   row,
-                  center,
                   {
-                    gap: 5,
-                    borderRadius: 12,
-                    paddingHorizontal: 10,
+                    justifyContent: 'flex-start',
+                    gap: 10,
+                    borderRadius: 14,
+                    minHeight: 50,
+                    paddingHorizontal: 15,
                     backgroundColor: verdict[r.value].color + '18',
                   },
                 ]}
@@ -805,9 +933,10 @@ export function MissionCard({
                 }}
               >
                 <Icon size={17} color={verdict[r.value].color} name={verdict[r.value].icon} />
-                <Label weight="heavy" size={14} color={verdict[r.value].color}>
+                <Label weight="heavy" size={16} style={{ flex: 1 }} color={verdict[r.value].color}>
                   {r.label}
                 </Label>
+                <Icon name="right" color={verdict[r.value].color} size={16} />
               </Button>
             ))}
           </View>
@@ -911,45 +1040,26 @@ export function MissionCard({
               <Action title="View running timer" onPress={() => openMission(running.id)} />
             </View>
           )}
-          <View style={wrap}>
-            {!m.startedAt ? (
-              available(m) &&
-              !clash && (
-                <Action
-                  primary
-                  disabled={blocked || clash}
-                  title="Start"
-                  onPress={() => (plan ? changeLocal(m, { action: 'start' }) : startMission(m.id))}
-                />
-              )
-            ) : (
-              <>
-                {!paused && (
-                  <Action
-                    primary
-                    title="Finish"
-                    disabled={blocked}
-                    onPress={() => setPhase('help')}
-                  />
-                )}
-                {!expired && (!clash || !paused) && (
-                  <Action
-                    title={paused ? 'Resume' : 'Pause'}
-                    disabled={blocked || (paused && clash)}
-                    onPress={() =>
-                      !plan
-                        ? controlMission(m.id, paused ? 'resume' : 'pause')
-                        : changeLocal(m, { action: paused ? 'resume' : 'pause' })
-                    }
-                  />
-                )}
-              </>
-            )}
-            {plan && !m.startedAt ? (
-              <Action title="Edit" onPress={() => editPlan(plan)} />
-            ) : (
-              <Action title="Duplicate" onPress={copy} />
-            )}
+          <View
+            style={[
+              wrap,
+              {
+                justifyContent: 'space-between',
+                borderTopWidth: 1,
+                borderColor: colors.line,
+                paddingTop: 4,
+              },
+            ]}
+          >
+            <Button
+              style={[row, { gap: 6, paddingHorizontal: 6 }]}
+              onPress={plan && !m.startedAt ? () => editPlan(plan) : copy}
+            >
+              <Icon name={plan && !m.startedAt ? 'pencil' : 'copy'} size={17} color={colors.blue} />
+              <Label size={14} weight="bold" color={colors.blue}>
+                {plan && !m.startedAt ? 'Edit' : 'Duplicate'}
+              </Label>
+            </Button>
             {details && (
               <>
                 {phase === 'cancel' && (

@@ -1,3 +1,4 @@
+import { Icon } from '@/components/art/symbols';
 import { IdentityStrip } from './update-card';
 import { academyPortraitChoices, jailPortraitChoices } from '../jail/mission-state';
 import { useSession } from '../session';
@@ -96,11 +97,13 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
         }}
         style={[
           center,
-          { alignSelf: 'stretch', borderRadius: 14, backgroundColor: jail ? theme.accent : colors.gold },
+          row,
+          { alignSelf: 'stretch', gap: 5, borderRadius: 14, backgroundColor: jail ? theme.accent : colors.gold },
         ]}
       >
+        <Icon name="plus" size={20} color={colors.ink} />
         <Label weight="heavy" color={colors.ink}>
-          {jail ? '＋ Add suspect' : '＋ Add recruit'}
+          {jail ? 'Add suspect' : 'Add recruit'}
         </Label>
       </Button>
       {open && (

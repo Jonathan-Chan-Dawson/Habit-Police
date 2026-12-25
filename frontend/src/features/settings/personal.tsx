@@ -231,10 +231,71 @@ function Volume({
   );
 }
 
+export function SoundControls() {
+  const { preferences, prefer, cue } = useSession();
+  return (
+    <View style={{ gap: 10 }}>
+      <Volume
+        label="Sound effects"
+        color={colors.gold}
+        value={preferences.effects}
+        change={(effects) => prefer({ effects })}
+      />
+      <Button
+        disabled={!preferences.effects}
+        onPress={() => cue('clue')}
+        style={[center, { backgroundColor: '#131e31', borderRadius: 12 }]}
+      >
+        <Label weight="bold" color={preferences.effects ? colors.gold : colors.muted}>
+          Preview effect
+        </Label>
+      </Button>
+      <Volume
+        label="Music volume"
+        color={colors.blue}
+        value={preferences.musicVolume}
+        change={(musicVolume) => prefer({ musicVolume })}
+      />
+      <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
+        <Label weight="bold">HQ radio</Label>
+        <Label size={13} color={colors.muted}>
+          Mix · 3 longer tracks · ~6 min
+        </Label>
+      </View>
+      <View style={[row, { flexWrap: 'wrap', gap: 6 }]}>
+        {(
+          ['Stakeout', 'Lamplight', 'Mix', 'Footprints', 'Blue Hour', 'Pursuit', 'Off'] as const
+        ).map((radio) => {
+          const selected = preferences.radio === radio;
+          return (
+            <Button
+              key={radio}
+              silent
+              accessibilityState={{ selected }}
+              onPress={() => prefer({ radio })}
+              style={[
+                center,
+                {
+                  flexBasis: '30%',
+                  flexGrow: 1,
+                  borderRadius: 12,
+                  backgroundColor: selected ? colors.blue : '#131e31',
+                },
+              ]}
+            >
+              <Label weight="bold" size={14} color={selected ? colors.ink : colors.paper}>
+                {radio}
+              </Label>
+            </Button>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
 export function Settings() {
   const {
     connected,
-    cue,
     motion,
     still,
     setStill,
@@ -311,61 +372,7 @@ export function Settings() {
         <Label weight="heavy" color={colors.blue}>
           Sound & music
         </Label>
-        <Volume
-          label="Sound effects"
-          color={colors.gold}
-          value={preferences.effects}
-          change={(effects) => prefer({ effects })}
-        />
-        <Button
-          disabled={!preferences.effects}
-          onPress={() => cue('clue')}
-          style={[center, { backgroundColor: '#131e31', borderRadius: 12 }]}
-        >
-          <Label weight="bold" color={preferences.effects ? colors.gold : colors.muted}>
-            Preview effect
-          </Label>
-        </Button>
-        <Volume
-          label="Music volume"
-          color={colors.blue}
-          value={preferences.musicVolume}
-          change={(musicVolume) => prefer({ musicVolume })}
-        />
-        <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-          <Label weight="bold">HQ radio</Label>
-          <Label size={13} color={colors.muted}>
-            Mix · 3 longer tracks · ~6 min
-          </Label>
-        </View>
-        <View style={[row, { flexWrap: 'wrap', gap: 6 }]}>
-          {(
-            ['Stakeout', 'Lamplight', 'Mix', 'Footprints', 'Blue Hour', 'Pursuit', 'Off'] as const
-          ).map((radio) => {
-            const selected = preferences.radio === radio;
-            return (
-              <Button
-                key={radio}
-                silent
-                accessibilityState={{ selected }}
-                onPress={() => prefer({ radio })}
-                style={[
-                  center,
-                  {
-                    flexBasis: '30%',
-                    flexGrow: 1,
-                    borderRadius: 12,
-                    backgroundColor: selected ? colors.blue : '#131e31',
-                  },
-                ]}
-              >
-                <Label weight="bold" size={14} color={selected ? colors.ink : colors.paper}>
-                  {radio}
-                </Label>
-              </Button>
-            );
-          })}
-        </View>
+        <SoundControls />
       </View>
       <View style={card}>
         <Label weight="heavy" color={colors.blue}>

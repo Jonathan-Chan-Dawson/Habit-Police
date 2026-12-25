@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { SoundControls } from './settings/personal';
 import { DepartmentPreview } from './hq/headquarters';
 import { ContextPicker, ComposerPanel } from './hq/composer';
 import { Dispatch } from './dispatch/dispatch';
@@ -48,9 +50,15 @@ export function Panels() {
       : null;
   const { bottom, top } = useSafeAreaInsets();
   const panel = picker ? 'Chat style' : currentPanel;
+  const [immersive, focus] = useState(false);
+  const [sound, showSound] = useState(false);
+  const mission = panel === 'Mission';
+  // Keep the detective’s preferred view when reopening a running mission.
+  const fullscreen = mission && immersive;
   const editing = panel === 'Mission editor';
   function close() {
     cue('exit');
+    if (mission && sound) return showSound(false);
     if (picker) return setChoosingStyle(false);
     if (!editing) return setPanel(undefined);
     if (picking) return setPicking(false);
@@ -88,13 +96,16 @@ export function Panels() {
   const composer = picker || panel === 'Review send';
   const menu = panel === 'Menu';
   const dispatch = panel === 'Missions' || panel === 'Case History' || panel === 'Police Report';
-  const title = dispatch
-    ? 'Dispatch'
-    : panel === 'Review send'
-      ? 'Review report'
-      : panel === 'Context'
-        ? 'Attach context'
-        : panel;
+  const title =
+    mission && sound
+      ? 'Sound & music'
+      : dispatch
+        ? 'Dispatch'
+        : panel === 'Review send'
+          ? 'Review report'
+          : panel === 'Context'
+            ? 'Attach context'
+            : panel;
   const compact = dispatch && !expanded;
   const full = editing || (dispatch && !compact) || panel === 'Context';
   return (
@@ -104,8 +115,8 @@ export function Panels() {
         style={{
           flex: 1,
           justifyContent: wide || picker ? 'center' : 'flex-end',
-          paddingTop: top + 12,
-          paddingBottom: picker ? bottom + 12 : wide ? 12 : 0,
+          paddingTop: fullscreen ? 0 : top + 12,
+          paddingBottom: fullscreen ? 0 : picker ? bottom + 12 : wide ? 12 : 0,
           paddingHorizontal: picker ? 14 : 0,
           backgroundColor: '#060d1bc9',
         }}
@@ -126,13 +137,27 @@ export function Panels() {
               borderColor: '#344962',
               maxWidth: picker ? 410 : wide ? (full || panel === 'Mission' ? 590 : 440) : '100%',
               borderRadius: wide || picker ? 26 : 0,
-              height: full ? Math.min(height - top - 24, wide ? 710 : height * 0.9) : undefined,
+              height:
+                full && !editing
+                  ? Math.min(height - top - 24, wide ? 710 : height * 0.9)
+                  : undefined,
               borderTopLeftRadius: 26,
               borderTopRightRadius: 26,
               maxHeight: compact ? '85%' : '100%',
               paddingHorizontal: picker ? 12 : 18,
               paddingTop: 14,
               paddingBottom: picker ? 12 : bottom + 16,
+              ...(fullscreen
+                ? {
+                    height: '100%',
+                    maxWidth: '100%',
+                    paddingTop: top + 12,
+                    borderRadius: 0,
+                    borderTopLeftRadius: 0,
+                    borderTopRightRadius: 0,
+                    backgroundColor: '#152338',
+                  }
+                : {}),
             },
           ]}
         >
@@ -172,6 +197,24 @@ export function Panels() {
               </Label>
             </View>
 
+            {mission && !sound && (
+              <>
+                <Button
+                  accessibilityLabel="Mission sound settings"
+                  onPress={() => showSound(true)}
+                  style={[center, { width: 44 }]}
+                >
+                  <Icon name="sound" color={colors.blue} size={21} />
+                </Button>
+                <Button
+                  accessibilityLabel={fullscreen ? 'Exit full screen' : 'Full screen'}
+                  onPress={() => focus(!immersive)}
+                  style={[center, { width: 44 }]}
+                >
+                  <Icon name={fullscreen ? 'shrink' : 'enlarge'} color={colors.blue} size={20} />
+                </Button>
+              </>
+            )}
             {dispatch && (
               <Button
                 style={[row, { paddingHorizontal: 10, gap: 4 }]}
@@ -187,11 +230,18 @@ export function Panels() {
               </Button>
             )}
             <Button
-              style={[center, { width: 44, backgroundColor: '#293d59', borderRadius: 22 }]}
+              style={[center, { width: 44, backgroundColor: '#ff73851c', borderRadius: 22 }]}
               onPress={close}
-              accessibilityLabel={panel === 'Mission' ? 'Minimize' : 'Close'}
+              accessibilityLabel="Close"
+              accessibilityHint={
+                sound
+                  ? 'Return to mission'
+                  : panel === 'Mission'
+                    ? 'Close the workspace without stopping the mission'
+                    : undefined
+              }
             >
-              <Icon name={panel === 'Mission' ? 'down' : 'close'} />
+              <Icon name="close" color="#ff9aa9" />
             </Button>
           </View>
           {dispatch && (
@@ -206,18 +256,38 @@ export function Panels() {
           ) : (
             <ScrollView key={panel} keyboardShouldPersistTaps="handled">
               {panel === 'Mission' ? (
-                <View style={{ gap: 10 }}>
-                  {selected ? (
-                    <MissionCard key={selected.id} mission={selected} workspace />
-                  ) : (
-                    <Label>Mission unavailable</Label>
+                <View style={{ gap: 10, width: '100%', maxWidth: 550, alignSelf: 'center' }}>
+                  {sound && (
+                    <>
+                      <SoundControls />
+                      <Button
+                        style={[center, { backgroundColor: '#2b4161', borderRadius: 15 }]}
+                        onPress={() => showSound(false)}
+                      >
+                        <Label color={colors.blue} weight="heavy">
+                          Back to mission
+                        </Label>
+                      </Button>
+                    </>
                   )}
-                  <Button style={[row, center]} onPress={() => setPanel('Missions')}>
-                    <Icon name="missions" color={colors.blue} size={18} />
-                    <Label color={colors.blue} weight="bold">
-                      All missions
-                    </Label>
-                  </Button>
+                  <View style={{ display: sound ? 'none' : 'flex', gap: 10 }}>
+                    {selected ? (
+                      <MissionCard
+                        key={selected.id}
+                        mission={selected}
+                        workspace
+                        fullscreen={fullscreen}
+                      />
+                    ) : (
+                      <Label>Mission unavailable</Label>
+                    )}
+                    <Button style={[row, center]} onPress={() => setPanel('Missions')}>
+                      <Icon name="missions" color={colors.blue} size={18} />
+                      <Label color={colors.blue} weight="bold">
+                        All missions
+                      </Label>
+                    </Button>
+                  </View>
                 </View>
               ) : panel === 'Jail' || panel === 'Academy' ? (
                 <DepartmentPreview kind={panel === 'Jail' ? 'jail' : 'academy'} />

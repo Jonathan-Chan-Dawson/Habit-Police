@@ -10,6 +10,15 @@ export function timerLeft(start: string, minutes: number, offset: number, now = 
   const elapsed = Math.max(0, Math.floor((now - Date.parse(start)) / 1000));
   return Math.max(0, minutes * 60 + offset - elapsed);
 }
-export function timerStep(left: number) {
-  return left > 0 && left <= 15 ? 5 : left < 60 ? 15 : left <= 300 ? 60 : left <= 1800 ? 300 : 900;
+
+// A timer that has already expired extends from now. Never revive an old deadline.
+export function adjustedOffset(
+  start: string,
+  minutes: number,
+  offset: number,
+  now: number,
+  delta: number,
+) {
+  const elapsed = Math.max(0, Math.floor((now - Date.parse(start)) / 1000));
+  return elapsed + Math.max(0, timerLeft(start, minutes, offset, now) + delta) - minutes * 60;
 }

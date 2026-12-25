@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { connectedService, explain } from '../src/services/connected.ts';
 import { ApiError } from '../src/services/api.ts';
 import { createDemo } from '../src/services/demo.ts';
-import { clock, secondsLeft, timerLeft, timerStep } from '../src/services/timer.ts';
+import { clock, secondsLeft, timerLeft, adjustedOffset } from '../src/services/timer.ts';
 
 const uuid = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const stamp = '2026-12-21T12:10:00+00:00';
@@ -274,5 +274,10 @@ test('timer adjustments preserve real elapsed time and never create negative tim
   assert.equal(timerLeft(start, 2, 60, now), 105);
   assert.equal(timerLeft(start, 2, -60, now), 0);
   assert.equal(timerLeft(start, 1, 15, now), 0);
-  assert.deepEqual([10, 30, 120, 600, 3600].map(timerStep), [5, 15, 60, 300, 900]);
+  for (const delta of [10, 60, 600]) {
+    const extra = adjustedOffset(start, 1, 0, now, delta);
+    assert.equal(timerLeft(start, 1, extra, now), delta);
+    const less = adjustedOffset(start, 2, 0, now, -delta);
+    assert.equal(timerLeft(start, 2, less, now), Math.max(0, 45 - delta));
+  }
 });

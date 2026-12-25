@@ -11,11 +11,13 @@ import type { Plan, Guidance } from '@/services/precinct';
 
 export function Action({
   title,
+  icon,
   onPress,
   primary = false,
   disabled = false,
 }: {
   title: string;
+  icon?: React.ComponentProps<typeof Icon>['name'];
   onPress: () => void;
   primary?: boolean;
   disabled?: boolean;
@@ -26,6 +28,7 @@ export function Action({
       onPress={onPress}
       style={[
         center,
+        icon && row,
         {
           paddingHorizontal: 12,
           borderRadius: 14,
@@ -34,6 +37,7 @@ export function Action({
         },
       ]}
     >
+      {icon && <Icon name={icon} size={18} color={primary ? colors.ink : colors.blue} />}
       <Label weight="heavy" size={15} color={primary ? colors.ink : colors.blue}>
         {title}
       </Label>
@@ -76,7 +80,7 @@ export function MissionField({
       ref={ref}
       accessibilityLabel={label}
       placeholder={goal ? 'e.g. Read one page before bed' : label}
-      placeholderTextColor={colors.muted}
+      placeholderTextColor={goal ? '#806644' : colors.muted}
       value={value}
       onChangeText={change}
       multiline
@@ -90,7 +94,17 @@ export function MissionField({
       style={[
         fieldStyle,
         { textAlignVertical: 'top', lineHeight: 22 },
-        goal && { fontFamily: typeface.heavy, fontSize: 18, lineHeight: 24, minHeight: 76 },
+        goal && {
+          fontFamily: typeface.heavy,
+          fontSize: 20,
+          lineHeight: 26,
+          minHeight: 65,
+          color: '#23334b',
+          backgroundColor: '#fff0d3',
+          paddingHorizontal: 0,
+          paddingTop: 8,
+          borderRadius: 0,
+        },
         !!height && { height },
       ]}
     />
@@ -221,7 +235,13 @@ export function MissionEditor() {
     value: string,
     children: React.ReactNode,
   ) => (
-    <View style={{ borderTopWidth: 1, borderColor: colors.line }}>
+    <View
+      style={{
+        borderRadius: 15,
+        paddingHorizontal: 10,
+        backgroundColor: icon === 'ask' ? '#332f50' : '#233650',
+      }}
+    >
       <Button
         accessibilityState={{ expanded: open === title }}
         accessibilityLabel={title}
@@ -230,7 +250,7 @@ export function MissionEditor() {
         }}
         style={[row, { minHeight: 51, gap: 8 }]}
       >
-        <Icon name={icon} color={colors.blue} size={19} />
+        <Icon name={icon} color={icon === 'ask' ? '#d2b6ff' : '#7ae3cb'} size={19} />
         <Label weight="heavy" size={16}>
           {title}
         </Label>
@@ -242,13 +262,17 @@ export function MissionEditor() {
         >
           {value}
         </Label>
-        <Icon name={open === title ? 'up' : 'down'} size={15} color={colors.muted} />
+        <Icon
+          name={open === title ? 'up' : title === 'Checklist' && !p.steps.length ? 'plus' : 'down'}
+          size={18}
+          color={colors.blue}
+        />
       </Button>
       {open === title && <View style={{ gap: 9, paddingBottom: 14 }}>{children}</View>}
     </View>
   );
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flexShrink: 1 }}>
       {discard && (
         <ConfirmDialog
           title="Discard this draft?"
@@ -263,20 +287,39 @@ export function MissionEditor() {
           }}
         />
       )}
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 12 }}>
-        <View style={[row, { justifyContent: 'space-between', minHeight: 44 }]}>
-          <Label weight="heavy" style={{ flexShrink: 1 }} color={colors.paper} size={18}>
-            Your objective
-          </Label>
-          {!!p.objective.trim() && !proposal && !reviewing && (
-            <Button onPress={() => show(!preview)}>
-              <Label weight="bold" size={14} color={colors.blue}>
-                {preview ? 'Keep original' : 'Make smaller'}
-              </Label>
-            </Button>
-          )}
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={{ paddingBottom: 10, gap: 5 }}
+      >
+        <View
+          style={{
+            borderRadius: 17,
+            paddingHorizontal: 14,
+            paddingBottom: 4,
+            borderBottomWidth: 4,
+            borderColor: '#dfae63',
+            backgroundColor: '#fff0d3',
+            overflow: 'hidden',
+          }}
+        >
+          <View
+            style={[row, { borderBottomWidth: 1, borderColor: '#dbc79f', minHeight: 44, gap: 6 }]}
+          >
+            <Icon name="target" size={18} color="#904811" />
+            <Label weight="heavy" style={{ flex: 1, letterSpacing: 1 }} color="#904811" size={12}>
+              OBJECTIVE
+            </Label>
+            {!!p.objective.trim() && !proposal && !reviewing && (
+              <Button onPress={() => show(!preview)}>
+                <Label weight="bold" size={14} color="#375687">
+                  {preview ? 'Keep original' : 'Make smaller'}
+                </Label>
+              </Button>
+            )}
+          </View>
+          {input('Mission objective', p.objective, (objective) => update({ objective }), true)}
         </View>
-        {input('Mission objective', p.objective, (objective) => update({ objective }), true)}
         {!connected && (
           <Label size={13} color={colors.gold}>
             Demo · Session only
@@ -284,9 +327,9 @@ export function MissionEditor() {
         )}
         {askBean &&
           section(
-            'Help me plan with Bean',
+            'Plan with Bean',
             'ask',
-            'AI',
+            p.objective ? 'Revise' : 'AI',
             <>
               {input(
                 'e.g. Two short steps, no timer',
@@ -364,14 +407,14 @@ export function MissionEditor() {
           </View>
         )}
         <Button
-          style={[row, { minHeight: 60 }]}
+          style={[row, { minHeight: 46, paddingHorizontal: 10 }]}
           accessibilityLabel="Choose people"
           disabled={reviewing || !!proposal}
           onPress={() => setPicking(true)}
         >
-          <Icon name="profile" size={19} color={colors.blue} />
+          <Icon name="profile" size={19} color={colors.gold} />
           <Label weight="heavy" style={{ flex: 1 }}>
-            Who’s involved?
+            Team
           </Label>
           {!p.people.length && (
             <Label color={colors.blue} size={14}>
@@ -383,12 +426,16 @@ export function MissionEditor() {
               Edit · {p.people.length}
             </Label>
           )}
-          <Icon name="right" size={15} color={colors.blue} />
+          <Icon name={p.people.length ? 'pencil' : 'plus'} size={19} color={colors.blue} />
         </Button>
         {connected && (
-          <Label size={13} color={colors.muted} style={{ marginBottom: 8 }}>
+          <Label
+            size={13}
+            color={colors.muted}
+            style={{ marginTop: -10, paddingLeft: 10, marginBottom: 2 }}
+          >
             {!p.people.length
-              ? 'Personal mission · Add a character for credit.'
+              ? 'Link a character to earn progress.'
               : roster.some(
                     (m) => m.id === p.people[0].id && m.kind === 'jail' && m.stage === 'Jailbreak',
                   )
@@ -426,18 +473,29 @@ export function MissionEditor() {
               </Button>
             );
           })}
-        </View>{' '}
+        </View>
         {p.people.length > 1 && (
           <Label style={{ marginBottom: 10 }} size={13} color={colors.muted}>
             Tap a character to make them primary.
           </Label>
         )}
-        <View style={{ gap: 6, marginVertical: 10 }}>
-          <View style={[row, { justifyContent: 'space-between' }]}>
-            <Label weight="heavy">Focus timer</Label>
+        <View
+          style={{
+            gap: 4,
+            backgroundColor: '#15243b',
+            borderRadius: 16,
+            paddingHorizontal: 10,
+            paddingBottom: 10,
+          }}
+        >
+          <View style={row}>
+            <Icon name="history" size={19} color="#7ae3cb" />
+            <Label weight="heavy" style={{ flex: 1 }}>
+              Focus timer
+            </Label>
             <Button style={row} onPress={() => setOpen(open === 'Custom' ? '' : 'Custom')}>
               <Label size={14} color={colors.blue} weight="bold">
-                {p.minutes ? p.minutes + ' min' : 'Untimed'} · Custom
+                {[0, 2, 5, 15, 25].includes(p.minutes) ? 'Custom' : p.minutes + ' min'}
               </Label>
               <Icon name={open === 'Custom' ? 'up' : 'down'} color={colors.blue} size={14} />
             </Button>
@@ -539,14 +597,15 @@ export function MissionEditor() {
             ))}
             <Action
               disabled={p.steps.length >= 40}
-              title="+ Add step"
+              title="Add step"
+              icon="plus"
               onPress={() => update({ steps: [...p.steps, ''] })}
             />
           </>,
         )}
         <Button
           accessibilityState={{ expanded: advanced }}
-          style={[row, { minHeight: 52, borderTopWidth: 1, borderColor: colors.line }]}
+          style={[row, { minHeight: 46, paddingHorizontal: 10 }]}
           onPress={() => expand(!advanced)}
         >
           <Icon name="settings" color={colors.blue} size={19} />
