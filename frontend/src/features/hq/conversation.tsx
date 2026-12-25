@@ -1,3 +1,5 @@
+import { Image } from 'expo-image';
+import { scenes } from './opening';
 import { CasePortrait } from '../characters/identity';
 import { Pondering, ThinkingNotes } from './thinking';
 import { reportLabel } from '@/services/precinct';
@@ -828,7 +830,9 @@ export function Conversation({ height }: { height?: number }) {
               {!offer && proposed && (
                 <View
                   style={{ gap: 10 }}
-                  onLayout={({ nativeEvent }) => { briefTop.current = nativeEvent.layout.y; }}
+                  onLayout={({ nativeEvent }) => {
+                    briefTop.current = nativeEvent.layout.y;
+                  }}
                 >
                   <MissionBrief
                     plan={proposed}
@@ -950,7 +954,16 @@ export function Conversation({ height }: { height?: number }) {
                         }
                       : {})}
                   >
-                    <Icon name="search" size={19} color="#88450b" />
+                    {findings.length > 1 && (!proposed || expandClues) ? (
+                      <Image
+                        source={scenes.desk.image()}
+                        accessible={false}
+                        contentPosition={{ top: '69%' }}
+                        style={{ width: 34, height: 34, borderRadius: 10 }}
+                      />
+                    ) : (
+                      <Icon name="search" size={19} color="#88450b" />
+                    )}
                     <Label weight="heavy" size={17} color="#172b45" style={{ flex: 1 }}>
                       Case findings
                     </Label>

@@ -8,6 +8,7 @@ import { colors, palette } from '@/constants/precinct';
 import { planFor } from '@/services/attempt';
 import { sensitive, sharedClues } from '@/services/guidance';
 import { recordDay, reportLabel, type Member, type Report } from '@/services/precinct';
+import { rememberVisitor } from './opening';
 import { useSession } from '../session';
 import type { Officer } from '@/components/art/officer';
 import { Portrait } from '@/components/art/portrait';
@@ -160,6 +161,7 @@ export function useVisitors() {
     onDuty,
     data,
     preferences,
+    chatOwner,
     featured,
     panel,
     reply,
@@ -678,6 +680,7 @@ export function useVisitors() {
     spot: entrances.indexOf(entrance) % 4,
     callback: !!lastChoice,
     enter: () => {
+      if (!previewEntrance) rememberVisitor(chatOwner, guest.portrait);
       step('arrival');
       cue(
         link || trail

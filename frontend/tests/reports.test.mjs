@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { connectedService, Unconfirmed, explain } from '../src/services/connected.ts';
 import { ApiError, NetworkError } from '../src/services/api.ts';
+import { pickScene, rememberOpening, nextOpening } from '../src/features/hq/opening.ts';
 import { demo } from '../src/services/demo.ts';
 import { userToken } from '../src/services/auth.ts';
 import { leadSchema, mapResult } from '../src/services/wire.ts';
@@ -379,4 +380,41 @@ test('a roster member created from chat has no sighting dates before their first
     last_seen: null,
   });
   assert.equal(lead.last_seen, null);
+});
+
+test('welcome art gives new detectives the chase, protects a breakout and retires stale callbacks', async (t) => {
+  const saved = new Map();
+  const original = { getItem: storage.getItem, setItem: storage.setItem, removeItem: storage.removeItem };
+  storage.getItem = async key => saved.get(key);
+  storage.setItem = async (key, value) => saved.set(key, value);
+  storage.removeItem = async key => saved.delete(key);
+  t.after(() => Object.assign(storage, original));
+  const update = event => [{ event, member: { portrait: 'later', name: 'Private' } }];
+  await rememberOpening('a', update('jailbreak'));
+  await rememberOpening('a', [], 'dawn', 'mission');
+  assert.equal(await nextOpening('a','Christmas'), 'donut');
+  assert.equal(await nextOpening('b','Off'), 'donut');
+  assert.equal(await nextOpening('a','Off'), 'breakout');
+  assert.equal(saved.has('habit-police:opening:a'), false);
+  await rememberOpening('a', update('jailbreak'));
+  await rememberOpening('a', update('contained'));
+  assert.equal(await nextOpening('a','Off'), 'capture');
+  await rememberOpening('a', update('rank_up'));
+  assert.equal(await nextOpening('a','Off'), 'academy');
+  await rememberOpening('a', update('closed'));
+  assert.equal(await nextOpening('a','Off'), 'parade');
+  await rememberOpening('a', [], 'dawn', 'mission');
+  assert.equal(await nextOpening('a','Off'), 'dawn');
+  saved.set('habit-police:opening:a', JSON.stringify({scene:'parade', priority:1, at:Date.now()}));
+  assert.notEqual(await nextOpening('a','Off'), 'parade');
+  saved.set('habit-police:opening:a', JSON.stringify({scene:'breakout', at:0}));
+  assert.notEqual(await nextOpening('a','Off'), 'breakout');
+  assert.ok(!JSON.stringify([...saved]).includes('Private'));
+  for (const last of ['donut','snooze','laundry','winter','night','dawn','ufo','reverse']) {
+    for (const roll of [0.01,0.08,0.3,0.75]) {
+      assert.notEqual(pickScene(last, undefined, 'Christmas', 21, roll), last);
+    }
+  }
+  assert.ok(['ufo','reverse'].includes(pickScene('donut',undefined,'Off',12,0.069)));
+  assert.equal(pickScene('donut',undefined,'Off',7,0.07),'dawn');
 });

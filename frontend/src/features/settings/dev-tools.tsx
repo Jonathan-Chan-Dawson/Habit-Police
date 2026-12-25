@@ -1,3 +1,4 @@
+import { collection } from '../hq/opening';
 import { entrances } from '../hq/visitors';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
@@ -76,6 +77,7 @@ export function DevTools() {
     setTestDays,
     reload,
   } = useSession();
+  const [gallery, showGallery] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [reset, confirm] = useState(false);
@@ -232,6 +234,42 @@ export function DevTools() {
           </Button>
         ))}
       </View>
+      <Button
+        onPress={() => showGallery(!gallery)}
+        accessibilityState={{ expanded: gallery }}
+        style={row}
+      >
+        <Label weight="heavy">Welcome scenes</Label>
+        <Icon name={gallery ? 'up' : 'down'} size={16} color={colors.blue} />
+      </Button>
+      {gallery &&
+        Object.entries(collection).map(([category, ids]) => (
+          <View key={category} style={{ gap: 5 }}>
+            <Label size={13} color={colors.muted}>
+              {category}
+            </Label>
+            <View style={[row, { flexWrap: 'wrap', gap: 6 }]}>
+              {ids.map((scene) => (
+                <Button
+                  key={scene}
+                  disabled={locked}
+                  style={[
+                    center,
+                    { backgroundColor: '#ffffff0e', borderRadius: 12, paddingHorizontal: 10 },
+                  ]}
+                  onPress={() => {
+                    setPanel(undefined);
+                    router.push({ pathname: '/welcome', params: { scene } });
+                  }}
+                >
+                  <Label weight="bold" color={colors.blue}>
+                    {scene[0].toUpperCase() + scene.slice(1)}
+                  </Label>
+                </Button>
+              ))}
+            </View>
+          </View>
+        ))}
       <Label weight="heavy">Test reports</Label>
       <View style={[row, { flexWrap: 'wrap', gap: 6 }]}>
         {examples.map(([name, text]) => (

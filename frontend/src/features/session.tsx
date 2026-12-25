@@ -87,6 +87,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     backToChat.current = picker && (panel === 'Conversation' || panel === 'Bean chat');
     changePanel(next);
   }
+  const [preferencesReady, setPreferencesReady] = useState(false);
   const [preferences, setPreferences] = useState<Preferences>({ ...defaults, radio: 'Off' });
   const { still, suggestions } = preferences;
   const [systemStill, setSystemStill] = useState(true);
@@ -382,7 +383,11 @@ function useSessionState(service: PrecinctService, owner: string) {
   }, []);
   useEffect(() => {
     let current = true;
-    loadPreferences(owner).then((saved) => current && setPreferences(saved));
+    loadPreferences(owner).then((saved) => {
+      if (!current) return;
+      setPreferences(saved);
+      setPreferencesReady(true);
+    });
     return () => {
       current = false;
     };
@@ -453,7 +458,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const { cases } = service;
   function showDiscovery(member: Member) {
     cue(member.kind === 'academy' ? 'promotion' : 'badge');
-    rememberOpening(chatOwner, [], member.kind === 'academy' ? 'academy' : 'desk');
+    rememberOpening(chatOwner, [], member.kind === 'academy' ? 'dawn' : 'desk');
     encounters.signal('arrival', member.id);
     setReveal(member);
     router.navigate('/');
@@ -496,8 +501,10 @@ function useSessionState(service: PrecinctService, owner: string) {
         ],
       });
       setDiscovered((old) => ({ ...old, [leadId]: member }));
-      if (panel === 'Reaction') cue(member.kind === 'academy' ? 'promotion' : 'badge');
-      else showDiscovery(member);
+      if (panel === 'Reaction') {
+        rememberOpening(chatOwner, [], member.kind === 'academy' ? 'dawn' : 'desk');
+        cue(member.kind === 'academy' ? 'promotion' : 'badge');
+      } else showDiscovery(member);
     });
   const dismiss = (leadId: string) =>
     act(leadId, async () => {
@@ -553,7 +560,7 @@ function useSessionState(service: PrecinctService, owner: string) {
           ...(data?.missions.map((m) => (m.id === id ? { ...m, active: false, result } : m)) ?? []),
         ],
       });
-      rememberOpening(chatOwner, updates, result === 'worked' ? 'parade' : undefined);
+      rememberOpening(chatOwner, updates, result === 'worked' ? 'dawn' : undefined, 'mission');
       cue(progressCue(updates) ?? (result === 'worked' ? 'worked' : 'tick'));
       if (panel === 'Mission') setPanel('Missions');
       encounters.signal(result === 'worked' ? 'win' : 'retry', mission.memberId);
@@ -591,7 +598,7 @@ function useSessionState(service: PrecinctService, owner: string) {
               : 'reply'),
       );
     if (!response.flagged && response.counted !== false) {
-      rememberOpening(chatOwner, response.updates, response.leads.length ? 'desk' : undefined);
+      rememberOpening(chatOwner, response.updates);
       const member =
         response.updates[0]?.member ??
         (members ?? data?.members)?.find((m) => response.habits.some((h) => h.leadId === m.leadId));
@@ -842,7 +849,8 @@ function useSessionState(service: PrecinctService, owner: string) {
     setPanel,
     still,
     setStill: (value: boolean) => prefer({ still: value }),
-    motion: !still && !systemStill,
+    preferencesReady,
+    motion: preferencesReady && !still && !systemStill,
     suggestions,
     setSuggestions: (value: boolean) => prefer({ suggestions: value }),
     preferences,

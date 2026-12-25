@@ -10,13 +10,12 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Officer } from '@/components/art/officer';
 import { colors, typeface } from '@/constants/precinct';
 import { useSession } from '@/features/session';
 import { currentSeason } from '@/services/preferences';
-import { scenes, pickScene, takeOpening } from '@/features/hq/opening';
+import { scenes, isScene, nextOpening, type Scene } from '@/features/hq/opening';
 
 const reactions = ['startled', 'shades', 'disguise', 'laugh', 'wink'] as const;
 const holidayLines: Record<string, string> = {
@@ -29,19 +28,37 @@ const holidayLines: Record<string, string> = {
 export default function LandingScreen() {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const { motion, preferences, cue, chatOwner, hqBean, launching, setLaunching, data, error } =
-    useSession();
+  const {
+    motion,
+    preferences,
+    preferencesReady,
+    cue,
+    chatOwner,
+    hqBean,
+    launching,
+    setLaunching,
+    data,
+    error,
+  } = useSession();
   const { scene } = useGlobalSearchParams();
-  const [randomScene] = useState<keyof typeof scenes>(pickScene);
-  const [callback, setCallback] = useState<keyof typeof scenes>();
-  const requested =
-    typeof scene === 'string' && Object.hasOwn(scenes, scene)
-      ? (scene as keyof typeof scenes)
-      : undefined;
-  const portrait = width < height || !!requested;
+  const season = currentSeason(preferences.season);
+  const requested = isScene(scene) ? scene : undefined;
+  const [opening, setOpening] = useState<Scene>();
+  const selection = useRef<Promise<Scene> | null>(null);
   useEffect(() => {
-    if (launching && portrait && !requested) void takeOpening(chatOwner).then(setCallback);
-  }, [chatOwner, launching, portrait, requested]);
+    if (!preferencesReady || requested) return;
+    // Share one draw across React effect replays. Developer previews never consume a callback.
+    selection.current ??= launching
+      ? nextOpening(chatOwner, season)
+      : Promise.resolve('donut' as const);
+    let active = true;
+    selection.current.then((value) => {
+      if (active) setOpening(value);
+    });
+    return () => {
+      active = false;
+    };
+  }, [chatOwner, launching, preferencesReady, requested, season]);
   const [variant] = useState(() => Math.floor(Math.random() * 3));
   const [drift] = useState(() => new Animated.Value(0));
   const [flight] = useState(() => new Animated.ValueXY());
@@ -53,7 +70,7 @@ export default function LandingScreen() {
   const [skip, setSkip] = useState(false);
   useEffect(() => {
     // Load HQ concurrently. A stalled network must not trap anyone behind the artwork.
-    const intro = setTimeout(() => finishIntro(true), requested ? 2800 : 1350);
+    const intro = setTimeout(() => finishIntro(true), requested ? 2800 : 1200);
     const limit = setTimeout(() => setSlow(true), 4500);
     return () => {
       clearTimeout(intro);
@@ -89,6 +106,7 @@ export default function LandingScreen() {
       transition.start(({ finished }) => {
         if (!finished) return;
         if (launching) setLaunching(false);
+        else if (requested && router.canGoBack()) router.back();
         else router.replace('/');
       });
     };
@@ -119,20 +137,32 @@ export default function LandingScreen() {
       clearTimeout(fallback);
       transition?.stop();
     };
-  }, [ready, motion, skip, opacity, launching, setLaunching, flight, zoom, hqBean, error, height]);
+  }, [
+    ready,
+    motion,
+    skip,
+    opacity,
+    launching,
+    setLaunching,
+    flight,
+    zoom,
+    hqBean,
+    error,
+    height,
+    requested,
+  ]);
   const [taps, setTaps] = useState(0);
-  const season = currentSeason(preferences.season);
   const playful = preferences.humor !== 'Off';
   const index = (taps - 1) % reactions.length;
-  const id = portrait ? (requested ?? callback ?? randomScene) : 'donut';
+  const id = requested ?? opening;
+  if (!id || !preferencesReady) return <View style={[StyleSheet.absoluteFill, styles.screen]} />;
+  const portrait = width < height || !!requested || id !== 'donut';
   const art = scenes[id];
   const rare = id === 'ufo';
   const alarm = id === 'escape' || id === 'breakout';
-  const wall = id === 'capture' || id === 'escape' || id === 'academy' || id === 'night';
-  const clouds = id === 'parade' || id === 'laundry';
   // Keep the chase below the logo on phones and beside it on wide displays.
   // Reserve sky above the action, including space for the notch on native phones.
-  const crop = width >= height ? 0 : Math.max(0, Math.min(width, height) * 1.9 - height);
+  const crop = width / height > 0.63 ? 0 : Math.max(0, Math.min(width, height) * 1.9 - height);
   const size = Math.round(
     Math.min(
       portrait
@@ -157,195 +187,192 @@ export default function LandingScreen() {
       style={[
         StyleSheet.absoluteFill,
         styles.screen,
-        requested && width >= height
-          ? { width: height * 0.53, left: (width - height * 0.53) / 2, right: undefined }
-          : null,
+
         { opacity: opacity.interpolate({ inputRange: [0, 0.32, 1], outputRange: [0, 1, 1] }) },
       ]}
       accessibilityViewIsModal
     >
-      <Image
-        source={portrait ? art.image : require('@/assets/images/chase-wide.webp')}
-        style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
-        contentFit="cover"
-        accessibilityLabel={art.alt}
-      />
-      {portrait && (wall || clouds) && (
-        <View
-          pointerEvents="none"
-          style={{ position: 'absolute', top: 0, width: '100%', height: '40%' }}
-        >
-          <Svg width="100%" height="100%" viewBox="0 0 400 320" preserveAspectRatio="none">
-            {wall ? (
-              Array.from({ length: 9 }, (_, i) => (
-                <Path
-                  key={i}
-                  d={
-                    i % 2
-                      ? 'M0 0H400 M40 0v36 M120 0v36 M200 0v36 M280 0v36 M360 0v36'
-                      : 'M0 0H400 M80 0v36 M160 0v36 M240 0v36 M320 0v36'
-                  }
-                  transform={'translate(0 ' + i * 36 + ')'}
-                  stroke={alarm ? '#b6769b' : '#748dc8'}
-                  strokeWidth={2}
-                  opacity={0.18 - i * 0.018}
-                />
-              ))
-            ) : (
-              <Path
-                fill="#2451bc"
-                opacity={0.32}
-                d="M0 40Q34 33 42 60Q63 54 69 72L110 86Q35 78 0 89Z M400 98Q365 96 360 124Q331 113 324 141L283 150Q359 139 400 152Z M0 201Q18 198 26 212Q56 204 62 232L104 243L0 247Z"
-              />
-            )}
-          </Svg>
-        </View>
-      )}
-      {motion &&
-        [0, 1, 2, 3].map((i) => (
-          <Animated.View
-            key={i}
-            aria-hidden
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              left: i % 2 ? '80%' : '13%',
-              top: i < 2 ? '31%' : '21%',
-              opacity: drift.interpolate({
-                inputRange: [0, 0.3, 0.7, 1],
-                outputRange: [0, 0.95, 0.8, 0],
-              }),
-              transform: [
-                {
-                  translateY: drift.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [16, -36 - i * 9],
-                  }),
-                },
-                {
-                  translateX: drift.interpolate({
-                    inputRange: [0, 1],
-                    outputRange: [0, i % 2 ? 18 : -18],
-                  }),
-                },
-              ],
-            }}
-          >
-            {id === 'laundry' ? (
-              <View
-                style={{
-                  width: 12 + i * 3,
-                  height: 12 + i * 3,
-                  borderRadius: 12,
-                  borderWidth: 1.5,
-                  borderColor: '#acf2ff',
-                  backgroundColor: '#85bbff40',
-                }}
-              />
-            ) : (
-              <Text
-                accessible={false}
-                style={{
-                  color: alarm
-                    ? '#ff7868'
-                    : rare
-                      ? '#8dffef'
-                      : id === 'snooze'
-                        ? '#d7ebff'
-                        : colors.gold,
-                  fontSize: 13 + i * 3,
-                  fontFamily: typeface.heavy,
-                }}
-              >
-                {id === 'snooze' || id === 'night' || id === 'capture' ? 'z' : '✦'}
-              </Text>
-            )}
-          </Animated.View>
-        ))}
-      <Pressable
-        style={StyleSheet.absoluteFill}
-        accessibilityRole="button"
-        accessibilityLabel="Skip intro"
-        onPress={() => setSkip(true)}
-      />
-      <SafeAreaView style={styles.stage} pointerEvents="box-none">
-        <View
-          pointerEvents="box-none"
-          style={{
-            alignItems: 'center',
-            paddingTop: height * (rare ? 0.008 : portrait ? 0.025 : 0.055),
-          }}
-        >
-          <Animated.View
-            ref={source}
-            collapsable={false}
-            style={{
-              zIndex: ready ? 1 : 0,
-              transform: [...flight.getTranslateTransform(), { scale: zoom }],
-            }}
-          >
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Tap Officer Bean for a radio update"
-              onPress={() => {
-                setTaps((n) => n + 1);
-                cue('bean');
-              }}
-              style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.94 : 1 }] })}
-            >
-              <View nativeID={motion ? 'precinct-bean' : undefined}>
-                <Officer
-                  size={size}
-                  motion={motion}
-                  season={season}
-                  happy
-                  reaction={
-                    taps ? reactions[index] : (rare || alarm) && playful ? 'startled' : undefined
-                  }
-                />
-              </View>
-            </Pressable>
-          </Animated.View>
-          <Animated.View
-            pointerEvents="none"
-            style={{ opacity, marginTop: -size * 0.035, transform: [{ rotate: '-4deg' }] }}
-          >
-            {['HABIT', 'POLICE'].map((word, i) => (
-              <Text
-                key={word}
-                nativeID={i ? 'title-police' : 'title-habit'}
-                maxFontSizeMultiplier={1}
-                style={[
-                  styles.title,
+      <View
+        style={[
+          styles.screen,
+          portrait && width / height > 0.63 ? { width: height * 0.53, alignSelf: 'center' } : null,
+        ]}
+      >
+        <Image
+          source={portrait ? art.image() : require('@/assets/images/openings/everyday/wide.webp')}
+          style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
+          contentFit="cover"
+          accessibilityLabel={art.alt}
+        />
+        {motion &&
+          [0, 1, 2, 3].map((i) => (
+            <Animated.View
+              key={i}
+              aria-hidden
+              pointerEvents="none"
+              style={{
+                position: 'absolute',
+                left: i % 2 ? '80%' : '13%',
+                top: i < 2 ? '31%' : '21%',
+                opacity: drift.interpolate({
+                  inputRange: [0, 0.3, 0.7, 1],
+                  outputRange: [0, 0.95, 0.8, 0],
+                }),
+                transform: [
                   {
-                    fontSize: title,
-                    lineHeight: title * 0.86,
-                    letterSpacing: -title * 0.045,
-                    color: i ? colors.gold : colors.paper,
+                    translateY: drift.interpolate({
+                      inputRange: [0, 1],
+                      outputRange:
+                        id === 'winter' || id === 'night' ? [-24, 56 + i * 9] : [16, -36 - i * 9],
+                    }),
                   },
-                ]}
-              >
-                {word}
-              </Text>
-            ))}
-          </Animated.View>
-        </View>
-        <Animated.View
-          pointerEvents="none"
-          style={[
-            styles.entry,
-            { opacity, paddingBottom: Math.max(14, height * (portrait ? 0.09 : 0.13)) },
-          ]}
-        >
-          <Text
-            accessibilityLiveRegion="polite"
-            style={[styles.line, { fontSize: height < 680 ? 15 : 17 }]}
+                  {
+                    translateX: drift.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [0, i % 2 ? 18 : -18],
+                    }),
+                  },
+                ],
+              }}
+            >
+              {id === 'laundry' ? (
+                <View
+                  style={{
+                    width: 12 + i * 3,
+                    height: 12 + i * 3,
+                    borderRadius: 12,
+                    borderWidth: 1.5,
+                    borderColor: '#acf2ff',
+                    backgroundColor: '#85bbff40',
+                  }}
+                />
+              ) : (
+                <Text
+                  accessible={false}
+                  style={{
+                    color: alarm
+                      ? '#ff7868'
+                      : rare
+                        ? '#8dffef'
+                        : id === 'winter' || id === 'night' || id === 'snooze'
+                          ? '#d7ebff'
+                          : colors.gold,
+                    fontSize: 13 + i * 3,
+                    fontFamily: typeface.heavy,
+                  }}
+                >
+                  {id === 'winter'
+                    ? '❄'
+                    : id === 'night'
+                      ? '╱'
+                      : id === 'snooze' || id === 'capture'
+                        ? 'z'
+                        : '✦'}
+                </Text>
+              )}
+            </Animated.View>
+          ))}
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          accessibilityRole="button"
+          accessibilityLabel="Skip intro"
+          onPress={() => setSkip(true)}
+        />
+        <SafeAreaView style={styles.stage} pointerEvents="box-none">
+          <View
+            pointerEvents="box-none"
+            style={{
+              alignItems: 'center',
+              paddingTop: height * (rare ? 0.008 : portrait ? 0.025 : 0.055),
+            }}
           >
-            {line}
-          </Text>
-          {!data && !error && introDone && <Text style={styles.status}>Opening HQ…</Text>}
-        </Animated.View>
-      </SafeAreaView>
+            <Animated.View
+              ref={source}
+              collapsable={false}
+              style={{
+                zIndex: ready ? 1 : 0,
+                transform: [...flight.getTranslateTransform(), { scale: zoom }],
+              }}
+            >
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Tap Officer Bean for a radio update"
+                onPress={() => {
+                  setTaps((n) => n + 1);
+                  cue('bean');
+                }}
+                style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.94 : 1 }] })}
+              >
+                <View nativeID={motion ? 'precinct-bean' : undefined}>
+                  <Officer
+                    size={size}
+                    motion={motion}
+                    season={season}
+                    happy
+                    reaction={
+                      !playful
+                        ? undefined
+                        : taps
+                          ? reactions[index]
+                          : id === 'reverse'
+                            ? 'disguise'
+                            : id === 'academy' || id === 'parade'
+                              ? 'wink'
+                              : rare || alarm
+                                ? 'startled'
+                                : undefined
+                    }
+                  />
+                </View>
+              </Pressable>
+            </Animated.View>
+            <Animated.View
+              pointerEvents="none"
+              style={{ opacity, marginTop: -size * 0.035, transform: [{ rotate: '-4deg' }] }}
+            >
+              {['HABIT', 'POLICE'].map((word, i) => (
+                <Text
+                  key={word}
+                  nativeID={i ? 'title-police' : 'title-habit'}
+                  maxFontSizeMultiplier={1}
+                  style={[
+                    styles.title,
+                    {
+                      fontSize: title,
+                      lineHeight: title * 0.86,
+                      letterSpacing: -title * 0.045,
+                      color: i ? colors.gold : colors.paper,
+                    },
+                  ]}
+                >
+                  {word}
+                </Text>
+              ))}
+            </Animated.View>
+          </View>
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.entry,
+              {
+                opacity,
+                paddingBottom: Math.max(
+                  14,
+                  height * (portrait ? 0.08 : 0.13) - insets.bottom * 0.6,
+                ),
+              },
+            ]}
+          >
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[styles.line, { fontSize: height < 680 ? 15 : 17 }]}
+            >
+              {line}
+            </Text>
+            {!data && !error && introDone && <Text style={styles.status}>Opening HQ…</Text>}
+          </Animated.View>
+        </SafeAreaView>
+      </View>
     </Animated.View>
   );
 }
@@ -358,7 +385,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
     paddingHorizontal: 12,
-    backgroundImage: 'linear-gradient(transparent, #051538cc)',
+    paddingTop: 36,
+    backgroundImage: 'linear-gradient(transparent, #051538ae 32%, #051538cc)',
   },
   line: {
     fontFamily: typeface.bold,
