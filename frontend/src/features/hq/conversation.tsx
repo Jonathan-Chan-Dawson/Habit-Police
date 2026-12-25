@@ -1009,13 +1009,15 @@ export function Conversation({ height }: { height?: number }) {
               {!offer && !!question && (
                 <View style={{ gap: 6 }}>
                   <View style={[row, { justifyContent: 'space-between', minHeight: 44 }]}>
-                    <Label style={{ flex: 1 }} weight="bold" size={14} color={colors.muted}>
-                      {!choices.length
-                        ? 'Type your answer below'
-                        : draft.trim()
-                          ? 'Edit below, then send'
-                          : 'Pick a reply or type your own'}
-                    </Label>
+                    <Button
+                      onPress={() => focusReply((n) => n + 1)}
+                      style={[row, { gap: 6, minHeight: 44, paddingHorizontal: 8 }]}
+                    >
+                      <Icon name="pencil" color={colors.blue} size={16} />
+                      <Label weight="bold" size={14} color={colors.blue}>
+                        {draft.trim() ? 'Edit my reply' : choices.length ? 'Type my own' : 'Type a reply'}
+                      </Label>
+                    </Button>
                     {!draft.trim() && (
                       <Button
                         accessibilityLabel="Skip question"
