@@ -369,22 +369,68 @@ function useSessionState(service: PrecinctService, owner: string) {
   const visitorKey = useRef<string | null>('');
   const [visitorMode, setVisitorMode] = useState<'demo' | 'configured' | 'personal' | 'judge'>('demo');
   const visitorActive = visitorMode !== 'demo';
-  const [invited, setInvited] = useState(false);
+  const [judgeStatus, setJudgeStatus] = useState<'off' | 'checking' | 'ready' | 'failed'>('off');
+  const invited = judgeStatus === 'ready';
+  const [judgePrompt, setJudgePrompt] = useState(false);
   const [remaining, setRemaining] = useState<number>();
+  const judgeRequest = useRef<AbortController | null>(null);
+  const checkJudge = useCallback(() => {
+    const pass = new URLSearchParams(window.location.hash.slice(1)).get('judge') ?? '';
+    judgeRequest.current?.abort();
+    const request = new AbortController();
+    judgeRequest.current = request;
+    setJudgeStatus('checking');
+    const timeout = setTimeout(() => request.abort(), 12000);
+    openJudge(/^[a-f0-9]{64}$/.test(pass) ? pass : '', fetch, request.signal)
+      .catch(() => false)
+      .then((ok) => {
+        clearTimeout(timeout);
+        if (judgeRequest.current !== request) return;
+        setJudgeStatus(ok ? 'ready' : 'failed');
+        // Navigation can drop the fragment. Only the signed server cookie grants access.
+        if (ok) {
+          try { window.sessionStorage.setItem('judgeLaunch', '1'); } catch { /* Storage disabled */ }
+        }
+      });
+  }, []);
   useEffect(() => {
     if (!visitorAvailable || typeof window === 'undefined' || !window.location) return;
-    const pass = new URLSearchParams(window.location.hash.slice(1)).get('judge');
-    if (!pass || !/^[a-f0-9]{64}$/.test(pass)) return;
-    let active = true;
-    openJudge(pass).then((ok) => {
-      if (!active) return;
-      if (ok) {
-        setInvited(true);
-        changePanel((old) => old ?? 'Demo & AI');
-      } else setFailure('Judge access unavailable. You can still play in demo.');
-    }).catch(() => { if (active) setFailure('Could not reach dispatch. Reload to retry.'); });
-    return () => { active = false; };
-  }, [visitorAvailable]);
+    function launch(event?: Event) {
+      let resume = false;
+      if (!event) {
+        try {
+          const nav = window.performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming;
+          resume = nav?.type === 'reload' && window.sessionStorage.getItem('judgeLaunch') === '1';
+          if (!resume) window.sessionStorage.removeItem('judgeLaunch');
+        } catch { /* The invitation still works without storage. */ }
+      }
+      if (!resume && !new URLSearchParams(window.location.hash.slice(1)).has('judge')) return;
+      setJudgePrompt(true);
+      checkJudge();
+    }
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) launch(event);
+    }
+    launch();
+    window.addEventListener('hashchange', launch);
+    window.addEventListener('pageshow', restore);
+    return () => {
+      window.removeEventListener('hashchange', launch);
+      window.removeEventListener('pageshow', restore);
+      judgeRequest.current?.abort();
+      judgeRequest.current = null;
+    };
+  }, [visitorAvailable, checkJudge]);
+
+  // Queue once per launch, independently of network timing and the welcome animation.
+  useEffect(() => {
+    if (!judgePrompt || launching || (panel && panel !== 'Demo & AI')) return;
+    const frame = requestAnimationFrame(() => {
+      setJudgePrompt(false);
+      changePanel('Demo & AI');
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [judgePrompt, launching, panel]);
 
   // A stable callback prevents quota updates from replaying an in-flight conversation.
   const guideVisitor = useCallback((input: Parameters<typeof visitorGuide>[1], signal: AbortSignal) =>
@@ -932,6 +978,8 @@ function useSessionState(service: PrecinctService, owner: string) {
     connected,
     mockAI: service.mode === 'test',
     invited,
+    judgeStatus,
+    checkJudge,
     remaining,
     judgeActive: visitorMode === 'judge',
     askBean: visitorMode === 'personal' || visitorMode === 'judge' ? guideVisitor : service.guide,

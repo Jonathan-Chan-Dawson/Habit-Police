@@ -13,9 +13,10 @@ const analysis = z.object({
 
 // The private invitation is read from the fragment and exchanged for an HttpOnly session.
 // Never send it as a query parameter or put the provider key in browser storage.
-export async function openJudge(pass: string, transport = fetch) {
+export async function openJudge(pass: string, transport = fetch, signal?: AbortSignal) {
   const response = await transport('/api/analyze', {
     method: 'POST', credentials: 'same-origin', redirect: 'error',
+    signal,
     headers: { 'X-Judge': 'open', 'X-Judge-Pass': pass },
   });
   return response.ok && (await response.json()).ready === true;

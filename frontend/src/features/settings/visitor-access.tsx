@@ -6,7 +6,7 @@ import { colors, typeface } from '@/constants/precinct';
 import { useSession } from '../session';
 
 export function VisitorAccess() {
-  const { invited, judgeActive, remaining, configuredAI, visitorActive, changeVisitorKey, setPanel, motion, pending } = useSession();
+  const { judgeStatus, checkJudge, invited, judgeActive, remaining, configuredAI, visitorActive, changeVisitorKey, setPanel, motion, pending } = useSession();
   const key = useRef('');
   const [valid, setValid] = useState(false);
   const [manual, setManual] = useState(false);
@@ -25,6 +25,26 @@ export function VisitorAccess() {
       .catch(() => {});
     return () => controller.abort();
   }, [visitorActive, invited]);
+  if (judgeStatus === 'checking' || judgeStatus === 'failed') {
+    const checking = judgeStatus === 'checking';
+    return (
+      <View style={[center, { gap: 12 }]}>
+        <Officer size={86} motion={motion} happy={checking} />
+        <Label weight="heavy" size={21}>Welcome, Judge!</Label>
+        <Label size={15} accessibilityLiveRegion="polite">
+          {checking ? 'Checking your invitation…' : 'Couldn’t verify access. Retry or reopen the full judge link.'}
+        </Label>
+        {!checking && (
+          <Button onPress={checkJudge} style={[center, { backgroundColor: colors.gold, borderRadius: 16, minHeight: 48, alignSelf: 'stretch' }]}>
+            <Label weight="heavy" color={colors.ink}>Try again</Label>
+          </Button>
+        )}
+        <Button style={center} onPress={() => setPanel(undefined)}>
+          <Label weight="bold">Stay in demo</Label>
+        </Button>
+      </View>
+    );
+  }
   const personal = visitorActive && !judgeActive && !configuredAI;
   const offerJudge = invited && !judgeActive && remaining !== 0;
   const offerLocal = ready && !invited && !visitorActive;

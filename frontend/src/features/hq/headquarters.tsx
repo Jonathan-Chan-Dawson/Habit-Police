@@ -737,7 +737,7 @@ export default function Headquarters() {
     reveal,
     visitorAvailable,
     visitorActive,
-    invited, judgeActive, remaining,
+    judgeStatus, judgeActive, remaining,
     setPanel,
     testDays,
     modeLabel,
@@ -902,7 +902,7 @@ export default function Headquarters() {
           <Label size={13} weight="bold" color={colors.blue}>
             {judgeActive
               ? remaining === 0 ? 'Live limit reached · Switch to demo' : 'Judge mode · ' + (remaining !== undefined ? remaining + ' left' : 'Live AI') + ' · Switch'
-              : visitorActive ? 'xKiro AI · Manage' : invited ? 'Demo · Judge access' : 'Demo · Try real AI'}
+              : visitorActive ? 'xKiro AI · Manage' : judgeStatus !== 'off' ? 'Demo · Judge access' : 'Demo · Try real AI'}
           </Label>
         </Button>
       ) : testDays > 0 ? (
