@@ -286,7 +286,9 @@ function Snow({ size }: { size: number }) {
   );
 }
 
-function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit?: Visit }) {
+function Bean({ size, room, visit: guest }: { size: number; room: number; visit?: Visit }) {
+  const small = room < 260;
+  const tight = room < 185;
   const {
     motion: allowMotion,
     encounters: { book, signal },
@@ -367,7 +369,7 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
   // Keep counting after the crown without replaying its animation or reward.
   const bounce = pending ? 0 : Math.min(tap, tapReactions[0].at);
   const reaction = tapReactions.find(({ at }) => combo >= at);
-  const greeting = side
+  const greeting = small
     ? 'What’s the case?'
     : name
       ? "What's the situation, " + name + '?'
@@ -408,7 +410,7 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
       if (tap === 1 && humor === 'High') return dialogue.tap[2];
       return reaction?.line ?? dialogue.tap[0];
     }
-    if (side && intent)
+    if (small && intent)
       return {
         General: 'I’m all ears.',
         Advice: 'Let’s find a way.',
@@ -423,7 +425,7 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
       return transitions[0].stage === 'Jailbreak'
         ? 'A familiar face. We still have your notes.'
         : 'Back in containment. Your record stays intact.';
-    if (side) return greeting;
+    if (small) return greeting;
     if (playful && visits > 1) return dialogue.return[visits % dialogue.return.length];
     return humor === 'High' ? dialogue.greeting[1] : greeting;
   }
@@ -449,8 +451,8 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
         style={[
           center,
           {
-            width: side ? 46 : 56,
-            height: side ? 46 : 56,
+            width: small ? 46 : 56,
+            height: small ? 46 : 56,
             borderRadius: 28,
             backgroundColor: chat ? '#263e64' : '#1e4045',
             borderWidth: 1,
@@ -458,7 +460,7 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
           },
         ]}
       >
-        <Icon name={chat ? 'ask' : 'phone'} color={color} size={side ? 22 : 26} />
+        <Icon name={chat ? 'ask' : 'phone'} color={color} size={small ? 22 : 26} />
         {chat && !!thread.length && (
           <View
             style={{
@@ -494,7 +496,7 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
     guest && !tap
       ? guest.entrance !== 'Peek'
         ? guest.hint
-        : side
+        : small
           ? 'We have company!'
           : guest.callback && !guest.link
             ? 'Back for another shift?'
@@ -505,7 +507,7 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
                 : 'Looks like we have backup!'
       : currentLine();
   if (guest?.open) {
-    const duoSize = side
+    const duoSize = small
       ? 82
       : Math.max(82, Math.min(guest.people.length > 1 ? 88 : 144, size * 0.78));
     const left = guest.guest.kind === 'jail';
@@ -554,7 +556,7 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
   const radio = palette.academy.accent;
   return (
     <>
-      <View style={[center, { width: side ? size : Math.max(235, size), maxWidth: '100%' }]}>
+      <View style={[center, { width: Math.max(235, size), maxWidth: '100%' }]}>
         {theme === 'Christmas' && motion && size > 120 && <Snow size={size} />}
         <Pressable
           style={{ zIndex: 1 }}
@@ -586,71 +588,67 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
           </Pondering>
         </Pressable>
         {guest?.entrance === 'Peek' && <Visitor visit={guest} size={size} motion={motion} />}
-        {!side && (
-          <View
-            pointerEvents="box-none"
-            style={[
-              row,
-              {
-                position: 'absolute',
-                zIndex: 3,
-                bottom: 8,
-                width: '96%',
-                justifyContent: 'space-between',
-              },
-            ]}
-          >
-            {shortcut(true)}
-            {shortcut(false)}
-          </View>
-        )}
+        <View
+          pointerEvents="box-none"
+          style={[
+            row,
+            {
+              position: 'absolute',
+              zIndex: 3,
+              bottom: 8,
+              width: '96%',
+              justifyContent: 'space-between',
+            },
+          ]}
+        >
+          {shortcut(true)}
+          {shortcut(false)}
+        </View>
       </View>
-      <View style={side ? { flex: 1, minWidth: 0 } : { alignItems: 'center', maxWidth: '100%' }}>
-        <View style={[row, { gap: 6, marginTop: side ? 0 : 8, flexWrap: 'wrap' }]}>
-          <View style={{ width: 8, height: 8, backgroundColor: radio, borderRadius: 4 }} />
-          <Label
-            size={side ? 11 : 13}
-            color={colors.blue}
-            weight="bold"
-            style={{ letterSpacing: 1.9 }}
-          >
-            OFFICER BEAN
-          </Label>
-          {combo >= 15 && (
+      {(room >= 116 || pending || !!tap) && (
+        <View style={{ alignItems: 'center', maxWidth: '100%' }}>
+          {(!tight || combo >= 15) && (
+            <View style={[row, { gap: 6, marginTop: small ? 2 : 8, flexWrap: 'wrap' }]}>
+              <View style={{ width: 8, height: 8, backgroundColor: radio, borderRadius: 4 }} />
+              <Label
+                size={small ? 11 : 13}
+                color={colors.blue}
+                weight="bold"
+                style={{ letterSpacing: 1.9 }}
+              >
+                OFFICER BEAN
+              </Label>
+              {combo >= 15 && (
+                <Label
+                  size={13}
+                  weight="heavy"
+                  color={reaction?.face === 'crown' ? colors.gold : colors.blue}
+                  style={{ fontVariant: ['tabular-nums'] }}
+                >
+                  ×{combo}
+                </Label>
+              )}
+            </View>
+          )}
+          {pending ? (
+            <ThinkingNotes checking={!!uncertain} />
+          ) : (
             <Label
-              size={13}
+              accessibilityLiveRegion="polite"
+              size={small ? 16 : size < 170 ? 17 : line.length > 32 ? 19 : line.length > 23 ? 21 : 25}
+              style={{
+                textAlign: 'center',
+                maxWidth: '100%',
+                marginTop: 5,
+                letterSpacing: -0.45,
+              }}
               weight="heavy"
-              color={reaction?.face === 'crown' ? colors.gold : colors.blue}
-              style={{ fontVariant: ['tabular-nums'] }}
             >
-              ×{combo}
+              {line}
             </Label>
           )}
         </View>
-        {pending ? (
-          <ThinkingNotes checking={!!uncertain} />
-        ) : (
-          <Label
-            accessibilityLiveRegion="polite"
-            size={side ? 16 : size < 170 ? 17 : line.length > 32 ? 19 : line.length > 23 ? 21 : 25}
-            style={{
-              textAlign: side ? 'left' : 'center',
-              maxWidth: '100%',
-              marginTop: 5,
-              letterSpacing: -0.45,
-            }}
-            weight="heavy"
-          >
-            {line}
-          </Label>
-        )}
-        {side && (
-          <View style={[row, { marginTop: 5 }]}>
-            {shortcut(true)}
-            {shortcut(false)}
-          </View>
-        )}
-      </View>
+      )}
     </>
   );
 }
@@ -775,11 +773,12 @@ export default function Headquarters() {
     !!reply && (!!reply.offers?.length || reply.updates.length > 0 || reply.leads.length > 0 || reply.habits.length > 1);
   const focused = chat || panel === 'Reaction';
 
-  const showBean = space >= 134 || available >= 400;
-  const side = stage > 0 && (stage < 260 || available < 545);
-  const size = side
-    ? Math.min(width * 0.43, stage - 6, 184)
-    : Math.max(82, Math.min(412, width * 0.94, (stage || 280) - (compact ? 66 : 84) * fontScale));
+  // Zoom and the keyboard both reduce the measured space. Keep the portrait on
+  // the centerline and give up the nameplate before hiding the stage entirely.
+  const showBean = space >= 78 || available >= 400;
+  const room = (stage || 280) / fontScale;
+  const caption = room < 116 ? 0 : room < 185 ? 36 : room < 260 ? 58 : 84;
+  const size = Math.max(80, Math.min(412, width * 0.94, (stage || 280) - caption * fontScale));
   return (
     <Screen
       style={{
@@ -865,9 +864,7 @@ export default function Headquarters() {
                 {
                   flexGrow: 1,
                   flexBasis: visit?.open ? 'auto' : 0,
-                  minHeight: (side ? 119 : 78) * fontScale,
-                  flexDirection: side ? 'row' : 'column',
-                  gap: side ? 12 : 0,
+                  minHeight: 80 * fontScale,
                 },
               ]}
             >
@@ -875,12 +872,12 @@ export default function Headquarters() {
                 <HiddenClue
                   visit={visit}
                   motion={motion}
-                  compact={side || width < 360 || fontScale > 1.1}
+                  compact={room < 260 || width < 360 || fontScale > 1.1}
                 />
               )}
               <Bean
                 size={size}
-                side={side}
+                room={room}
                 visit={visit?.open || size >= 124 ? visit : undefined}
               />
             </View>

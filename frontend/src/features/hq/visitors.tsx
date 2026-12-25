@@ -944,7 +944,7 @@ export function Visitor({ visit, size, motion }: { visit: Visit; size: number; m
   // The image peeks out behind Bean. Only the hit area sits in front of his hat.
   const spot = {
     position: 'absolute',
-    top: size < 190 ? -13 : size * 0.135,
+    top: size < 190 ? 2 : size * 0.135,
     [left ? 'left' : 'right']:
       size < 190 ? 0 : -Math.max(0, Math.min(28, (screen.width - size) / 2 - 14)),
     width: width + 6,

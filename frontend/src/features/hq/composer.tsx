@@ -633,6 +633,7 @@ export function Composer({
     onDuty,
     connected,
     visitorActive,
+    visitorAvailable,
     roster,
     mockAI,
     reply,
@@ -767,7 +768,7 @@ export function Composer({
           disabled={locked}
           expandedByDefault={!onReply && !focused}
         />
-        {(!intent || (!onReply && !connected && !visitorActive)) && (
+        {(!intent || (!onReply && !connected && !visitorAvailable)) && (
           reportDraft ? (
             <View style={[row,{paddingHorizontal:6,gap:6}]}>
               <Icon name="pencil" color={colors.gold} size={15}/>
