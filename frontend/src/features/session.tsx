@@ -1,5 +1,5 @@
 import { useEncounterClock } from './hq/encounter-clock';
-import { router } from 'expo-router';
+import { router, usePathname } from 'expo-router';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { timerLeft } from '@/services/timer';
 import { loadWorkspace, saveWorkspace } from '@/services/preferences';
@@ -90,7 +90,8 @@ function useSessionState(service: PrecinctService, owner: string) {
   const { still, suggestions } = preferences;
   const [systemStill, setSystemStill] = useState(true);
   const [draft, setDraft] = useState('');
-  const { cue, withClick } = usePrecinctAudio(preferences);
+  const atEntrance = usePathname() === '/welcome';
+  const { cue, withClick } = usePrecinctAudio(preferences, atEntrance);
   const chatOwner = service.mode + ':' + owner;
   const encounters = useEncounterClock(chatOwner);
   const [savedChat, setSavedChat] = useState<BeanTurn[]>();

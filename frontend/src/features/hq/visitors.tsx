@@ -51,14 +51,31 @@ function firstMove(habit: string) {
   return 'Pause and try a different first step · ' + habit;
 }
 
+function proof(habit: string, high = false) {
+  if (/daydream/i.test(habit))
+    return high
+      ? 'Exhibit A, my rocket. Exhibit B, the pencil sharpener that destroyed it.'
+      : 'Okay, the rocket was a pencil. But the countdown was real.';
+  if (/snooz|sleep/i.test(habit))
+    return 'My alarm called nine times. Surely one of those counts as a witness.';
+  if (/scroll|phone/i.test(habit))
+    return 'I took a screenshot. Give me a second. It’s 600 screenshots back.';
+  if (/procrastin/i.test(habit)) return 'I made a folder called “Proof”. That’s most of the work.';
+  if (/laundry/i.test(habit))
+    return 'The sock was last seen entering the dryer. We’re looking at a second case.';
+  return high
+    ? 'The security footage is excellent. Unfortunately, so is my disguise.'
+    : 'I have a signed statement. How important is it who signed it?';
+}
+
 function alibi(m: Member) {
   if (m.kind === 'academy') return 'Ready for a little fieldwork. Can I take the next shift?';
   if (/snooz|sleep/i.test(m.habit)) return 'Five more minutes, Officer. My alibi is still asleep.';
   if (/scroll|phone/i.test(m.habit)) return 'I plead the fifth. And maybe one more swipe.';
-  if (/daydream/i.test(m.habit)) return 'I had a flawless alibi. Where were we?';
+  if (/daydream/i.test(m.habit)) return 'I was on the moon. Ask Mission Control.';
   if (/procrastin/i.test(m.habit)) return 'My statement is almost ready. Can I file it tomorrow?';
   if (/laundry/i.test(m.habit)) return 'I have a witness. We just need to find the other sock.';
-  return 'I brought a lawyer. He’s a very small rubber duck.';
+  return 'I was at the station, reporting myself missing.';
 }
 
 // These are props in the scene, never evidence. Each one leads to a real roster member.
@@ -116,7 +133,7 @@ const punchline: Partial<Record<Entrance, string>> = {
 };
 
 const callbacks: Record<string, string> = {
-  challenge: 'I brought the witness you asked for. Still a duck.',
+  challenge: 'I brought proof this time. Please don’t turn it over.',
   share: 'You shared the last doughnut. I remember my allies.',
   coffee: 'Same order as last time, Detective?',
   trail: 'You followed my trail last time. I’ve switched shoes.',
@@ -336,7 +353,10 @@ export function useVisitors() {
   // Keep facts, choices and mission text independent of the character's delivery.
   const say = (plain: string, balanced: string, high: string) =>
     !playful ? plain : preferences.humor === 'High' ? high : balanced;
-  const lastChoice = previous && callbacks[previous.choice];
+  const lastChoice =
+    previous?.choice === 'challenge' && /daydream/i.test(guest.habit)
+      ? 'Good news. Mission Control sent a note. Bad news. It’s in my handwriting.'
+      : previous && callbacks[previous.choice];
   const objective = recruit ? training(guest.habit) : firstMove(guest.habit);
   function close(choice = 'later', reject = false) {
     step(undefined);
@@ -443,14 +463,12 @@ export function useVisitors() {
   } else if (scene === 'challenge' || scene === 'pass') {
     line =
       scene === 'challenge'
-        ? say(
-            'I don’t have a witness.',
-            'My only witness is a rubber duck.',
-            'My witness is a rubber duck. On legal advice, he’s refusing to squeak.',
-          )
+        ? say('I don’t have a witness.', proof(guest.habit), proof(guest.habit, true))
         : say(
             'Thanks for the extra time.',
-            'An extra day? I’ll start tomorrow.',
+            /daydream/i.test(guest.habit)
+              ? 'Great. The next flight leaves in five minutes.'
+              : 'An extra day? I’ll start tomorrow.',
             'Excellent. I’ll put off writing my alibi until I’ve finished putting it off.',
           );
     detail = 'Just for fun · Your case file stays the same.';
@@ -587,7 +605,7 @@ export function useVisitors() {
         alibi(guest),
         entrance === 'Banana'
           ? 'I demand an appeal. Actually, that’s my banana peel.'
-          : alibi(guest) + ' I’d like a lawyer.',
+          : alibi(guest),
       );
     detail = guest.habit + ' · Do you buy that alibi?';
     action('Ask for proof', () => beat('challenge'));

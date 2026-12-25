@@ -1,5 +1,5 @@
 import { createAudioPlaylist, createAudioPlayer, type AudioPlayer } from 'expo-audio';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
 import type { Preferences } from './preferences';
 import type { Mood, Update } from './precinct';
@@ -50,11 +50,13 @@ export function progressCue(updates: Update[]) {
   if (updates.some((u) => u.event === 'contained')) return 'lock';
 }
 
-// Wait for an interaction and saved preferences before loading music.
-export function usePrecinctAudio({ effects, musicVolume, radio }: Preferences) {
+// The session starts with radio Off until the saved preferences have loaded.
+export function usePrecinctAudio(
+  { effects, musicVolume, radio }: Preferences,
+  atEntrance: boolean,
+) {
   const players = useRef(new Map<Cue, AudioPlayer>());
-  const [interacted, start] = useState(false);
-  const enabled = interacted && radio !== 'Off' && musicVolume > 0;
+  const enabled = !atEntrance && radio !== 'Off' && musicVolume > 0;
   const playlist = useRef<ReturnType<typeof createAudioPlaylist> | null>(null);
   const radioLevel = useRef(0);
   const restore = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -73,7 +75,6 @@ export function usePrecinctAudio({ effects, musicVolume, radio }: Preferences) {
   }, [effects]);
   const cue = useCallback((name: Cue, volume = currentEffects.current) => {
     cueCount.current++;
-    if (name === 'bean') start(true);
     if (!volume || AppState.currentState !== 'active') return;
     const now = Date.now();
     const click = name === 'tick' || name === 'header' || name === 'exit';
@@ -154,9 +155,26 @@ export function usePrecinctAudio({ effects, musicVolume, radio }: Preferences) {
       }
     };
     sync();
+    // Direct web visits can block autoplay. Retry inside a trusted gesture, even
+    // when the visitor starts by typing or tapping a silent navigation control.
+    const page = typeof document === 'undefined' ? undefined : document;
+    const unlock = (event: Event) => {
+      if (!event.isTrusted || page?.defaultView?.navigator.userActivation?.isActive === false)
+        return;
+      if (AppState.currentState !== 'active') return;
+      if (!music.playing) sync();
+      detach();
+    };
+    function detach() {
+      page?.removeEventListener('click', unlock, true);
+      page?.removeEventListener('keydown', unlock, true);
+    }
+    page?.addEventListener('click', unlock, true);
+    page?.addEventListener('keydown', unlock, true);
     const listener = AppState.addEventListener('change', sync);
     return () => {
       listener.remove();
+      detach();
       transition.remove();
       clearTimeout(restore.current);
       playlist.current = null;
@@ -172,7 +190,6 @@ export function usePrecinctAudio({ effects, musicVolume, radio }: Preferences) {
   }, [enabled, radio, musicVolume]);
   // Specific feedback (e.g. a radio chirp) replaces the default button click.
   function withClick(action: () => void) {
-    if (!interacted) start(true);
     const before = cueCount.current;
     action();
     if (before === cueCount.current) cue('tick');
