@@ -1,5 +1,14 @@
 # Habit Police frontend
 
+## Classic HQ
+
+The default office follows the height of Bean’s portrait on small screens.
+Open Settings → Seasonal touches → Classic HQ to preview it. Switch off
+“Show the detective’s office” for plain navy. Automatic returns to the
+chosen classic background outside the holiday dates. With quick logging
+enabled and no habits pinned, the calendar sits beside Today’s Shift.
+Pin a habit and it moves below the quick log next to Light day.
+
 ## V4.1 review
 
 **Christmas at HQ** — Open Menu → Settings → Appearance & accessibility →
@@ -480,3 +489,15 @@ Suggested track — AI + Education. Students often know they got distracted but 
 Expo and React Native power the illustrated interface. The existing FastAPI and PostgreSQL service uses structured AI analysis for reports. Try Real AI offers a separate current-note response. Local guidance, demo discoveries and session missions use deterministic rules. The V3 branch adds contextual drafts, grouped evidence, multi-person missions, guided local questions, linked history and recovery. Document earlier work separately and confirm which changes were made within the event window. Credit the repository contributors and disclose Codex assistance.
 
 Check the [event page](https://forgehacks-december-2026.devpost.com/) and [rules](https://forgehacks-december-2026.devpost.com/rules) before submission. Team target December 26, 2026. Published deadline December 27 at noon Eastern.
+
+## V4.2 daily habits
+
+The daily feature lives in `src/features/daily`. The pure model owns goal validation, date arithmetic, snapshots and totals. The hook owns journal updates, scheduling and practice credit. The editor, calendar, meter and HQ list reuse those rules. The existing session supplies roster data, report actions and device storage. Appearance assets stay in `components/art`, with preference controls in `features/settings`.
+
+- Open Today’s Shift and choose Enlist a recruit. Set a 10-page target, a 3-page minimum, a 20-page stretch and three flexible days per week.
+- Enable Light day on HQ. Log the minimum, then tap the total and change it to 20. Expect one practice day and at most one XP award. Light day expires on the next local date.
+- Open Calendar, edit a past date and check the 7, 30 and 90 day totals. Blank dates are unknown. Rest is recorded separately. Past edits never file reports or earn XP.
+- In Settings, switch the week start and change Bean’s humor. Check that a reload keeps these preferences. Demo progress clears on reload.
+- In connected mode, journal entries and goals stay in the local profile. Use File practice for Academy credit. Calendar corrections do not change filed reports.
+
+Run `node --test tests/*.test.mjs` from this folder. Calendar and goal regression tests live in `tests/daily.test.mjs`.

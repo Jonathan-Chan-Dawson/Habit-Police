@@ -648,7 +648,7 @@ export function Composer({
     reply,
     setPanel,
     orders,
-    preferences: { guidance, season },
+    preferences: { guidance, moodTray, season },
   } = useSession();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const { width, fontScale } = useWindowDimensions();
@@ -775,7 +775,7 @@ export function Composer({
             if (value !== undefined) cue(value);
           }}
           disabled={locked}
-          expandedByDefault={!onReply && !focused}
+          expandedByDefault={moodTray && !onReply && !focused}
         />
         {(!intent || (!onReply && !connected && !visitorAvailable)) && (
           reportDraft ? (

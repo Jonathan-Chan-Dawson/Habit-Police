@@ -1,3 +1,6 @@
+import { HabitChoice } from './habit-choice';
+import { basic, goalSchema } from '../daily/model';
+import { GoalEditor } from '../daily/goal-editor';
 import { habits, HabitBadge } from './habits';
 import { Icon } from '@/components/art/symbols';
 import { IdentityStrip } from './update-card';
@@ -21,7 +24,8 @@ const input = {
   fontFamily: typeface.body,
 };
 
-export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
+export function AddHabit({ kind, compact = false }: { kind: 'jail' | 'academy'; compact?: boolean }) {
+  const [goal, setGoal] = useState(basic);
   const jail = kind === 'jail';
   const { cue, motion, roster, connected, cases, createCharacter, busy, uncertain, shift } =
     useSession();
@@ -48,7 +52,7 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
   const duplicate = roster.find(
     (member) => member.kind === kind && member.habit.toLowerCase() === habit.trim().toLowerCase(),
   );
-  const ready = !duplicate && /[\p{L}\p{N}]/u.test(habit);
+  const ready = goalSchema.safeParse(goal).success && !duplicate && /[\p{L}\p{N}]/u.test(habit);
 
   async function suggest() {
     if (!ready || blocked || !cases?.suggestCharacter) return;
@@ -82,6 +86,7 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
             portrait_key: face,
           },
           days,
+          goal,
         ))
       ) {
         fail('Couldn’t confirm the save. Check the roster or retry.');
@@ -89,9 +94,10 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
       }
     } else {
       const member = addCustomMember({ kind, habit, name, portrait: face });
-      shift.watchDaily(member.id, days);
+      shift.watchDaily(member.id, days, goal);
       cue('watch');
     }
+    setGoal(basic);
     select([]);
     expand(false);
     setHabit('');
@@ -102,29 +108,29 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
     setOpen(false);
   }
 
+  function start() {
+    fail('');
+    setOpen(true);
+  }
+
   return (
     <>
-      <Button
-        onPress={() => {
-          fail('');
-          setOpen(true);
-        }}
-        style={[
-          center,
-          row,
-          {
-            alignSelf: 'stretch',
-            gap: 5,
-            borderRadius: 14,
+      {compact ? (
+        <HabitChoice kind={kind} face={face} onPress={start} />
+      ) : (
+        <Button
+          onPress={start}
+          style={[center, row, {
+            alignSelf: 'stretch', gap: 5, borderRadius: 14,
             backgroundColor: jail ? theme.accent : colors.gold,
-          },
-        ]}
-      >
-        <Icon name="plus" size={20} color={colors.ink} />
-        <Label weight="heavy" color={colors.ink}>
-          {jail ? 'Add habit to avoid' : 'Add habit to practice'}
-        </Label>
-      </Button>
+          }]}
+        >
+          <Icon name="plus" size={20} color={colors.ink} />
+          <Label weight="heavy" color={colors.ink}>
+            {jail ? 'Add habit to avoid' : 'Add habit to practice'}
+          </Label>
+        </Button>
+      )}
       {open && (
         <Modal
           visible={open}
@@ -163,7 +169,7 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
               </Label>
               <TextInput
                 accessibilityLabel="Habit"
-                placeholder={jail ? 'Habit to investigate' : 'Habit to practice'}
+                placeholder={jail ? 'Habit to cut back on' : 'Habit to practice'}
                 placeholderTextColor={colors.muted}
                 value={habit}
                 onChangeText={setHabit}
@@ -171,6 +177,7 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
                 maxLength={40}
                 style={input}
               />
+              {!jail && <GoalEditor value={goal} change={setGoal} />}
               {duplicate && (
                 <Label color={colors.gold}>
                   {duplicate.archived ? 'Archived. Restore from Manage.' : 'Already on the roster.'}
@@ -229,7 +236,7 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
                 accessibilityState={{ expanded: customize }}
               >
                 <Label color={theme.accent} weight="bold">
-                  {days.length
+                  {goal.weekly ? goal.weekly + ' days of your choice' : days.length
                     ? days.length + (days.length === 1 ? ' day a week' : ' days a week')
                     : 'Daily'}{' '}
                   · {customize ? 'Hide options' : 'Schedule & character settings'}
@@ -237,7 +244,7 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
               </Button>
               {customize && (
                 <>
-                  <DayPicker days={days} select={select} />
+                  {!goal.weekly && <DayPicker days={days} select={select} />}
                   <TextInput
                     accessibilityLabel={role + ' name'}
                     placeholder={role + ' name (optional)'}
@@ -328,7 +335,7 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
                   ]}
                 >
                   <Label weight="heavy" color={ready ? colors.ink : colors.muted}>
-                    Add habit
+                    {compact ? (jail ? 'Open case' : 'Enlist recruit') : 'Add habit'}
                   </Label>
                 </Button>
               </View>

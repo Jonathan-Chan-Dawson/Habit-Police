@@ -1,3 +1,4 @@
+import { DailyOptions } from './daily-options';
 import { SeasonScene, themes } from '@/components/art/season-scene';
 import { currentSeason, seasons } from '@/services/preferences';
 import { Slider } from '@expo/ui/community/slider';
@@ -124,7 +125,7 @@ function Stat({ value, label }: { value: number; label: string }) {
   );
 }
 export function Profile() {
-  const { data, roster: members, name, setPanel, connected, modeLabel, missions } = useSession();
+  const { data, roster: members, name, connected, modeLabel, missions } = useSession();
   useJailMissionRevision();
   const stats = [
     {
@@ -167,6 +168,15 @@ export function Profile() {
           </View>
         </View>
         <NameField key={name} />
+        <Button
+          accessibilityLabel="Settings"
+          onPress={() => router.push('/settings')}
+          style={[row, { gap: 10, borderTopWidth: 1, borderColor: colors.line, paddingTop: 8 }]}
+        >
+          <Icon name="settings" color={colors.blue} size={19} />
+          <Label weight="bold" style={{ flex: 1 }}>Settings</Label>
+          <Icon name="right" size={16} color={colors.muted} />
+        </Button>
       </View>
       <View style={{ gap: 9 }}>
         <Label size={19} weight="heavy">
@@ -180,22 +190,6 @@ export function Profile() {
           </View>
         ))}
       </View>
-      <Label size={19} weight="heavy">
-        Your activity
-      </Label>
-      {(['Missions', 'Police Report', 'Case History'] as const).map((panel) => (
-        <ListLink
-          key={panel}
-          title={panel}
-          icon={<Icon name={panel === 'Case History' ? 'jail' : 'missions'} />}
-          onPress={() => setPanel(panel)}
-        />
-      ))}
-      <ListLink
-        title="Settings"
-        icon={<Icon name="profile" />}
-        onPress={() => router.push('/settings')}
-      />
     </Screen>
   );
 }
@@ -325,6 +319,7 @@ export function Settings() {
   const [reset, confirm] = useState<'preferences' | 'draft'>();
   const [seasonOpen, showSeasons] = useState(false);
   const season = currentSeason(preferences.season);
+  const plain = season === 'Off' && !preferences.desk;
   const [tint, , title] = themes[season];
   const [advanced, setAdvanced] = useState(false);
   const card = {
@@ -341,15 +336,15 @@ export function Settings() {
         <Officer size={80} motion={motion} happy={false} season={season} />
         <View style={{ flex: 1, gap: 3 }}>
           <Label weight="heavy" size={21}>
-            Officer & AI
+            Make HQ yours
           </Label>
           <Label color={colors.muted} size={14}>
-            Personalize Bean on this device. Live chats use your guidance and humor preferences.
+            Choose how Bean talks to you. These settings also guide live chats.
           </Label>
         </View>
       </View>
       <View style={card}>
-        <Label weight="heavy">Humor</Label>
+        <Label weight="heavy" color={colors.blue}>Bean & visitors · Humor</Label>
         <Segments
           items={['Off', 'Balanced', 'High'] as const}
           current={preferences.humor === 'Moderate' ? 'Balanced' : preferences.humor}
@@ -357,10 +352,10 @@ export function Settings() {
         />
         <Label size={14} color={colors.muted}>
           {preferences.humor === 'Off'
-            ? 'Bean and visitors keep it straightforward.'
+            ? 'Direct · “What would you like to work on?”'
             : preferences.humor === 'High'
-              ? 'Expect wild excuses and more banter at HQ.'
-              : 'Bean and visitors mix practical advice with the occasional joke.'}
+              ? 'Extra banter · “One tiny win? I’ll wake the brass band.”'
+              : 'A little playful · “What’s our first case today?”'}
         </Label>
         <Label weight="heavy">Bean’s guidance</Label>
         <Segments
@@ -385,6 +380,17 @@ export function Settings() {
         </View>
       </View>
       <View style={card}>
+        <DailyOptions />
+        <View style={row}>
+          <Label style={{ flex: 1 }}>HQ visitors</Label>
+          <Switch
+            accessibilityLabel="HQ visitors"
+            value={preferences.visitors}
+            onValueChange={(visitors) => prefer({ visitors })}
+          />
+        </View>
+      </View>
+      <View style={card}>
         <Label weight="heavy" color={colors.blue}>
           Sound & music
         </Label>
@@ -394,14 +400,6 @@ export function Settings() {
         <Label weight="heavy" color={colors.blue}>
           Appearance & accessibility
         </Label>
-        <View style={row}>
-          <Label style={{ flex: 1 }}>HQ visitors</Label>
-          <Switch
-            accessibilityLabel="HQ visitors"
-            value={preferences.visitors}
-            onValueChange={(visitors) => prefer({ visitors })}
-          />
-        </View>
         <Button
           accessibilityLabel="Seasonal touches"
           accessibilityHint="Choose a holiday theme for HQ"
@@ -414,7 +412,7 @@ export function Settings() {
             <Label weight="heavy">Seasonal touches</Label>
             <Label size={14} weight="bold" color={tint}>
               {preferences.season === 'Automatic' ? 'Automatic · ' : ''}
-              {season === 'Off' ? 'Classic HQ' : season}
+              {plain ? 'Plain HQ' : season === 'Off' ? 'Classic HQ' : season}
             </Label>
           </View>
           <Icon name={seasonOpen ? 'up' : 'down'} size={18} color={colors.blue} />
@@ -422,12 +420,22 @@ export function Settings() {
         {seasonOpen && (
           <>
             <View style={[center, { height: 144 }]}>
-              <SeasonScene season={season} motion={motion} height={144} />
+              {!plain && <SeasonScene season={season} motion={motion} height={144} />}
               <Officer size={114} season={season} motion={motion} happy />
             </View>
             <Label weight="heavy" color={tint} style={{ textAlign: 'center' }}>
-              {title}
+              {plain ? 'Plain navy' : title}
             </Label>
+            {season === 'Off' && (
+              <View style={row}>
+                <Label style={{ flex: 1 }}>Show the detective’s office</Label>
+                <Switch
+                  accessibilityLabel="Classic desk backdrop"
+                  value={preferences.desk}
+                  onValueChange={(desk) => prefer({ desk })}
+                />
+              </View>
+            )}
             <View style={[row, { flexWrap: 'wrap', gap: 7 }]}>
               {seasons.map((choice) => {
                 const selected = preferences.season === choice;
@@ -435,7 +443,7 @@ export function Settings() {
                 return (
                   <Button
                     key={choice}
-                    accessibilityLabel={choice}
+                    accessibilityLabel={choice === 'Off' ? 'Classic HQ' : choice}
                     accessibilityState={{ selected }}
                     style={[row, {
                       flexBasis: '46%', flexGrow: 1, gap: 7, paddingHorizontal: 10,
@@ -449,7 +457,7 @@ export function Settings() {
                       <View style={{ width: 9, height: 9, borderRadius: 5, backgroundColor: accent }} />
                     )}
                     <Label style={{ flexShrink: 1 }} size={14} weight="bold" color={selected ? accent : colors.paper}>
-                      {choice}
+                      {choice === 'Off' ? 'Classic HQ' : choice}
                     </Label>
                   </Button>
                 );

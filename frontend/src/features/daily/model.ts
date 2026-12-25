@@ -1,0 +1,98 @@
+import { z } from 'zod';
+import { localDay } from '../../services/attempt.ts';
+
+export const units = ['Check', 'Count', 'Minutes', 'Pages', 'Glasses'] as const;
+export const goalSchema = z
+  .object({
+    unit: z.enum(units),
+    target: z.number().int().min(1).max(9999),
+    minimum: z.number().int().min(0).max(9999),
+    stretch: z.number().int().min(0).max(9999),
+    weekly: z.number().int().min(0).max(7),
+  })
+  .refine(
+    (g) =>
+      (!g.minimum || g.minimum < g.target) &&
+      (!g.stretch || g.stretch > g.target) &&
+      (g.unit !== 'Check' || (g.target === 1 && !g.stretch && !g.minimum)),
+  );
+export type Goal = z.infer<typeof goalSchema>;
+export const basic: Goal = { unit: 'Check', target: 1, minimum: 0, stretch: 0, weekly: 0 };
+export const entrySchema = z.object({
+  goal: goalSchema,
+  amount: z.number().int().min(0).max(99999),
+  note: z.enum(['Small step', 'Avoided', 'Close call', 'It happened', 'Rest']).optional(),
+});
+export type Entry = z.infer<typeof entrySchema>;
+export const journalSchema = z.object({
+  goals: z.record(z.string(), goalSchema).default({}),
+  entries: z.record(z.string(), z.record(z.string(), entrySchema)).default({}),
+  light: z.string().default(''),
+});
+export type Journal = z.infer<typeof journalSchema>;
+export function tier(e?: Entry) {
+  if (!e) return 'Unknown';
+  if (e.note) return e.note;
+  const { goal, amount } = e;
+  return goal.stretch && amount >= goal.stretch
+    ? 'Extra'
+    : amount >= goal.target
+      ? 'Done'
+      : goal.minimum && amount >= goal.minimum
+        ? 'Minimum'
+        : amount
+          ? 'Started'
+          : 'Unknown';
+}
+export function achieved(e?: Entry) {
+  return ['Done', 'Extra', 'Minimum'].includes(tier(e));
+}
+export function unitName(goal: Goal) {
+  return goal.unit === 'Minutes'
+    ? 'min'
+    : goal.unit === 'Check'
+      ? 'check-in'
+      : goal.unit.toLowerCase();
+}
+export function dateKey(day: string, delta: number) {
+  const d = new Date(day + 'T12:00:00');
+  d.setDate(d.getDate() + delta);
+  return localDay(d);
+}
+export function weekCount(j: Journal, id: string, day: string, startSunday = false) {
+  const weekday = new Date(day + 'T12:00:00').getDay();
+  const offset = startSunday ? weekday : (weekday + 6) % 7;
+  let n = 0;
+  for (let i = 0; i <= offset; i++) if (achieved(j.entries[dateKey(day, -i)]?.[id])) n++;
+  return n;
+}
+// Keep the goal used on each date. Changing the target must not rewrite earlier wins.
+export function record(j: Journal, day: string, id: string, entry?: Entry): Journal {
+  const entries = { ...j.entries };
+  const next = { ...entries[day] };
+  if (entry && (entry.amount || entry.note)) next[id] = entry;
+  else delete next[id];
+  if (Object.keys(next).length) entries[day] = next;
+  else delete entries[day];
+  return { ...j, entries };
+}
+export function goalFor(j: Journal, id: string, day: string) {
+  return j.entries[day]?.[id]?.goal ?? j.goals[id] ?? basic;
+}
+export function summary(j: Journal, id: string, day: string, length: number) {
+  let wins = 0,
+    rests = 0,
+    recorded = 0,
+    minimum = 0;
+  const totals: Partial<Record<Goal['unit'], number>> = {};
+  for (let i = 0; i < length; i++) {
+    const entry = j.entries[dateKey(day, -i)]?.[id];
+    if (!entry) continue;
+    recorded++;
+    if (tier(entry) === 'Rest') rests++;
+    if (tier(entry) === 'Minimum') minimum++;
+    if (achieved(entry)) wins++;
+    if (entry.amount) totals[entry.goal.unit] = (totals[entry.goal.unit] ?? 0) + entry.amount;
+  }
+  return { wins, rests, recorded, minimum, totals };
+}

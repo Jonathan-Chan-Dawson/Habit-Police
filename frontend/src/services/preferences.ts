@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { z } from 'zod';
+import { journalSchema } from '../features/daily/model.ts';
 import { guidanceSchema } from './wire.ts';
 import type { BeanTurn } from './precinct';
 
@@ -42,6 +43,11 @@ const schema = z.object({
   season: z.enum(seasons).catch('Off'),
   visitors: z.boolean().catch(true),
   still: z.boolean().catch(false),
+  desk: z.boolean().catch(true),
+  showShift: z.boolean().catch(true),
+  sunday: z.boolean().catch(false),
+  moodTray: z.boolean().catch(false),
+  tapGame: z.boolean().catch(true),
   humor: z.enum(['Off', 'Moderate', 'High']).catch('Moderate'),
   guidance: z.enum(['Quick', 'Balanced', 'Guided']).catch('Balanced'),
   effects: volume(60),
@@ -98,6 +104,7 @@ export function writeChat(owner: string, turns?: BeanTurn[]) {
 
 // Resume UI state only. Server records remain authoritative for start, pause and outcomes.
 const workspace = z.object({
+  journal: journalSchema.optional(),
   pins:z.array(z.string()).default([]),
   weekdays:z.record(z.string(),z.array(z.number().int().min(0).max(6))).default({}),
   notes:z.record(z.string(),z.object({day:z.string(),value:z.enum(['Small step','Avoided','Close call','It happened'])})).default({}),

@@ -595,7 +595,7 @@ export function useVisitors() {
     title = 'BACKUP · ' + helper.name;
     line = say(
       'Try both habits in one mission?',
-      'Two tasks, one patrol?',
+      'Try both habits together or practice just one?',
       'Permission to bring backup? I’ve got a badge and a spare snack.',
     );
     detail = suspect.habit + '  +  ' + helper.habit;
@@ -609,7 +609,7 @@ export function useVisitors() {
     detail = say(
       'Choose a timer or go at your own pace.',
       'Your pace or a two-minute sprint?',
-      'Your pace or a race against my tiny stopwatch?',
+      'Take your time or race my two-minute stopwatch?',
     );
     action('No timer', () => plan());
     action('2-minute sprint', () => plan(objective, true));
@@ -638,7 +638,7 @@ export function useVisitors() {
           ? 'I demand an appeal. Actually, that’s my banana peel.'
           : suspectReply(guest),
       );
-    detail = guest.habit + ' · Buying that story?';
+    detail = guest.habit + ' · Question the excuse or let it go? No report is filed.';
     action('Ask for proof', () => beat('challenge'));
     action('Give more time', () => beat('pass'));
   } else {
@@ -648,7 +648,7 @@ export function useVisitors() {
         : recruit
           ? say(
               'Would you like to practice?',
-              'Ready for a shift, Detective?',
+              'Want to plan a practice session, Detective?',
               'Reporting for duty. I even polished my shoelaces.',
             )
           : 'What would you like to try?';

@@ -1,4 +1,6 @@
 import { practicedOn, practiceOnce, currentLevel, undoPractice, useDemoRevision } from './academy/demo-progress';
+import { achieved, goalFor, record, type Goal } from './daily/model';
+import { useDaily } from './daily/use-daily';
 import { useEncounterClock } from './hq/encounter-clock';
 import { router, usePathname } from 'expo-router';
 import {
@@ -38,7 +40,6 @@ import {
   writeChat,
   savePreferences,
   type Preferences,
-  type ShiftNote,
   loadWorkspace,
   saveWorkspace,
 } from '@/services/preferences';
@@ -246,11 +247,9 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [checks, setChecks] = useState<Record<string, number[]>>({});
   const [offsets, setOffsets] = useState<Record<string, number>>({});
   useDemoRevision();
-  const [pins, setPins] = useState<string[]>([]);
-  const [weekdays, setWeekdays] = useState<Record<string, number[]>>({});
-  const [notes, setNotes] = useState<
-    Record<string, ShiftNote & { transitionId?: string; prior?: ShiftNote }>
-  >({});
+  const daily = useDaily(today, preferences.sunday, service.mode !== 'demo', (id) => encounters.signal('practice', id), cue);
+  const { journal, setJournal, pins, setPins, weekdays, setWeekdays, notes, setNotes,
+    watchDaily, configure, logAmount, week, weeklyDone, annotate, storageError, storageFailed } = daily;
   const [hydrated, hydrate] = useState(false);
   const [selectedMission, selectMission] = useState<string>();
   const selected = missions.find((m) => m.id === selectedMission);
@@ -263,7 +262,10 @@ function useSessionState(service: PrecinctService, owner: string) {
     let live = true;
     loadWorkspace(chatOwner)
       .then((saved) => {
-        if (!live || !saved) return;
+        if (!live) return;
+        hydrate(true);
+        if (!saved) return;
+        if (saved.journal) setJournal(saved.journal);
         setPins((old) => Array.from(new Set([...saved.pins, ...old])));
         setWeekdays((old) => ({ ...saved.weekdays, ...old }));
         setNotes((old) => ({ ...saved.notes, ...old }));
@@ -271,14 +273,14 @@ function useSessionState(service: PrecinctService, owner: string) {
         setChecks((old) => ({ ...saved.checks, ...old }));
         setOffsets((old) => ({ ...saved.offsets, ...old }));
       })
-      .catch(() => {})
-      .finally(() => {
-        if (live) hydrate(true);
+      .catch(() => {
+        // Never save a fresh, empty workspace over a journal we couldn't read.
+        if (live) storageFailed(true);
       });
     return () => {
       live = false;
     };
-  }, [chatOwner, service.mode]);
+  }, [chatOwner, service.mode, setJournal, setPins, setNotes, setWeekdays, storageFailed]);
   useEffect(() => {
     if (!hydrated || !data) return;
     const ids = new Set(data.missions.filter((m) => m.active).map((m) => m.id));
@@ -286,14 +288,15 @@ function useSessionState(service: PrecinctService, owner: string) {
     const timers = Object.fromEntries(Object.entries(offsets).filter(([id]) => ids.has(id)));
     const steps = Object.fromEntries(Object.entries(workingSteps).filter(([id]) => ids.has(id)));
     void saveWorkspace(chatOwner, {
+      journal,
       pins,
       weekdays,
       notes,
       steps,
       checks: checksToSave,
       offsets: timers,
-    }).catch(() => {});
-  }, [pins, weekdays, notes, hydrated, data, workingSteps, checks, offsets, chatOwner]);
+    }).then(() => storageFailed(false), () => storageFailed(true));
+  }, [journal, pins, weekdays, notes, hydrated, data, workingSteps, checks, offsets, chatOwner, storageFailed]);
   const running = active.find(
     (m) =>
       m.minutes &&
@@ -616,7 +619,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   function dismissOffer(habit: string) {
     setReply((old) => old && { ...old, offers: old.offers?.filter((o) => o.habit !== habit) });
   }
-  async function createCharacter(body: ManualCharacter, daily?: number[]) {
+  async function createCharacter(body: ManualCharacter, daily?: number[], goal?: Goal) {
     let saved = false;
     await act('create-character', async () => {
       if (!connected && visitorActive) {
@@ -649,7 +652,7 @@ function useSessionState(service: PrecinctService, owner: string) {
       setReply((old) => old && { ...old, leads: old.leads.filter((l) => l.id !== member.leadId) });
       saved = true;
       if (daily) {
-        watchDaily(member.id, daily);
+        watchDaily(member.id, daily, goal);
         cue('watch');
       } else showDiscovery(member);
     });
@@ -908,21 +911,6 @@ function useSessionState(service: PrecinctService, owner: string) {
     return entry.id;
   }
   const day = localDay(today);
-  function watchDaily(id: string, days: number[]) {
-    setPins((old) => (old.includes(id) ? old : [...old, id]));
-    setWeekdays((old) => ({ ...old, [id]: days }));
-  }
-  function annotate(id: string, value?: ShiftNote['value'], transitionId?: string) {
-    setNotes((old) => {
-      const next = { ...old };
-      if (value) {
-        const prior =
-          old[id]?.day === day && value === 'It happened' && !connected ? old[id] : undefined;
-        next[id] = { day, value, transitionId, prior };
-      } else delete next[id];
-      return next;
-    });
-  }
   function status(m: Member) {
     if (m.kind === 'academy' && m.source === 'demo' && practicedOn(m.id, today)) return 'Practiced';
     // V3 servers expose combined credit only. Avoid offering a duplicate practice write.
@@ -956,7 +944,9 @@ function useSessionState(service: PrecinctService, owner: string) {
   function undo(m: Member) {
     if (!canUndo(m)) return;
     if (status(m) === 'Practiced') {
+      if (daily.promotion?.id === m.id) daily.announce(undefined);
       undoPractice(m.id);
+      setJournal(old => record(old, day, m.id));
     } else {
       const note = notes[m.id];
       if (note.transitionId)
@@ -965,11 +955,14 @@ function useSessionState(service: PrecinctService, owner: string) {
     }
     cue('tick');
   }
-  const logged = (m: Member) => !!status(m) && status(m) !== 'Small step';
+  const logged = (m: Member) => {
+    const e = journal.entries[day]?.[m.id];
+    return achieved(e) || e?.note === 'Rest' || (!!status(m) && status(m) !== 'Small step');
+  };
   const watched = roster.filter(
     (m) =>
       !m.archived &&
-      ((pins.includes(m.id) &&
+      ((pins.includes(m.id) && (!weeklyDone(m.id) || logged(m)) &&
         (!weekdays[m.id]?.length || weekdays[m.id].includes(today.getDay()))) ||
         status(m) === 'Small step'),
   );
@@ -978,6 +971,13 @@ function useSessionState(service: PrecinctService, owner: string) {
   const completed = missions.filter((m) => shiftGroup(m, today) === 'done');
   const due = missions.filter((m) => shiftGroup(m, today) === 'today');
   const shift = {
+    journal, configure, week, weeklyDone, storageError, logAmount,
+    promotion: daily.promotion, dismissPromotion: () => daily.announce(undefined),
+    goal: (id: string) => goalFor(journal, id, day),
+    entry: (id: string) => journal.entries[day]?.[id],
+    light: journal.light === day,
+    toggleLight: () => setJournal(old => ({ ...old, light: old.light === day ? '' : day })),
+    markPractice: (id: string) => setJournal(old => record(old, day, id, { goal: goalFor(old, id, day), amount: 1 })),
     today,
     day,
     watched,
@@ -1087,7 +1087,8 @@ function useSessionState(service: PrecinctService, owner: string) {
         setData((old) => old && { ...old, reports });
         if (!response.flagged) {
           if (!incident) encounters.signal('practice', id);
-          annotate(id, incident ? 'It happened' : undefined);
+          if (incident) annotate(id, 'It happened');
+          else if (shift.goal(id).unit === 'Check') shift.markPractice(id);
           if (!rest.members) retry((n) => n + 1);
           rememberOpening(chatOwner, response.updates);
         }

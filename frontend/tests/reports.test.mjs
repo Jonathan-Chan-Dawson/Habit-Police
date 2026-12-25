@@ -39,10 +39,13 @@ test('older preferences migrate per detective without persisting unrelated field
   t.after(() => Object.assign(storage, original));
   const first = await loadPreferences('first');
   assert.deepEqual(first, {
+    showShift: true, desk: true, sunday: false, moodTray: false, tapGame: true,
     name: 'Inspector', season: 'Off', visitors: true, still: true, suggestions: false, humor: 'Moderate', guidance: 'Balanced',
     effects: 60, musicVolume: 35, radio: 'Off',
   });
-  savePreferences('first', { ...first, guidance: 'Quick', humor: 'Off', season: 'Christmas', visitors: false });
+  savePreferences('first', { ...first, sunday: true, showShift: false, guidance: 'Quick', humor: 'Off', season: 'Christmas', visitors: false });
+  assert.equal((await loadPreferences('first')).sunday, true);
+  assert.equal((await loadPreferences('first')).showShift, false);
   assert.equal((await loadPreferences('first')).season, 'Christmas');
   assert.equal((await loadPreferences('first')).visitors, false);
   assert.equal((await loadPreferences('first')).guidance, 'Quick');

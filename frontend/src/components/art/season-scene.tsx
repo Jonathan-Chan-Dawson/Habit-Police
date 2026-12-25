@@ -1,3 +1,4 @@
+import { Desk } from './desk';
 import { Image } from 'expo-image';
 import { useEffect, useId, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
@@ -6,7 +7,7 @@ import type { Season } from '@/services/preferences';
 
 // Metro needs static asset paths. Only resolve the selected scene at render time.
 export const themes = {
-  Off: ['#b6c9e3', null, 'Classic uniform'],
+  Off: ['#b6c9e3', null, 'Night shift at HQ'],
   Automatic: ['#9ecbff', null, 'Local calendar'],
   Christmas: ['#d4f3ff', () => require('@/assets/images/seasons/train.webp'), 'Snowfall at the station'],
   'New Year': ['#ffdb75', () => require('@/assets/images/seasons/midnight.webp'), 'Midnight on the harbor'],
@@ -73,6 +74,9 @@ export function SeasonScene({ season, motion, height, stage }: SceneProps) {
         !stage && { height, borderRadius: 20 },
       ]}
     >
+      {season === 'Off' && (
+        <Desk height={h} center={stage ? h - stage.viewport + stage.top + stage.size / 2 : undefined} />
+      )}
       {artwork && (
         <Image
           source={artwork()}

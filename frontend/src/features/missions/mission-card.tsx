@@ -1,3 +1,4 @@
+import { AddHabit } from '../characters/add-habit';
 import { QuickLog } from '../characters/quick-log';
 import Svg, { Circle } from 'react-native-svg';
 import { suggestion } from '@/services/guidance';
@@ -406,17 +407,35 @@ export function replayPlan(m: Mission, roster: Member[], steps: string[] = []): 
   };
 }
 
-function ShiftPicker({ empty }: { empty: boolean }) {
-  const { roster, pins, setPins, setPanel, cue } = useSession();
+function ShiftPicker({ empty, collapsed = false }: { empty: boolean; collapsed?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const { roster, pins, setPins, cue } = useSession();
   const [picking, show] = useState(false);
   const [chosen, choose] = useState<string[]>([]);
   const options = roster.filter((m) => !m.archived && !pins.includes(m.id));
+  if (collapsed && !expanded) {
+    return (
+      <Button onPress={() => setExpanded(true)} accessibilityState={{ expanded: false }}
+        style={[row, center, { gap: 6 }]}>
+        <Icon name="plus" color={colors.blue} size={17} />
+        <Label weight="bold" color={colors.blue}>Add another habit</Label>
+      </Button>
+    );
+  }
   return (
     <View style={{ backgroundColor: '#253955', borderRadius: 18, padding: 16, gap: 8 }}>
       {empty && <Label color={colors.gold} weight="heavy" size={13}>TODAY’S SHIFT</Label>}
-      <Label weight="heavy" size={19}>
-        {picking ? 'Choose your habits' : pins.length ? 'No habits scheduled today' : empty ? 'What would make today easier?' : 'Add a habit to your shift'}
-      </Label>
+      <View style={row}>
+        <Label weight="heavy" size={19} style={{ flex: 1 }}>
+          {picking ? 'Choose your habits' : 'Add a habit to your shift'}
+        </Label>
+        {collapsed && !picking && (
+          <Button accessibilityLabel="Hide habit choices" onPress={() => setExpanded(false)}
+            style={[center, { width: 44 }]}>
+            <Icon name="up" color={colors.blue} size={18} />
+          </Button>
+        )}
+      </View>
       {picking ? (
         <>
           <Label color={colors.muted} size={14}>
@@ -450,22 +469,18 @@ function ShiftPicker({ empty }: { empty: boolean }) {
         </>
       ) : (
         <>
-          {empty && <Label color={colors.muted} size={14}>Use New for a personal task, or choose a habit below.</Label>}
           {!!options.length && (
             <Button onPress={() => show(true)} style={[center, { borderRadius: 13, backgroundColor: '#183c39' }]}>
               <Label weight="heavy" color="#83e5ce">Choose from my department</Label>
             </Button>
           )}
-          <View style={[row, { gap: 8, flexWrap: 'wrap' }]}>
-            {(['academy', 'jail'] as const).map((area) => (
-              <Button key={area} style={[center, { flexGrow: 1, paddingHorizontal: 8 }]}
-                onPress={() => { setPanel(undefined); router.navigate(area === 'academy' ? '/academy' : '/jail'); }}>
-                <Label weight="bold" size={14} color={area === 'academy' ? '#83e5ce' : '#ffd394'}>
-                  {area === 'academy' ? 'Build a habit' : 'Reduce a habit'}
-                </Label>
-              </Button>
-            ))}
+          <View style={[row, { alignItems: 'stretch', gap: 10, flexWrap: 'wrap' }]}>
+            <AddHabit kind="academy" compact />
+            <AddHabit kind="jail" compact />
           </View>
+          {empty && <Label color={colors.muted} size={14}>
+            For a one-time task, tap + New above.
+          </Label>}
         </>
       )}
     </View>
@@ -679,6 +694,7 @@ export function MissionLibrary({
             </View>
           );
         })}
+      {today && checkIns.length > 0 && <ShiftPicker empty={false} collapsed />}
       {today && shift.completed.length > 0 && (
         <Label color="#83e5ce" weight="heavy">
           Finished today · {shift.completed.length}

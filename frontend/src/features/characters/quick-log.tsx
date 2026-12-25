@@ -8,6 +8,8 @@ import { useSession } from '../session';
 import { CelebrationModal } from '../academy/celebration-modal';
 import { demoRank, InsigniaPatch, useRevealScale } from '../academy/rank';
 import { allPracticedToday, currentLevel, practiceOnce, trainedOn } from '../academy/demo-progress';
+import { Meter, AmountSheet } from '../daily/measure';
+import { achieved } from '../daily/model';
 import { DayPicker } from './add-habit';
 
 function LevelRibbon({
@@ -77,6 +79,7 @@ export function QuickLog({
     changeCase,
     pins,
   } = useSession();
+  const [editor, edit] = useState(false);
   const [more, expand] = useState(false);
   const [confirm, ask] = useState(false);
   const [help, backup] = useState(false);
@@ -84,9 +87,14 @@ export function QuickLog({
   const [full, celebrate] = useState(false);
   if (m.archived) return null;
   const jail = m.kind === 'jail';
+  const goal = shift.goal(m.id);
+  const entry = shift.entry(m.id);
+  const measured = !jail && goal.unit !== 'Check';
   const status = shift.status(m);
   const filed = status === 'Credit earned' || status === 'It happened' || status === 'Practiced';
-  const credited = m.kind === 'academy' && (m.source === 'server' ? m.lastPractice === shift.day : trainedOn(m.id, shift.today));
+  const credited =
+    m.kind === 'academy' &&
+    (m.source === 'server' ? m.lastPractice === shift.day : trainedOn(m.id, shift.today));
   const ink = jail ? '#ffd394' : '#89edd0';
   function primary() {
     if (jail || filed) {
@@ -97,6 +105,7 @@ export function QuickLog({
       const before = currentLevel(m.id, m.level);
       const next = practiceOnce(m.id, m);
       if (next?.day) {
+        shift.markPractice(m.id);
         const rosterDone = allPracticedToday(
           onDuty.filter((r) => r.kind === 'academy' && r.source === 'demo').map((r) => r.id),
           next.day,
@@ -112,7 +121,7 @@ export function QuickLog({
   }
   // Check-ins and completed practices already open the menu. Give them one tap target.
   const disclosure = jail || filed;
-  const earnsXp = !jail && !filed && !credited;
+  const earnsXp = !jail && !filed && !credited && !entry?.note;
   const action = jail
     ? status === 'It happened'
       ? 'Sighting filed'
@@ -121,9 +130,15 @@ export function QuickLog({
       ? status === 'Credit earned'
         ? status
         : 'Practiced today'
-      : status
-        ? 'Small step · Finish'
-        : credited ? 'Log practice · XP earned' : 'Log practice';
+      : entry?.note === 'Rest'
+        ? 'Rest today · Resume'
+        : connected && achieved(entry)
+          ? 'Done locally · File practice'
+          : status
+            ? 'Small step · Finish'
+            : credited
+              ? 'Log practice · XP earned'
+              : 'Log practice';
   const panel = children ? '#192941' : jail ? '#292a38' : '#153331';
   const canUndo = shift.canUndo(m);
   const undo = canUndo && (
@@ -159,82 +174,97 @@ export function QuickLog({
         overflow: 'hidden',
       }}
     >
-      <View style={[row, { gap: children ? 10 : 0, padding: children ? 10 : 0 }]}>
-        {children}
-        <Button
-          accessibilityLabel={action + (earnsXp ? ' · +25 XP' : '') + ' · ' + m.habit}
-          accessibilityState={disclosure ? { expanded: more } : undefined}
-          disabled={!!busy}
-          onPress={primary}
-          style={[
-            row,
-            {
-              flex: 1,
-              gap: 7,
-              paddingHorizontal: children ? 0 : 14,
-              paddingVertical: 5,
-            },
-          ]}
-        >
-          {children ? (
-            <View style={{ flex: 1, gap: 3 }}>
-              <Label weight="heavy" size={16}>
-                {m.habit}
-              </Label>
-              <View style={[row, { gap: 5 }]}>
-                <Icon
-                  name={filed && !jail ? 'check' : jail ? 'missions' : 'plus'}
-                  color={ink}
-                  size={15}
-                />
-                <Label weight="bold" size={14} color={ink} style={{ flexShrink: 1 }}>
+      {measured ? (
+        <View style={[row, { gap: 10, padding: 10 }]}>
+          {children}
+          <Meter member={m} expanded={more} options={() => expand(!more)} />
+        </View>
+      ) : (
+        <View style={[row, { gap: children ? 10 : 0, padding: children ? 10 : 0 }]}>
+          {children}
+          <Button
+            accessibilityLabel={action + (earnsXp ? ' · +25 XP' : '') + ' · ' + m.habit}
+            accessibilityState={disclosure ? { expanded: more } : undefined}
+            disabled={!!busy}
+            onPress={primary}
+            style={[
+              row,
+              {
+                flex: 1,
+                gap: 7,
+                paddingHorizontal: children ? 0 : 14,
+                paddingVertical: 5,
+              },
+            ]}
+          >
+            {children ? (
+              <View style={{ flex: 1, gap: 3 }}>
+                <Label weight="heavy" size={16}>
+                  {m.habit}
+                </Label>
+                <View style={[row, { gap: 5 }]}>
+                  <Icon
+                    name={filed && !jail ? 'check' : jail ? 'missions' : 'plus'}
+                    color={ink}
+                    size={15}
+                  />
+                  <Label weight="bold" size={14} color={ink} style={{ flexShrink: 1 }}>
+                    {busy === m.id ? 'Saving…' : action}
+                    {earnsXp ? ' · +25 XP' : ''}
+                  </Label>
+                </View>
+              </View>
+            ) : (
+              <>
+                <View
+                  style={[
+                    center,
+                    { height: 23, width: 23, borderRadius: 12, backgroundColor: ink + '20' },
+                  ]}
+                >
+                  <Icon name={jail ? 'missions' : filed ? 'check' : 'plus'} size={15} color={ink} />
+                </View>
+                <Label weight="heavy" size={14} color={ink} style={{ flex: 1 }}>
                   {busy === m.id ? 'Saving…' : action}
-                  {earnsXp ? ' · +25 XP' : ''}
                 </Label>
-              </View>
-            </View>
-          ) : (
+                {earnsXp && (
+                  <Label weight="heavy" size={13} color={colors.gold}>
+                    +25 XP
+                  </Label>
+                )}
+              </>
+            )}
+            {disclosure && <Icon name={more ? 'up' : 'down'} color={ink} size={17} />}
+          </Button>
+          {!disclosure && (
             <>
-              <View
-                style={[
-                  center,
-                  { height: 23, width: 23, borderRadius: 12, backgroundColor: ink + '20' },
-                ]}
+              <View style={{ width: 1, height: 22, backgroundColor: divider }} />
+              <Button
+                accessibilityLabel={'Options for ' + m.habit}
+                accessibilityState={{ expanded: more }}
+                onPress={() => expand(!more)}
+                style={[center, { width: children ? 44 : 49 }]}
               >
-                <Icon name={jail ? 'missions' : filed ? 'check' : 'plus'} size={15} color={ink} />
-              </View>
-              <Label weight="heavy" size={14} color={ink} style={{ flex: 1 }}>
-                {busy === m.id ? 'Saving…' : action}
-              </Label>
-              {earnsXp && (
-                <Label weight="heavy" size={13} color={colors.gold}>
-                  +25 XP
-                </Label>
-              )}
+                <Icon name={more ? 'up' : 'more'} size={20} color={ink} />
+              </Button>
             </>
           )}
-          {disclosure && <Icon name={more ? 'up' : 'down'} color={ink} size={17} />}
-        </Button>
-        {!disclosure && (
-          <>
-            <View style={{ width: 1, height: 22, backgroundColor: divider }} />
-            <Button
-              accessibilityLabel={'Options for ' + m.habit}
-              accessibilityState={{ expanded: more }}
-              onPress={() => expand(!more)}
-              style={[center, { width: children ? 44 : 49 }]}
-            >
-              <Icon name={more ? 'up' : 'more'} size={20} color={ink} />
-            </Button>
-          </>
-        )}
-      </View>
-      {award && award.day === shift.day && filed && (
+        </View>
+      )}
+      {!!goal.weekly && !measured && (
+        <Label size={13} style={{ paddingHorizontal: 12, paddingBottom: 8 }} color={ink}>
+          {shift.week(m.id)} of {goal.weekly} days this week
+        </Label>
+      )}
+      {shift.promotion?.id === m.id && shift.promotion.day === shift.day && filed && (
         <LevelRibbon
-          best={award.best}
-          level={award.level}
-          onClose={() => announce(undefined)}
+          best={shift.promotion.best}
+          level={shift.promotion.level}
+          onClose={shift.dismissPromotion}
         />
+      )}
+      {award && award.day === shift.day && filed && (
+        <LevelRibbon best={award.best} level={award.level} onClose={() => announce(undefined)} />
       )}
       {full && (
         <CelebrationModal
@@ -246,6 +276,7 @@ export function QuickLog({
           onClose={() => celebrate(false)}
         />
       )}
+      {editor && <AmountSheet member={m} day={shift.day} close={() => edit(false)} />}
       {more && (
         <View
           style={{
@@ -256,7 +287,22 @@ export function QuickLog({
             borderColor: divider,
           }}
         >
-          {!filed && (
+          {!jail && (
+            <Button style={[row, { gap: 8 }]} onPress={() => edit(true)}>
+              <Icon name="settings" size={18} color={colors.blue} />
+              <Label weight="bold" color={colors.blue}>
+                Edit goal, amount or rest day
+              </Label>
+            </Button>
+          )}
+          {measured && connected && achieved(entry) && !filed && (
+            <Button style={center} onPress={() => ask(true)}>
+              <Label weight="bold" color={ink}>
+                File practice{credited ? ' · XP already earned' : ' · +25 XP'}
+              </Label>
+            </Button>
+          )}
+          {!filed && !measured && (
             <View style={[row, { gap: 6, flexWrap: 'wrap' }]}>
               {(jail
                 ? (['Avoided', 'Close call', 'It happened'] as const)
@@ -314,21 +360,25 @@ export function QuickLog({
           ) : null}
           {help && !filed && <Label>{m.tip || 'What could you put out of reach?'}</Label>}
           <Label size={13} color={colors.muted}>
-            {filed
+            {measured && !filed
               ? connected
-                ? 'Saved to your record. This entry cannot be undone.'
-                : !canUndo
-                  ? 'This sighting is linked to a recovery mission.'
-                  : jail
-                    ? m.stage === 'Jailbreak'
-                      ? 'Undo removes this sighting and any jailbreak it triggered.'
-                      : 'Undo removes today’s sighting.'
-                    : credited
-                      ? 'Undo removes this note. Your training credit stays.'
-                      : credited ? 'Undo removes the practice entry. Your training credit stays.' : 'Undo restores your previous XP and streak.'
-              : jail
-                ? 'Avoided and Close call stay on this device. Earn mission credits with successful missions.'
-                : 'One page, one minute, one rep. Save a note without using today’s practice credit.'}
+                ? 'Amounts stay on this device. Reach your minimum or target to file practice.'
+                : 'Tap the total to correct it. Practice earns XP once a day.'
+              : filed
+                ? connected
+                  ? 'Saved to your record. This entry cannot be undone.'
+                  : !canUndo
+                    ? 'This sighting is linked to a recovery mission.'
+                    : jail
+                      ? m.stage === 'Jailbreak'
+                        ? 'Undo removes this sighting and any jailbreak it triggered.'
+                        : 'Undo removes today’s sighting.'
+                      : credited
+                        ? 'Undo removes this note. Your training credit stays.'
+                        : 'Undo restores your previous XP and streak.'
+                : jail
+                  ? 'Avoided and Close call stay on this device. Earn mission credits with successful missions.'
+                  : 'One page, one minute, one rep. Save a note without using today’s practice credit.'}
           </Label>
           {!!(children || undo) && (
             <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
@@ -340,7 +390,7 @@ export function QuickLog({
               {undo}
             </View>
           )}
-          {pins.includes(m.id) && (
+          {pins.includes(m.id) && !shift.journal.goals[m.id]?.weekly && (
             <DayPicker
               days={shift.weekdays[m.id] ?? []}
               select={(days) => shift.setWeekdays((old) => ({ ...old, [m.id]: days }))}

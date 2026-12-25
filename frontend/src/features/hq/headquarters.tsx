@@ -1,3 +1,5 @@
+import { CalendarLink } from '../daily/calendar';
+import { Today } from '../daily/today';
 import { crownAt, tapStage } from './tap-levels';
 import { Spotlight } from './spotlight';
 import { HiddenClue } from './hidden-clue';
@@ -87,12 +89,15 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
     shift,
     running,
     featured: mission,
+    preferences,
+    pins,
     onDuty,
     reply,
     data,
     setPanel,
     openMission,
   } = useSession();
+  const narrow = useWindowDimensions().width < 365;
   if (reply?.flagged) return null;
 
   return (
@@ -194,30 +199,33 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
         </View>
       )}
       {!mission && (
-        <Button
-          onPress={() => {
-            Keyboard.dismiss();
-            setPanel('Missions');
-          }}
-          style={[
-            row,
-            { backgroundColor: '#223551', borderRadius: 16, paddingHorizontal: 12, gap: 8 },
-          ]}
-        >
-          <Icon name="target" color={colors.blue} size={18} />
-          <Label weight="heavy" size={15} style={{ flex: 1 }}>
-            Today’s Shift
-          </Label>
-          <Label size={13} color={colors.blue} weight="bold">
-            {shift.due.length ||
-            shift.watched.length ||
-            shift.completed.length ||
-            shift.recorded.length
-              ? shift.summary
-              : 'Plan your day'}
-          </Label>
-          <Icon name="right" color={colors.blue} size={14} />
-        </Button>
+        <View style={[row, { gap: 7 }]}>
+          <Button
+            onPress={() => {
+              Keyboard.dismiss();
+              setPanel('Missions');
+            }}
+            style={[
+              row,
+              { flex: 1, backgroundColor: '#223551', borderRadius: 16, paddingHorizontal: 12, gap: 8 },
+            ]}
+          >
+            <Icon name="target" color={colors.blue} size={18} />
+            <Label weight="heavy" size={15} style={{ flex: 1 }}>
+              Today’s Shift
+            </Label>
+            <Label style={{ flexShrink: 1 }} size={13} color={colors.blue} weight="bold">
+              {shift.due.length ||
+              shift.watched.length ||
+              shift.completed.length ||
+              shift.recorded.length
+                ? shift.summary
+                : narrow ? 'Plan' : 'Plan your day'}
+            </Label>
+            <Icon name="right" color={colors.blue} size={14} />
+          </Button>
+          {preferences.showShift && !pins.length && <CalendarLink compact />}
+        </View>
       )}
       {mission && (
         <Button
@@ -252,7 +260,6 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
   );
 }
 
-// A single clock for the whole snowfall. Keep the desk and all controls clear.
 function Bean({ size, room, visit: guest }: { size: number; room: number; visit?: Visit }) {
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const small = room < 260;
@@ -275,7 +282,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
     setIntent,
     transitions,
     hqBean,
-    preferences: { humor, season },
+    preferences: { humor, season, tapGame, desk },
     name,
     failure,
   } = useSession();
@@ -331,9 +338,14 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   const playful = !quiet && humor !== 'Off';
   // Uniforms are an appearance preference. Keep serious conversations quiet.
   const theme = !quiet && !pending ? currentSeason(season) : 'Off';
+  const classic = desk && currentSeason(season) === 'Off';
   const decorated = theme !== 'Off';
   const combo = playful && !pending ? tap : 0;
   function inspect() {
+    if (!tapGame) {
+      setPanel('Bean chat');
+      return;
+    }
     setVisible(true);
     if (playful && !running) taps.current++;
     const next = ++counter.current;
@@ -373,14 +385,14 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   function currentLine() {
     if (!tap && !failure && !uncertain && !reply?.flagged) {
       if (mood !== undefined && mood < 2) return 'No pressure. I’m here.';
-      if (!intent && draft.trim() && !pending) return 'Ready for your review, Detective.';
+      if (!intent && draft.trim() && !pending) return 'Check your note, then tap send.';
       if (references.length) return intent ? 'What should we look into?' : 'What’s the latest?';
       if (!draft.trim()) {
         if (!intent && mood !== undefined && mood >= 4) return 'What went right today?';
-        if (intent && thread.length) return 'Shall we pick up the thread?';
+        if (intent && thread.length) return 'Want to continue our chat?';
         if (!intent && running) return 'I’ve got the clock, Detective.';
         if (!intent && roster.some((m) => m.kind === 'jail' && m.stage === 'Jailbreak'))
-          return 'Your old clues are still here.';
+          return 'A habit came back. Want to plan a small next step?';
         if (!intent && !roster.length) return 'What caught your eye today?';
       }
     }
@@ -414,7 +426,11 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
         Investigate: 'Any clues?',
         Listen: 'Take your time.',
       }[intent];
-    if (intent === 'General' && playful) return 'You talk. I’ll follow the clues.';
+    if (intent === 'General') {
+      if (!playful) return dialogue.greeting[0];
+      if (visits > 1) return dialogue.return[visits % dialogue.return.length];
+      return dialogue.greeting[humor === 'High' ? 1 : 2];
+    }
     if (intent) return dialogue[intent][intent === 'Mission' && !playful ? 0 : visits % 2];
 
     if (transitions.length)
@@ -493,13 +509,13 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
       ? guest.entrance !== 'Peek'
         ? guest.hint
         : small
-          ? 'We have company!'
+          ? 'Tap the visitor to see what they need.'
           : guest.callback && !guest.link
             ? 'Back for another shift?'
             : guest.link
               ? 'Two files. One curious pattern.'
               : guest.guest.kind === 'jail'
-                ? 'Look who’s got a story for us.'
+                ? 'Tap our visitor to hear their story.'
                 : 'Looks like we have backup!'
       : currentLine();
   if (guest?.open) {
@@ -543,7 +559,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   const radio = palette.academy.accent;
   return (
     <>
-      <View style={[center, { width: decorated ? '100%' : Math.max(235, size), maxWidth: '100%' }]}>
+      <View style={[center, { width: decorated || classic ? '100%' : Math.max(235, size), maxWidth: '100%' }]}>
         {decorated && combo === 7 && motion && (
           <Spotlight tint="#ffcf65" motion height={size} burst />
         )}
@@ -557,7 +573,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
           collapsable={false}
           onPress={inspect}
           disabled={pending}
-          accessibilityLabel="Tap Officer Bean"
+          accessibilityLabel={tapGame ? "Tap Officer Bean" : "Talk to Officer Bean"}
         >
           <Pondering key={visits} active={pending} motion={motion} taps={bounce}>
             <Officer
@@ -701,7 +717,7 @@ function Hotline() {
         </View>
       </View>
       <Label weight="heavy" size={19} style={{ textAlign: 'center' }}>
-        {preferences.humor === 'Off' ? 'Voice mode is in training.' : dialogue.voice[0]}
+        {preferences.humor === 'Off' ? 'Voice calls aren’t available yet. Send a written message instead.' : dialogue.voice[0]}
       </Label>
       <View style={[row, { gap: 4 }]}>
         {[4, 7, 12, 6, 16, 28, 18, 8, 14, 32, 23, 12, 6, 16, 24, 11, 5, 8, 4].map((height, i) => (
@@ -733,6 +749,10 @@ function Hotline() {
 }
 export default function Headquarters() {
   const {
+    preferences,
+    shift,
+    pins,
+    featured,
     motion,
     panel,
     reply,
@@ -745,10 +765,9 @@ export default function Headquarters() {
     setPanel,
     testDays,
     modeLabel,
-    preferences: { season },
     mood,
   } = useSession();
-  const backdrop = currentSeason(season);
+  const backdrop = currentSeason(preferences.season);
   const [stageTop, setStageTop] = useState(0);
   const visit = useVisitors();
   const [viewport, setViewport] = useState(0);
@@ -794,7 +813,7 @@ export default function Headquarters() {
   return (
     <Screen
       backdrop={
-        backdrop !== 'Off' && !focused && panel !== 'Discovery' && !visit?.open &&
+        (preferences.desk || backdrop !== 'Off') && !focused && panel !== 'Discovery' && !visit?.open &&
         !reply?.flagged && (mood === undefined || mood >= 2) && (
           <SeasonScene
             season={backdrop}
@@ -881,7 +900,7 @@ export default function Headquarters() {
       ) : (
         <>
           {space >= 135 * fontScale && !visit?.open && (
-            <Briefing compact={space < 325 * fontScale} stripOnly={space < 225 * fontScale} />
+            <Briefing compact={space < 325 * fontScale} stripOnly={space < 225 * fontScale || (preferences.showShift && !!shift.watched.length)} />
           )}
           {showBean && (
             <View
@@ -896,7 +915,7 @@ export default function Headquarters() {
                 {
                   flexGrow: 1,
                   flexBasis: visit?.open ? 'auto' : 0,
-                  minHeight: 80 * fontScale,
+                  minHeight: (preferences.showShift && pins.length > 0 && !compact && !visit?.open ? 198 : 80) * fontScale,
                 },
               ]}
             >
@@ -914,6 +933,8 @@ export default function Headquarters() {
               />
             </View>
           )}
+          {preferences.showShift && !visit?.open && !inset &&
+            (!!pins.length || !!featured || shift.storageError) && <Today />}
           {(!visit?.open || available >= 560) && (
             <View
               style={{ marginTop: showBean ? 0 : 'auto' }}
