@@ -106,7 +106,15 @@ export type Dossier = {
   evidence: EvidenceRow[];
   missions: Mission[];
 };
+// A local calendar date is separate from the immutable audit timestamp.
+export function recordDay(day?: string, at?: string) {
+  return day ? new Date(day+'T12:00:00') : new Date(at ?? '');
+}
+export function reportLabel(r: Report){
+  return recordDay(r.day,r.createdAt).toLocaleDateString()+' · '+new Date(r.createdAt).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+}
 export type CaseEvent = {
+  day?: string;
   stage?: Suspect['stage'];
   missionId?: string;
   reportId?: string;
@@ -150,6 +158,7 @@ export type Answer = {
   mission?: MissionOffer;
 };
 export type Report = {
+  evidenceLeads?: string[];
   counted?: boolean;
   visitor?: boolean;
   day?: string;

@@ -80,7 +80,9 @@ class HabitAI:
             )
         messages = [
             SystemMessage(system),
-            HumanMessage(json.dumps(payload, default=str, ensure_ascii=False)),
+            HumanMessage(
+                json.dumps(payload, default=str, ensure_ascii=False, separators=(",", ":"))
+            ),
         ]
         model = self._model.with_structured_output(schema, method=self._method)
         started = monotonic()

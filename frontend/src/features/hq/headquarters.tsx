@@ -1,6 +1,10 @@
+import { HiddenClue } from './hidden-clue';
+import { currentSeason } from '@/services/preferences';
+import { Visitor, useVisitors, type Visit } from './visitors';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Animated,
   AppState,
   Keyboard,
   Platform,
@@ -225,7 +229,7 @@ const tapReactions = [
   { at: 1, sound: 'bean', face: 'wink', line: 'Fingerprint received, Detective.' },
 ] as const;
 
-function Bean({ size, side }: { size: number; side: boolean }) {
+function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit?: Visit }) {
   const {
     motion: allowMotion,
     cue,
@@ -242,7 +246,7 @@ function Bean({ size, side }: { size: number; side: boolean }) {
     setPanel,
     setIntent,
     transitions,
-    preferences: { humor },
+    preferences: { humor, season },
     name,
     failure,
   } = useSession();
@@ -284,6 +288,7 @@ function Bean({ size, side }: { size: number; side: boolean }) {
     !!uncertain ||
     (mood !== undefined && mood < 2);
   const playful = !quiet && humor !== 'Off';
+  const theme = playful && !pending ? currentSeason(season) : 'Off';
   const combo = playful && !pending ? tap : 0;
   function inspect() {
     setVisible(true);
@@ -326,6 +331,12 @@ function Bean({ size, side }: { size: number; side: boolean }) {
     if (quiet) return dialogue.support[tap % dialogue.support.length];
     if (tap) {
       if (!playful) return dialogue.support[tap % dialogue.support.length];
+      if (tap === 7 && theme !== 'Off')
+        return theme === 'Christmas'
+          ? 'Operation Silent Night. The bells object.'
+          : theme === 'New Year'
+            ? 'Operation Clean Slate. Confetti secured.'
+            : 'Seasonal undercover unit. Very discreet.';
       if (tap === 1 && humor === 'High') return dialogue.tap[2];
       return reaction?.line ?? dialogue.tap[0];
     }
@@ -396,12 +407,74 @@ function Bean({ size, side }: { size: number; side: boolean }) {
       </Button>
     );
   }
-  const line = currentLine();
+  const [step] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    if (!guest?.open || !motion) {
+      step.setValue(1);
+      return;
+    }
+    step.setValue(0);
+    const move = Animated.spring(step, {
+      toValue: 1,
+      useNativeDriver: Platform.OS !== 'web',
+      friction: 9,
+    });
+    move.start();
+    return () => move.stop();
+  }, [guest?.open, motion, step]);
+  const line =
+    guest && !tap
+      ? guest.entrance !== 'Peek'
+        ? guest.hint
+        : side
+          ? 'We have company!'
+          : guest.callback && !guest.link
+            ? 'A familiar face. A familiar plan.'
+            : guest.link
+              ? 'Two files. One curious pattern.'
+              : guest.guest.kind === 'jail'
+                ? 'Someone’s here with an alibi.'
+                : 'Looks like we have backup!'
+      : currentLine();
+  if (guest?.open) {
+    const duoSize = side ? 82 : Math.max(82, Math.min(guest.link ? 88 : 144, size * 0.78));
+    const left = guest.guest.kind === 'jail';
+    return (
+      <View style={{ alignItems: 'center', gap: 8, width: '100%' }}>
+        <View style={[row, { flexDirection: left ? 'row-reverse' : 'row', gap: 4 }]}>
+          <Animated.View
+            style={{
+              transform: [
+                {
+                  translateX: step.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [left ? -42 : 42, 0],
+                  }),
+                },
+                { scale: step.interpolate({ inputRange: [0, 1], outputRange: [1.25, 1] }) },
+              ],
+            }}
+          >
+            <Officer
+              size={duoSize}
+              motion={motion}
+              happy={!guest.link}
+              glance={left ? -1 : 1}
+              season={theme}
+            />
+          </Animated.View>
+          <Visitor visit={guest} size={duoSize} motion={motion} />
+        </View>
+        {guest.body}
+      </View>
+    );
+  }
   const radio = palette.academy.accent;
   return (
     <>
       <View style={[center, { width: side ? size : Math.max(235, size), maxWidth: '100%' }]}>
         <Pressable
+          style={{ zIndex: 1 }}
           accessibilityRole="button"
           onPress={inspect}
           disabled={pending}
@@ -410,6 +483,14 @@ function Bean({ size, side }: { size: number; side: boolean }) {
           <Pondering key={visits} active={pending} motion={motion} taps={bounce}>
             <Officer
               size={size}
+              glance={
+                guest && !tap
+                  ? (guest.entrance === 'Peek' ? guest.guest.kind === 'jail' : guest.spot < 2)
+                    ? -1
+                    : 1
+                  : 0
+              }
+              season={reaction?.face === 'crown' ? 'Off' : theme}
               thinking={pending}
               reaction={reaction?.face}
               happy={
@@ -419,12 +500,19 @@ function Bean({ size, side }: { size: number; side: boolean }) {
             />
           </Pondering>
         </Pressable>
+        {guest?.entrance === 'Peek' && <Visitor visit={guest} size={size} motion={motion} />}
         {!side && (
           <View
             pointerEvents="box-none"
             style={[
               row,
-              { position: 'absolute', bottom: 8, width: '96%', justifyContent: 'space-between' },
+              {
+                position: 'absolute',
+                zIndex: 3,
+                bottom: 8,
+                width: '96%',
+                justifyContent: 'space-between',
+              },
             ]}
           >
             {shortcut(true)}
@@ -559,8 +647,18 @@ function Hotline() {
   );
 }
 export default function Headquarters() {
-  const { panel, reply, reveal, visitorAvailable, visitorActive, setPanel, testDays, modeLabel } =
-    useSession();
+  const {
+    motion,
+    panel,
+    reply,
+    reveal,
+    visitorAvailable,
+    visitorActive,
+    setPanel,
+    testDays,
+    modeLabel,
+  } = useSession();
+  const visit = useVisitors();
   const [viewport, setViewport] = useState(0);
   const [stage, setStage] = useState(0);
   const { height, width, fontScale } = useWindowDimensions();
@@ -661,22 +759,35 @@ export default function Headquarters() {
         </>
       ) : (
         <>
-          {space >= 180 && <Briefing compact={space < 325} />}
+          {space >= 180 && !visit?.open && <Briefing compact={space < 325} />}
           {showBean && (
             <View
-              onLayout={(e) => setStage(e.nativeEvent.layout.height)}
+              onLayout={(e) => {
+                if (!visit?.open) setStage(e.nativeEvent.layout.height);
+              }}
               style={[
                 center,
                 {
                   flexGrow: 1,
-                  flexBasis: 0,
+                  flexBasis: visit?.open ? 'auto' : 0,
                   minHeight: (side ? 119 : 78) * fontScale,
                   flexDirection: side ? 'row' : 'column',
                   gap: side ? 12 : 0,
                 },
               ]}
             >
-              <Bean size={size} side={side} />
+              {visit && !visit.open && size >= 124 && visit.entrance !== 'Peek' && (
+                <HiddenClue
+                  visit={visit}
+                  motion={motion}
+                  compact={side || width < 360 || fontScale > 1.1}
+                />
+              )}
+              <Bean
+                size={size}
+                side={side}
+                visit={visit?.open || size >= 124 ? visit : undefined}
+              />
             </View>
           )}
           <View

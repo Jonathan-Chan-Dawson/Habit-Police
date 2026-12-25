@@ -1,3 +1,5 @@
+import { ThinkingNotes } from './thinking';
+import {reportLabel} from '@/services/precinct';
 import { LeadCard, DiscoveryOffer } from '../characters/lead-card';
 import { useEffect, useRef, useState } from 'react';
 import { TextInput, ScrollView, View } from 'react-native';
@@ -462,15 +464,14 @@ export function Conversation({ height }: { height?: number }) {
               gap: 8,
             }}
           >
-            {(!compactQuestion || showHistory) && (
+            {waiting && <ThinkingNotes mode={intent??'General'} />}
+            {!waiting && (!compactQuestion || showHistory) && (
               <Label
                 numberOfLines={compactOffer ? 3 : undefined}
                 size={compactOffer ? 14 : 15}
                 accessibilityLiveRegion="polite"
               >
-                {waiting
-                  ? 'Checking the clues…'
-                  : error
+                {error
                     ? error + ' Your draft is still here.'
                     : answer?.reply}
               </Label>
@@ -988,7 +989,7 @@ function LocalConversation() {
           )}
           {!!report && (
             <Label>
-              Report · {new Date(report.createdAt).toLocaleString()} ·{' '}
+              Report · {reportLabel(report)} ·{' '}
               {facts.join(' + ') || 'No clear action'}
             </Label>
           )}

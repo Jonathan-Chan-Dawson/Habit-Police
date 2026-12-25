@@ -103,6 +103,9 @@ def test_missions_across_characters(world):
 def test_case_timeline(world):
     suspect = world.promoted(BAD)
     mission = suspect["missions"][0]
+    saved = world.client.get("/reports").json()
+    assert len(saved) >= 3
+    assert all(row["evidence_leads"] == [suspect["lead_id"]] for row in saved)
     world.client.post(f"/missions/{mission['id']}/result", json={"result": "partly"})
     # Repeating the same result must not add a second entry.
     world.client.post(f"/missions/{mission['id']}/result", json={"result": "partly"})
@@ -115,6 +118,8 @@ def test_case_timeline(world):
     timeline = world.client.get("/events").json()
     assert [e["event"] for e in timeline] == ["contained", *["mission_done"] * 4, "opened"]
     assert {e["character_id"] for e in timeline} == {suspect["id"]}
+    assert timeline[0]["gameplay_day"] == timeline[1]["gameplay_day"]
+    assert len({e["gameplay_day"] for e in timeline[1:-1]}) == 4
     assert timeline[0]["character_name"] == "Baron Von Scroll"
     assert timeline[0]["character_kind"] == "suspect"
     assert timeline[0]["report_id"] == contained["report_id"]

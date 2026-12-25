@@ -25,8 +25,11 @@ def insert(
 def list_for_user(conn: Connection, user_id: UUID, limit: int, offset: int) -> list[dict]:
     return conn.execute(
         """
-        select e.*, c.name as character_name, c.kind as character_kind
+        select e.*, c.name as character_name, c.kind as character_kind,
+               coalesce(r.report_date, m.finished_on) as gameplay_day
         from case_events e join characters c on c.id = e.character_id
+        left join reports r on r.id = e.report_id and r.user_id = e.user_id
+        left join missions m on m.id = e.mission_id and m.user_id = e.user_id
         where e.user_id = %s
         order by e.created_at desc, e.id limit %s offset %s
         """,

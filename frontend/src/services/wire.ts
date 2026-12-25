@@ -77,6 +77,7 @@ export const reportSchema = z.object({
   mood: inputSchema.shape.mood,
   response_type: responseType,
   ai_reply: z.string(),
+  evidence_leads: z.array(id).optional(),
   report_date: day,
   safety_flag: z.boolean(),
   created_at: timestamp,
@@ -203,6 +204,7 @@ export const detailSchema = z.object({
   missions: z.array(missionSchema),
 });
 export const eventSchema = z.object({
+  gameplay_day: day.nullish(),
   id,
   character_id: id,
   character_name: z.string(),
@@ -343,6 +345,7 @@ export function mapEvent(e: ApiCaseEvent): CaseEvent {
     id: e.id,
     ...(e.event === 'jailbreak' ? { stage: 'Jailbreak' as const } : {}),
     at: e.created_at,
+    ...(e.gameplay_day ? {day:e.gameplay_day}:{}),
     missionId: e.mission_id ?? undefined,
     reportId: e.report_id ?? undefined,
     mission: e.event === 'mission_done',
@@ -354,6 +357,7 @@ export function mapReport(r: ApiReport): Report {
   return {
     id: r.id,
     text: r.text,
+    evidenceLeads: r.evidence_leads,
     counted: r.counts_as_day,
     createdAt: r.created_at,
     day: r.report_date,

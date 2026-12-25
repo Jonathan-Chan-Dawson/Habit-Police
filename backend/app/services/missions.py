@@ -145,6 +145,7 @@ def finish(
         settings,
         seen=False,
         practiced=True,
+        mission_id=mission["id"],
         report_id=report_id,
     )
     return done, [update] if update else []

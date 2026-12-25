@@ -1,3 +1,4 @@
+import {recordDay,type CaseEvent} from '@/services/precinct';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { View } from 'react-native';
 import { router } from 'expo-router';
@@ -118,9 +119,9 @@ function CaseHistory() {
   const events = caseLog.filter(
     (e) => historyFilter === 'All' || (historyFilter === 'Missions' ? e.mission : !e.mission),
   );
-  const day = (at?: string) =>
-    at
-      ? new Date(at).toLocaleDateString(undefined, {
+  const day = (e:CaseEvent) =>
+    e.day || e.at
+      ? recordDay(e.day,e.at).toLocaleDateString(undefined, {
           weekday: 'short',
           month: 'short',
           day: 'numeric',
@@ -158,11 +159,11 @@ function CaseHistory() {
                 : colors.gold;
         return (
           <View key={event.id} style={{ gap: 8 }}>
-            {(!i || day(events[i - 1].at) !== day(event.at)) && (
+            {(!i || day(events[i - 1]) !== day(event)) && (
               <View style={[row, { marginTop: 6 }]}>
                 <Icon name="calendar" color="#83e5ce" size={16} />
                 <Label size={13} weight="heavy" color="#83e5ce">
-                  {day(event.at)}
+                  {day(event)}
                 </Label>
                 <View style={{ height: 1, backgroundColor: colors.line, flex: 1 }} />
               </View>

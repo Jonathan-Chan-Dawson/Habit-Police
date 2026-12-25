@@ -1,3 +1,4 @@
+import { entrances } from '../hq/visitors';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { router } from 'expo-router';
@@ -70,6 +71,7 @@ export function DevTools() {
     setDraft,
     draft,
     setIntent,
+    setPreviewEntrance,
     testDays,
     setTestDays,
     reload,
@@ -160,6 +162,30 @@ export function DevTools() {
           Reports and mission results use this date. Timers stay real. Skipping alone earns no
           credit.
         </Label>
+      </View>
+      <View style={{ gap: 6 }}>
+        <Label weight="heavy">Preview an HQ entrance</Label>
+        <Label size={13} color={colors.muted}>
+          Uses your roster on idle HQ. Only the entrance is staged. Mission saves are real.
+        </Label>
+        <View style={[row, { flexWrap: 'wrap', gap: 6 }]}>
+          {entrances.map((item) => (
+            <Button
+              key={item}
+              disabled={pending || !!busy || !!uncertain}
+              style={{ backgroundColor: '#14243b', borderRadius: 12, paddingHorizontal: 10 }}
+              onPress={() => {
+                setPreviewEntrance(item);
+                setPanel(undefined);
+                router.dismissTo('/');
+              }}
+            >
+              <Label weight="bold" size={14} color={colors.blue}>
+                {item}
+              </Label>
+            </Button>
+          ))}
+        </View>
       </View>
       <View style={{ gap: 6 }}>
         <View style={[row, { justifyContent: 'space-between' }]}>

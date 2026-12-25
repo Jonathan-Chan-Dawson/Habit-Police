@@ -70,6 +70,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [historyFilter, filterHistory] = useState<'All' | 'Missions' | 'Cases'>('All');
   const [selectedEvent, selectEvent] = useState<string>();
   const [expanded, setExpanded] = useState(false);
+  const [previewEntrance, setPreviewEntrance] = useState<string>();
   const [testDays, setTestDays] = useState(0);
   const [panel, changePanel] = useState<Panel>();
   // Chat style overlays HQ. Replacing the current panel would unmount the exchange.
@@ -763,6 +764,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     choosingStyle,
     setChoosingStyle,
     testDays,
+    previewEntrance, setPreviewEntrance,
     setTestDays,
     playtest: __DEV__ && service.mode === 'local' && process.env.EXPO_PUBLIC_PLAYTEST === '1',
     setPanel,

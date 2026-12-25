@@ -1,3 +1,4 @@
+import { habits, HabitBadge } from './habits';
 import { Icon } from '@/components/art/symbols';
 import { IdentityStrip } from './update-card';
 import { academyPortraitChoices, jailPortraitChoices } from '../jail/mission-state';
@@ -22,7 +23,7 @@ const input = {
 
 export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
   const jail = kind === 'jail';
-  const { motion, roster, connected, cases, createCharacter, busy, uncertain, showDiscovery } =
+  const { cue, motion, roster, connected, cases, createCharacter, busy, uncertain, showDiscovery } =
     useSession();
   const faces: Face[] = connected
     ? jail
@@ -32,7 +33,8 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
       ? jailPortraitChoices
       : academyPortraitChoices;
   const role = jail ? 'Suspect' : 'Recruit';
-  const ideas = jail ? ['Snacking', 'Nail biting', 'Shopping'] : ['Hydrate', 'Stretch', 'Journal'];
+  const [browse, setBrowse] = useState(false);
+  const [customFace, setCustomFace] = useState(false);
   const [thinking, think] = useState(false);
   const [error, fail] = useState('');
   const blocked = thinking || !!busy || !!uncertain;
@@ -57,6 +59,7 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
       });
       if (!faces.includes(suggestion.portrait_key)) throw Error();
       setName(suggestion.name);
+      setCustomFace(true);
       setFace(suggestion.portrait_key);
     } catch {
       fail('Bean is offline. Choose a name or leave it blank.');
@@ -85,6 +88,8 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
     setHabit('');
     setName('');
     setFace(faces[0]);
+    setCustomFace(false);
+    setBrowse(false);
     setOpen(false);
   }
 
@@ -162,24 +167,54 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
                   {duplicate.archived ? 'Archived. Restore from Manage.' : 'Already on the roster.'}
                 </Label>
               )}
-              <View style={[row, { flexWrap: 'wrap', gap: 5 }]}>
-                {ideas.map((idea) => (
-                  <Button
-                    key={idea}
-                    style={{
-                      paddingHorizontal: 9,
-                      borderRadius: 14,
-                      backgroundColor: habit === idea ? theme.accent + '26' : '#ffffff0f',
-                    }}
-                    disabled={blocked}
-                    onPress={() => setHabit(idea)}
-                  >
-                    <Label size={13} color={theme.accent} weight="bold">
-                      {idea}
-                    </Label>
-                  </Button>
-                ))}
-              </View>
+              <Button
+                style={[row, { justifyContent: 'space-between' }]}
+                onPress={() => setBrowse(!browse)}
+                accessibilityState={{ expanded: browse }}
+              >
+                <Label weight="bold" color={theme.accent}>
+                  {browse ? 'Choose a starter' : 'Browse habit ideas'}
+                </Label>
+                <View style={row}>
+                  {!browse && [0, 1, 2].map((i) => <HabitBadge key={i} index={i} size={23} />)}
+                  <Icon name={browse ? 'up' : 'down'} size={16} color={theme.accent} />
+                </View>
+              </Button>
+              {browse && (
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {habits.map(([label, , bad, suspect, good, recruit], i) => {
+                    const idea = jail ? bad : good;
+                    return (
+                      <Button
+                        key={label}
+                        accessibilityLabel={label + ' · ' + idea}
+                        disabled={blocked}
+                        style={{
+                          width: '31.5%',
+                          alignItems: 'center',
+                          paddingVertical: 7,
+                          gap: 2,
+                          borderRadius: 14,
+                          backgroundColor: habit === idea ? theme.accent + '33' : '#ffffff0c',
+                        }}
+                        onPress={() => {
+                          setHabit(idea);
+                          if (!name.trim() || habits.some((h) => name === h[jail ? 3 : 5]))
+                            setName(jail ? suspect : recruit);
+                          if (!customFace) setFace(faces[i % faces.length]);
+                          setBrowse(false);
+                          cue('watch');
+                        }}
+                      >
+                        <HabitBadge index={i} />
+                        <Label weight="bold" size={12}>
+                          {label}
+                        </Label>
+                      </Button>
+                    );
+                  })}
+                </View>
+              )}
               <TextInput
                 accessibilityLabel={role + ' name'}
                 placeholder={role + ' name (optional)'}
@@ -200,7 +235,10 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
                     disabled={blocked}
                     accessibilityLabel={`Face ${f}`}
                     accessibilityState={{ selected: face === f }}
-                    onPress={() => setFace(f)}
+                    onPress={() => {
+                      setFace(f);
+                      setCustomFace(true);
+                    }}
                     style={{
                       borderRadius: 16,
                       borderWidth: 2,

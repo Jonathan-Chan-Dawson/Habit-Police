@@ -1,3 +1,4 @@
+import { HabitBadge, habitIndex } from './habits';
 import { Officer } from '@/components/art/officer';
 import { useSession } from '../session';
 import { useState, useEffect } from 'react';
@@ -94,7 +95,13 @@ export function IdentityStrip({
           size={72}
         />
         <View style={{ position: 'absolute', bottom: -6, right: -10 }}>
-          <Insignia kind={kind} size={30} />
+          {habit && habitIndex(habit) >= 0 ? (
+            <View style={{ backgroundColor: '#122039', borderRadius: 18, padding: 3 }}>
+              <HabitBadge index={habitIndex(habit)} />
+            </View>
+          ) : (
+            <Insignia kind={kind} size={30} />
+          )}
         </View>
       </Animated.View>
       <View style={{ flex: 1, gap: 2 }}>

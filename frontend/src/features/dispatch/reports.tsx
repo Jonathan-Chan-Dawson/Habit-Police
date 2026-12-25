@@ -1,3 +1,4 @@
+import {reportLabel} from '@/services/precinct';
 import { trace } from '@/services/trace';
 import { memberRef } from '../hq/composer';
 import { addReference, type Mission, type Report } from '@/services/precinct';
@@ -287,7 +288,7 @@ export function Original({ report: r }: { report: Report }) {
         {r.mood !== null && <MoodFace value={r.mood} />}
         <Label color={colors.ink} size={14} style={{ flex: 1 }}>
           {r.mood !== null ? 'Mood ' + r.mood + '/5 · ' : ''}
-          {new Date(r.createdAt).toLocaleString()}
+          {reportLabel(r)}
         </Label>
       </View>
       <Label weight="bold" color={colors.ink}>
@@ -310,7 +311,7 @@ export function Original({ report: r }: { report: Report }) {
               addReference(old, {
                 kind: 'report',
                 id: r.id,
-                title: new Date(r.createdAt).toLocaleString(),
+                title: reportLabel(r),
                 preview: r.text,
               }),
             );
@@ -436,7 +437,7 @@ export function ReportHistory({ compact = false }: { compact?: boolean }) {
               {report.mood !== null && <MoodFace value={report.mood} />}
               <View style={{ flex: 1, gap: 3 }}>
                 <Label weight="bold" size={13} color={colors.gold}>
-                  {new Date(report.createdAt).toLocaleString()}
+                  {reportLabel(report)}
                 </Label>
                 <Label size={14} numberOfLines={2}>
                   {report.text}
@@ -539,7 +540,7 @@ export function ReportHistory({ compact = false }: { compact?: boolean }) {
                 recent.slice(0, 3).map((r) => ({
                   kind: 'report',
                   id: r.id,
-                  title: new Date(r.createdAt).toLocaleDateString(),
+                  title: reportLabel(r),
                   preview: r.text,
                 })),
               );

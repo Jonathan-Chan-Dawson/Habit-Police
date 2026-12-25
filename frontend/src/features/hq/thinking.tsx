@@ -108,7 +108,14 @@ export function Pondering({
   );
 }
 
-export function ThinkingNotes({ checking }: { checking: boolean }) {
+const notes = {
+  General:['Reading your note…','Thinking it through…'],
+  Listen:['I’m listening…','Take your time. I’m here.'],
+  Advice:['Looking for a first step…','Keeping it practical…'],
+  Investigate:['Checking the clues…','Looking for a connection…'],
+  Mission:['Planning the operation…','Working out the steps…'],
+};
+export function ThinkingNotes({ checking=false,mode }: { checking?: boolean;mode?:keyof typeof notes }) {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     const next = setTimeout(() => setTick(1), 5000);
@@ -118,6 +125,7 @@ export function ThinkingNotes({ checking }: { checking: boolean }) {
       clearTimeout(slow);
     };
   }, []);
+  if(mode)return <Label size={15} accessibilityLiveRegion="polite">{tick<2?notes[mode][tick]:dialogue.waiting[2]}</Label>;
   return (
     <Label
       accessibilityLiveRegion="polite"

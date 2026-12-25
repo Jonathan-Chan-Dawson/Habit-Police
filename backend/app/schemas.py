@@ -106,6 +106,7 @@ class MissionAcceptance(BaseModel):
 
 
 class Report(BaseModel):
+    evidence_leads: list[UUID] = []
     counts_as_day: bool = True
     id: UUID
     text: str
@@ -279,6 +280,7 @@ class CaseEvent(BaseModel):
     character_id: UUID
     character_name: str
     character_kind: Literal["suspect", "recruit"]
+    gameplay_day: date | None = None
     event: CaseEventKind
     report_id: UUID | None
     mission_id: UUID | None

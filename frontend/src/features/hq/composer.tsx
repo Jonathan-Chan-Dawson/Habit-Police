@@ -1,3 +1,4 @@
+import {reportLabel} from '@/services/precinct';
 import { router } from 'expo-router';
 import { useState, useRef, useLayoutEffect } from 'react';
 import {
@@ -162,7 +163,7 @@ export function ContextPicker() {
     ...(data?.reports ?? []).map((r) => ({
       kind: 'report' as const,
       id: r.id,
-      title: new Date(r.createdAt).toLocaleString(),
+      title: reportLabel(r),
       preview: r.text,
     })),
   ];

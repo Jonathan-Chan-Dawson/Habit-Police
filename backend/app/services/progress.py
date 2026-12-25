@@ -20,6 +20,7 @@ def advance(
     seen: bool,
     practiced: bool,
     report_id: UUID | None,
+    mission_id: UUID | None = None,
 ) -> dict | None:
     """Update a suspect's case or a recruit's streak. Returns a visible change, if there is one.
 
@@ -61,5 +62,5 @@ def advance(
     )
     if event is None:
         return None
-    events.insert(conn, user_id, character["id"], event, report_id=report_id)
+    events.insert(conn, user_id, character["id"], event, report_id=report_id, mission_id=mission_id)
     return {"event": event, "character": updated}

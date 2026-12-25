@@ -1,3 +1,4 @@
+import { seasons } from '@/services/preferences';
 import { Slider } from '@expo/ui/community/slider';
 import { useState } from 'react';
 import { router } from 'expo-router';
@@ -317,6 +318,7 @@ export function Settings() {
     setPanel,
   } = useSession();
   const [reset, confirm] = useState<'preferences' | 'draft'>();
+  const [seasonOpen, showSeasons] = useState(false);
   const [advanced, setAdvanced] = useState(false);
   const card = {
     padding: 16,
@@ -378,6 +380,51 @@ export function Settings() {
         <Label weight="heavy" color={colors.blue}>
           Appearance & accessibility
         </Label>
+        <View style={row}>
+          <Label style={{ flex: 1 }}>HQ visitors</Label>
+          <Switch
+            accessibilityLabel="HQ visitors"
+            value={preferences.visitors}
+            onValueChange={(visitors) => prefer({ visitors })}
+          />
+        </View>
+        <Button
+          style={row}
+          accessibilityState={{ expanded: seasonOpen }}
+          onPress={() => showSeasons(!seasonOpen)}
+        >
+          <Label style={{ flex: 1 }}>Seasonal touches</Label>
+          <Label color={colors.blue} weight="bold">
+            {preferences.season}
+          </Label>
+          <Icon name={seasonOpen ? 'up' : 'down'} size={16} />
+        </Button>
+        {seasonOpen && (
+          <>
+            <View style={[row, { flexWrap: 'wrap' }]}>
+              {seasons.map((season) => (
+                <Button
+                  key={season}
+                  accessibilityState={{ selected: season === preferences.season }}
+                  style={{
+                    paddingHorizontal: 11,
+                    borderRadius: 14,
+                    backgroundColor: season === preferences.season ? '#355480' : '#142135',
+                  }}
+                  onPress={() => prefer({ season })}
+                >
+                  <Label size={14} weight="bold">
+                    {season}
+                  </Label>
+                </Button>
+              ))}
+            </View>
+            <Label size={13} color={colors.muted}>
+              Automatic celebrates Christmas, New Year, Valentine’s Day and Halloween. Pick any
+              theme year-round.
+            </Label>
+          </>
+        )}
         <View style={[row, { minHeight: 44 }]}>
           <Label style={{ flex: 1 }}>Reduce motion</Label>
           <Switch accessibilityLabel="Reduce motion" value={still} onValueChange={setStill} />

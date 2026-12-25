@@ -11,9 +11,36 @@ function volume(initial: number) {
   );
 }
 
+export const seasons = [
+  'Off',
+  'Automatic',
+  'Christmas',
+  'New Year',
+  'Valentine',
+  'Halloween',
+  'Autumn',
+  'Spring',
+  'Lunar New Year',
+  'Diwali',
+  'Summer',
+] as const;
+export type Season = (typeof seasons)[number];
+export function currentSeason(choice: Season, now = new Date()) {
+  if (choice !== 'Automatic') return choice;
+  // Local fixed dates only. Movable festivals and hemisphere-specific seasons are manual.
+  const date = (now.getMonth() + 1) * 100 + now.getDate();
+  if (date >= 1218 && date <= 1226) return 'Christmas';
+  if (date >= 1230 || date <= 104) return 'New Year';
+  if (date === 214) return 'Valentine';
+  if (date === 1031) return 'Halloween';
+  return 'Off';
+}
+
 // Kept on this device only. Reports and drafts are never stored here.
 const schema = z.object({
   name: z.string().max(30).catch(''),
+  season: z.enum(seasons).catch('Off'),
+  visitors: z.boolean().catch(true),
   still: z.boolean().catch(false),
   humor: z.enum(['Off', 'Moderate', 'High']).catch('Moderate'),
   guidance: z.enum(['Quick', 'Balanced', 'Guided']).catch('Balanced'),

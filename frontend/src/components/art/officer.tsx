@@ -1,3 +1,4 @@
+import type { Season } from '@/services/preferences';
 import { useEffect, useId, useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, Ellipse, Path, G, Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
@@ -8,8 +9,12 @@ export function Officer({
   happy,
   motion,
   reaction,
+  glance = 0,
+  season = 'Off',
   thinking = false,
 }: {
+  glance?: number;
+  season?: Season;
   reaction?: 'wink' | 'laugh' | 'startled' | 'dizzy' | 'shades' | 'stars' | 'disguise' | 'sleepy' | 'gold' | 'vip' | 'crown';
   thinking?: boolean;
   size: number;
@@ -155,7 +160,7 @@ export function Officer({
                 fill="none"
               />
             ) : (
-              <G transform={thinking ? 'translate(0 -4)' : undefined}>
+              <G transform={thinking ? 'translate(0 -4)' : glance ? 'translate(' + (flip ? -glance : glance) * 7 + ' -4)' : undefined}>
                 <Ellipse cx="94" cy="164" rx="14" ry="20" fill={ink} />
                 <Circle cx={flip ? 99 : 89} cy="156" r="5.3" fill="#fff" />
                 <Circle cx={flip ? 90 : 98} cy="174" r="2.6" fill="#88b7ed" />
@@ -217,6 +222,14 @@ export function Officer({
         {[51, 229].map((x) => (
           <Circle key={x} cx={x} cy="87" r="6" fill="#ffcf59" stroke={ink} strokeWidth="2" />
         ))}
+        {season === 'Christmas' && (
+          <G stroke={ink} strokeWidth={4} strokeLinejoin="round">
+            <Path d="M30 69Q29 51 56 40L123 10Q166 -7 203 20Q231 39 248 84L211 64L204 79Z" fill="#d63850" />
+            <Path d="M55 49Q143 4 166 17Q122 20 55 49" fill="#ff8292" stroke="none" />
+            <Path d="M36 61Q141 35 231 61Q245 68 235 84Q136 60 38 84Q24 76 36 61" fill="#fff7e5" />
+            <Circle cx="247" cy="86" r="16" fill="#fff7e5" />
+          </G>
+        )}
         <Path
           d="M140 26L170 38Q171 77 140 89Q109 77 110 38Z"
           fill="#e48b29"
@@ -231,6 +244,17 @@ export function Officer({
         />
         <Star x={140} y={54} color="#b96518" size={19} />
         <Star x={140} y={52} color="#fff3b3" size={16} />
+        {season !== 'Christmas' && season !== 'Off' && season !== 'Automatic' && (
+          <G transform="translate(192 56) rotate(12)">
+            <Circle r={17} fill="#142644" stroke="#ffcf72" strokeWidth={2} />
+            {season === 'Valentine' ? <Path d="M0 10Q-18 -3 -9 -9Q-4 -12 0 -6Q5 -12 10 -8Q16 -2 0 10" fill="#ff799b" />
+              : season === 'Halloween' ? <G><Ellipse rx={12} ry={10} fill="#ff962f"/><Path d="M-9 0l4 -6 3 6M2 0l3 -6 4 6M-5 3h10l-5 5" fill={ink}/></G>
+              : season === 'Lunar New Year' ? <G><Circle r={10} fill="#ff515c"/><Path d="M-5 -10H5M-5 10H5M0 9V14" stroke="#ffd163" strokeWidth={3}/></G>
+              : season === 'Diwali' ? <Path d="M-12 2H12Q0 21 -12 2M0 -13Q10 0 0 0Q-7 0 0 -13" fill="#ffbd44"/>
+              : season === 'Autumn' ? <Path d="M-9 8Q-12 -5 10 -11Q10 11 -9 8" fill="#ff9046"/>
+              : <G>{[0,60,120,180,240,300].map(a=><Ellipse key={a} cy="-7" rx={3.5} ry={6} transform={'rotate('+a+')'} fill={season==='Spring'?'#ffb4d9':season==='Summer'?'#ffac43':'#9ceaff'}/>)}<Circle r={5} fill="#fff18d"/></G>}
+          </G>
+        )}
         {reaction === 'crown' && (
           <G strokeLinejoin="round">
             <Path d="M51 23L101 45L140 8L179 45L229 23L212 83Q140 68 68 83Z" fill="#ffcd42" stroke={ink} strokeWidth="5" />

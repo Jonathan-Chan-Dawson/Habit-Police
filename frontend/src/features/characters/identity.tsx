@@ -1,3 +1,4 @@
+import { HabitBadge, habitIndex } from './habits';
 import { linked } from '@/services/attempt';
 import { useMemberPortrait } from '../jail/mission-state';
 import { Image, View } from 'react-native';
@@ -47,11 +48,45 @@ export function usePhase(member: Member) {
     ? 'Testing'
     : member.stage;
 }
-export function CasePortrait({ member, size }: { member: Member; size: number }) {
+export function CasePortrait({
+  member,
+  size,
+  badge = true,
+}: {
+  member: Member;
+  size: number;
+  badge?: boolean;
+}) {
   const phase = usePhase(member);
   const { connected } = useSession();
   const portrait = useMemberPortrait(member, connected) ?? member.portrait;
-  return <CharacterPhoto portrait={portrait} phase={phase} name={member.name} size={size} />;
+  const photo = <CharacterPhoto portrait={portrait} phase={phase} name={member.name} size={size} />;
+  const index = habitIndex(member.habit);
+  if (
+    !badge ||
+    size < 64 ||
+    size > 104 ||
+    index < 0 ||
+    (phase && phase !== 'Investigating' && phase !== 'Testing')
+  )
+    return photo;
+  return (
+    <View style={{ width: size, height: size }}>
+      {photo}
+      <View
+        style={{
+          position: 'absolute',
+          bottom: 0,
+          right: 0,
+          backgroundColor: '#101d33',
+          padding: 2,
+          borderRadius: 18,
+        }}
+      >
+        <HabitBadge index={index} size={Math.min(30, size * 0.32)} />
+      </View>
+    </View>
+  );
 }
 
 export function CharacterPhoto({

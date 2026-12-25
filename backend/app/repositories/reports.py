@@ -79,8 +79,13 @@ def save_result(conn: Connection, report_id: UUID, result: dict) -> None:
 def list_for_user(conn: Connection, user_id: UUID, limit: int, offset: int) -> list[dict]:
     return conn.execute(
         """
-        select * from reports where user_id = %s
-        order by created_at desc, id limit %s offset %s
+        select r.*, array(
+            select distinct e.lead_id from evidence e
+            join leads l on l.id = e.lead_id and l.user_id = r.user_id
+            where e.report_id = r.id and r.counts_as_day and not r.safety_flag
+        ) as evidence_leads
+        from reports r where r.user_id = %s
+        order by r.created_at desc, r.id limit %s offset %s
         """,
         (user_id, limit, offset),
     ).fetchall()
