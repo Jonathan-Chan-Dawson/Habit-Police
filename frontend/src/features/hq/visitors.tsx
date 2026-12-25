@@ -1,4 +1,4 @@
-import { habitIndex } from '../characters/habits';
+import { habits, habitIndex } from '../characters/habits';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Animated, Platform, View, useWindowDimensions } from 'react-native';
@@ -41,6 +41,29 @@ export function sharedClues(roster: Member[], reports: Report[]) {
   return [...pairs.values()]
     .filter((p) => p.days.size >= 2)
     .sort((a, b) => b.days.size - a.days.size)[0];
+}
+
+// Only apply a scripted objective to its matching starter, never a vaguely related custom habit.
+function training(habit: string) {
+  const preset = habits.find((item) => item[4] === habit)?.[0];
+  const ideas: Record<(typeof habits)[number][0], string> = {
+    Sleep: 'Pick tonight’s bedtime and set a wind-down reminder',
+    Water: 'Fill a glass of water and put it within reach',
+    Meals: 'Choose one meal and lay out the ingredients',
+    Movement: 'Walk to a nearby landmark and back',
+    Money: 'Log one recent purchase in your budget',
+    Chores: 'Return five loose items to their places',
+    'Self-talk': 'Write one kind sentence to yourself',
+    Screen: 'Put your screen down for one short break',
+    Planning: 'Pick one priority and give it a place on today’s calendar',
+    Focus: 'Open your notes and answer one practice question',
+    Connection: 'Call a friend and ask about their day',
+    Mindfulness: 'Write one line about how today felt',
+    Grooming: 'Put the floss by your toothbrush and floss once',
+    Music: 'Pick up the guitar and practice one chord change',
+    Rest: 'Step away from your task for a quiet break',
+  };
+  return preset ? ideas[preset] : 'Take one small step toward ' + habit;
 }
 
 function firstMove(habit: string) {
@@ -226,17 +249,12 @@ export function useVisitors() {
   }
   function review() {
     close();
-    const goal =
-      strategy ?? (recruit ? 'Practice for two minutes · ' + guest.habit : firstMove(guest.habit));
+    const goal = strategy ?? (recruit ? training(guest.habit) : firstMove(guest.habit));
     editPlan(
       planFor(
         goal,
         people.map(memberRef),
-        strategy
-          ? []
-          : recruit
-            ? ['Set up for ' + guest.habit, 'Try one short round']
-            : ['Notice the cue for ' + guest.habit, firstMove(guest.habit)],
+        strategy || recruit ? [] : ['Notice the cue for ' + guest.habit, firstMove(guest.habit)],
       ),
     );
   }
