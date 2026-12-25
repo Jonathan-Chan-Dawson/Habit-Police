@@ -1,6 +1,18 @@
 import { useSyncExternalStore } from 'react';
 
-export type DemoProgress = { level: number; xp: number; day: string | null };
+export type DemoProgress = { level: number; xp: number; day: string | null; streak: number };
+
+// Fictional practice through yesterday, scoped to the four sample recruits only.
+const sampleStreaks: Record<string, number> = { focus: 6, books: 3, strong: 4 };
+function yesterday() {
+  const date = new Date();
+  date.setDate(date.getDate() - 1);
+  return date.toDateString();
+}
+
+export function activeStreak({ day, streak }: DemoProgress) {
+  return day === new Date().toDateString() || day === yesterday() ? streak : 0;
+}
 
 // Demo-only progress, kept while the app is open. Every screen that shows a
 // recruit's level or XP reads from here, so they always agree.
@@ -32,7 +44,8 @@ function read(id: string, start: { level: number; xp: number }): DemoProgress {
   if (saved) return saved;
   let first = starts.get(id);
   if (!first) {
-    first = { level: start.level, xp: start.xp, day: null };
+    const streak = sampleStreaks[id] ?? 0;
+    first = { level: start.level, xp: start.xp, day: streak ? yesterday() : null, streak };
     starts.set(id, first);
   }
   return first;

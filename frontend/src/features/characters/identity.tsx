@@ -1,6 +1,7 @@
 import { linked } from '@/services/attempt';
-import { getJailPortrait, getAcademyPortrait, useJailMissionRevision } from '../jail/mission-state';
+import { useMemberPortrait } from '../jail/mission-state';
 import { Image, View } from 'react-native';
+import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { Portrait } from '@/components/art/portrait';
 import { Label, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
@@ -25,14 +26,8 @@ export function usePhase(member: Member) {
 }
 export function CasePortrait({ member, size }: { member: Member; size: number }) {
   const phase = usePhase(member);
-  useJailMissionRevision();
   const { connected } = useSession();
-  const portrait =
-    connected || member.leadId
-      ? member.portrait
-      : member.kind === 'jail'
-        ? getJailPortrait(member.id, member.portrait)
-        : getAcademyPortrait(member.id, member.portrait);
+  const portrait = useMemberPortrait(member, connected) ?? member.portrait;
   return <CharacterPhoto portrait={portrait} phase={phase} name={member.name} size={size} />;
 }
 
@@ -48,6 +43,16 @@ export function CharacterPhoto({
   size: number;
 }) {
   // Each sprite sheet uses the same quadrants. User-selected portraits take precedence.
+  if (portrait.startsWith('mugshot-')) {
+    // Keep the photo, cropping the stock frame and printed number behind our own case ID.
+    return (
+      <View style={{ width: size, height: size, overflow: 'hidden', alignItems: 'center' }}>
+        <View style={{ marginTop: -size * 0.12 }}>
+          <Portrait face={portrait} size={size * 1.17} />
+        </View>
+      </View>
+    );
+  }
   const cell = ['later', 'snooze', 'cloud', 'scroll'].indexOf(portrait);
   if (!phase || cell < 0) return <Portrait face={portrait} size={size} />;
   return (
@@ -67,14 +72,77 @@ export function CharacterPhoto({
     </View>
   );
 }
-export function Identity({ member, compact = false }: { member: Member; compact?: boolean }) {
+export function EvidenceBoard() {
+  return (
+    <View pointerEvents="none" style={{ position: 'absolute', right: 1, bottom: -4 }}>
+      <Svg width={156} height={114} viewBox="0 0 156 114">
+        <G transform="rotate(-6 80 62)">
+          <Rect
+            x={14}
+            y={12}
+            width={134}
+            height={105}
+            rx={6}
+            fill="#724434"
+            stroke="#171c2a"
+            strokeWidth={4}
+          />
+          <Rect
+            x={20}
+            y={18}
+            width={122}
+            height={94}
+            rx={2}
+            fill="#bc8251"
+            stroke="#edb56f"
+            strokeWidth={2}
+          />
+          <Path d="M21 99L120 18H143V39L62 113H20Z" fill="#d0955e" />
+          {[
+            [29, 27, -6],
+            [96, 32, 12],
+            [61, 67, 7],
+          ].map(([x, y, angle]) => (
+            <G key={x} transform={`translate(${x} ${y}) rotate(${angle} 17 20)`}>
+              <Rect x={2} y={3} width={35} height={40} fill="#6d422d" />
+              <Rect width={35} height={40} fill="#ffedcc" />
+              <Rect x={3} y={3} width={29} height={30} fill="#ceab7c" />
+              <Path
+                d="M5 33Q5 25 13 24C6 19 8 13 10 9L14 12Q18 10 21 12L25 9Q30 20 22 24Q30 25 30 33Z"
+                fill="#303141"
+              />
+            </G>
+          ))}
+          <Path d="M46 30L115 35L82 70L46 30" fill="none" stroke="#a22c28" strokeWidth={2.5} />
+          {[
+            [46, 30],
+            [115, 35],
+            [82, 70],
+          ].map(([x, y]) => (
+            <G key={x}>
+              <Circle cx={x} cy={y} r={4.5} fill="#e44736" stroke="#801b1d" strokeWidth={1.5} />
+              <Circle cx={x - 1} cy={y - 1} r={1.5} fill="#ffbf83" />
+            </G>
+          ))}
+        </G>
+      </Svg>
+    </View>
+  );
+}
+
+export function Identity({
+  member,
+  compact = false,
+  roster = false,
+}: {
+  member: Member;
+  compact?: boolean;
+  roster?: boolean;
+}) {
   const phase = usePhase(member);
   const red = phase === 'Jailbreak';
-  const color = red
-    ? '#ac3127'
-    : phase === 'Closed' || phase === 'Contained' || !phase
-      ? '#236449'
-      : '#8b4609';
+  const secure = phase === 'Closed' || phase === 'Contained' || !phase;
+  const color = red ? '#ac3127' : secure ? '#236449' : '#8b4609';
   const size = compact ? 74 : 108;
   const number = member.id === 'scroll' ? '014' : member.id.slice(0, 6).toUpperCase();
   return (
@@ -83,8 +151,8 @@ export function Identity({ member, compact = false }: { member: Member; compact?
         row,
         {
           gap: 16,
-          padding: 16,
-          paddingTop: 19,
+          padding: roster ? 12 : 16,
+          paddingTop: roster ? 15 : 19,
           backgroundColor: red ? '#ffe1cb' : '#ffedce',
           borderRadius: 17,
           borderWidth: red ? 2 : 1,
@@ -127,7 +195,20 @@ export function Identity({ member, compact = false }: { member: Member; compact?
         />
       </View>
       <View style={{ flex: 1, gap: 4 }}>
-        <Label size={11} color={color} weight="heavy" style={{ letterSpacing: 1 }}>
+        <Label
+          size={11}
+          color={color}
+          weight="heavy"
+          style={{
+            letterSpacing: 0.6,
+            marginRight: roster ? 30 : 0,
+            alignSelf: 'flex-start',
+            backgroundColor: red ? '#ffb4a1' : secure ? '#c9e6bd' : '#ffd077',
+            borderRadius: 7,
+            paddingHorizontal: 7,
+            paddingVertical: 3,
+          }}
+        >
           {phase ? (red ? 'JAILBREAK!' : phase.toUpperCase()) : 'NEW RECRUIT'}
         </Label>
         <Label weight="heavy" size={compact ? 19 : 23} color={colors.ink}>

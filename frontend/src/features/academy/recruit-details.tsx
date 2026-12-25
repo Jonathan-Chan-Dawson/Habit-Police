@@ -6,23 +6,18 @@ import { colors, palette } from '@/constants/precinct';
 import { CelebrationModal, type Celebration } from '@/features/academy/celebration-modal';
 import { useCustomMembers } from '@/features/characters/custom-members';
 import {
+  activeStreak,
   allPracticedToday,
   saveDemoProgress,
   useDemoProgress,
 } from '@/features/academy/demo-progress';
 import { useSession } from '@/features/session';
-import type { Rank, Recruit } from '@/services/precinct';
+import type { Recruit } from '@/services/precinct';
+import { nextRank } from './rank';
 
 type ServerRecruit = Extract<Recruit, { source: 'server' }>;
 type DemoRecruit = Extract<Recruit, { source: 'demo' }>;
 
-// Streak lengths follow the backend rules: rank rises at 3, 5 and 7 days.
-const ladder: { rank: Rank; days: number }[] = [
-  { rank: 'Recruit', days: 0 },
-  { rank: 'Private', days: 3 },
-  { rank: 'Corporal', days: 5 },
-  { rank: 'Sergeant', days: 7 },
-];
 const PRACTICE_XP = 25;
 
 function Panel({ title, children }: { title: string; children: ReactNode }) {
@@ -46,8 +41,7 @@ export function RecruitDetails({ member }: { member: Recruit }) {
 }
 
 function RankProgress({ member }: { member: ServerRecruit }) {
-  const index = ladder.findIndex((step) => step.rank === member.rank);
-  const next = ladder[index + 1];
+  const next = nextRank[member.rank];
   return (
     <Panel title="Next rank">
       <Label>
@@ -67,7 +61,8 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
   const custom = useCustomMembers();
   const theme = palette.academy;
   // Level and XP live in a shared store so the Academy list shows the same numbers.
-  const { level, xp, day } = useDemoProgress(member.id, member);
+  const progress = useDemoProgress(member.id, member);
+  const { level, xp, day } = progress;
   const [celebrations, setCelebrations] = useState<Celebration[]>([]);
   const [fill] = useState(() => new Animated.Value(xp));
   const practicedToday = day === new Date().toDateString();
@@ -97,7 +92,12 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
       });
     }
 
-    saveDemoProgress(member.id, { level: nextLevel, xp: nextXp, day: today });
+    saveDemoProgress(member.id, {
+      level: nextLevel,
+      xp: nextXp,
+      day: today,
+      streak: activeStreak(progress) + 1,
+    });
 
     // Celebrate once every demo recruit has practiced today.
     const rosterIds = [
@@ -151,7 +151,7 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
       >
         <Label weight="heavy" color={practicedToday ? colors.muted : colors.ink}>
           {practicedToday
-            ? '✓ Practiced today. Come back tomorrow!'
+            ? '✓ Practiced today'
             : `Log practice today (+${PRACTICE_XP} XP)`}
         </Label>
       </Button>

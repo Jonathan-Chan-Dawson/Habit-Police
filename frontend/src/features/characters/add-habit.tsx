@@ -96,10 +96,10 @@ export function AddHabit({ kind }: { kind: 'jail' | 'academy' }) {
         }}
         style={[
           center,
-          { alignSelf: 'stretch', borderRadius: 14, borderWidth: 1.5, borderColor: theme.accent },
+          { alignSelf: 'stretch', borderRadius: 14, backgroundColor: jail ? theme.accent : colors.gold },
         ]}
       >
-        <Label weight="heavy" color={theme.accent}>
+        <Label weight="heavy" color={colors.ink}>
           {jail ? '＋ Add suspect' : '＋ Add recruit'}
         </Label>
       </Button>

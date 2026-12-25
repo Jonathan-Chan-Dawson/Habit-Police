@@ -1,7 +1,7 @@
 import { linked } from '@/services/attempt';
 import { MissionLibrary } from '../missions/mission-card';
 import { AskAbout } from '@/features/hq/composer';
-import { CasePortrait, Identity } from './identity';
+import { CasePortrait, EvidenceBoard, Identity } from './identity';
 import { Portrait } from '@/components/art/portrait';
 import { Icon, Insignia } from '@/components/art/symbols';
 import { Button, ConfirmDialog, Label, Screen, Segments, center, row } from '@/components/ui';
@@ -12,8 +12,13 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { AddHabit } from './add-habit';
 
-import { currentLevel, useDemoRevision, useDemoProgress } from '../academy/demo-progress';
-import { RankLine, InsigniaPatch, demoRank } from '../academy/rank';
+import {
+  activeStreak,
+  currentLevel,
+  useDemoRevision,
+  useDemoProgress,
+} from '../academy/demo-progress';
+import { AcademyHall, Streak, RankLine, InsigniaPatch, demoRank } from '../academy/rank';
 import { RecruitDetails } from '../academy/recruit-details';
 import { LeadCard } from './lead-card';
 import { LiveCaseFile, RecruitFile } from './dossier';
@@ -23,17 +28,24 @@ import {
   academyPortraitChoices,
   chooseAcademyPortrait,
   ensureAcademyPortrait,
-  getAcademyPortrait,
+  useMemberPortrait,
   ensureJailPortrait,
   getJailCaseStage,
-  getJailPortrait,
   useJailMissionRevision,
 } from '../jail/mission-state';
 
-function DemoLevel({ member: m }: { member: Extract<Recruit, { source: 'demo' }> }) {
-  const { level, xp } = useDemoProgress(m.id, m);
+function DemoLevel({
+  member: m,
+  streakOnly = false,
+}: {
+  member: Extract<Recruit, { source: 'demo' }>;
+  streakOnly?: boolean;
+}) {
+  const progress = useDemoProgress(m.id, m);
+  const { level, xp } = progress;
+  if (streakOnly) return <Streak days={activeStreak(progress)} />;
   return (
-    <View style={{ gap: 5, width: '100%', maxWidth: 250 }}>
+    <View style={{ gap: 3, width: '100%' }}>
       <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 3 }]}>
         <View style={[row, { gap: 4 }]}>
           <InsigniaPatch rank={demoRank(level)} />
@@ -41,63 +53,41 @@ function DemoLevel({ member: m }: { member: Extract<Recruit, { source: 'demo' }>
             Level {level}
           </Label>
         </View>
-        <Label size={12} color={colors.muted}>
-          {xp} XP
-        </Label>
+        <Streak days={activeStreak(progress)} />
       </View>
-      <View style={{ backgroundColor: '#102724', height: 6, borderRadius: 6 }}>
-        <View
-          style={{
-            backgroundColor: palette.academy.accent,
-            height: 6,
-            borderRadius: 6,
-            width: `${xp}%`,
-          }}
-        />
+      <View style={[row, { gap: 8 }]}>
+        <View style={{ backgroundColor: '#102724', flex: 1, height: 7, borderRadius: 6 }}>
+          <View
+            style={{
+              backgroundColor: palette.academy.accent,
+              height: 7,
+              borderRadius: 6,
+              width: `${xp}%`,
+            }}
+          />
+        </View>
+        <Label weight="bold" size={12} color="#b7e2d6">
+          {xp}/100 XP
+        </Label>
       </View>
     </View>
   );
 }
 
-function Progress({ member: m, stage }: { member: Member; stage?: string }) {
-  if (m.kind === 'jail') {
-    const currentStage = stage ?? m.stage;
-    const color =
-      currentStage === 'Jailbreak'
-        ? '#ffac91'
-        : currentStage === 'Contained'
-          ? '#E7B45A'
-          : currentStage === 'Closed'
-            ? '#63D7AB'
-            : colors.gold;
-    return (
-      <View
-        style={{
-          alignSelf: 'flex-start',
-          borderRadius: 12,
-          paddingHorizontal: 9,
-          paddingVertical: 3,
-          backgroundColor: color + '19',
-        }}
-      >
-        <Label size={12} weight="bold" color={color}>
-          {currentStage}
-        </Label>
-      </View>
-    );
-  }
+function DemoRankLabel({ member }: { member: Extract<Recruit, { source: 'demo' }> }) {
+  const { level } = useDemoProgress(member.id, member);
+  return (
+    <Label color={palette.academy.accent} size={12} weight="heavy">
+      {demoRank(level).toUpperCase()} · LV {level}
+    </Label>
+  );
+}
+
+function Progress({ member: m }: { member: Recruit }) {
   if (m.source === 'server') return <RankLine member={m} />;
   return <DemoLevel member={m} />;
 }
-export function MemberLink({
-  member: m,
-  stage,
-  portrait,
-}: {
-  member: Member;
-  stage?: string;
-  portrait?: Member['portrait'];
-}) {
+export function MemberLink({ member: m }: { member: Member }) {
   const { pins, setPins, cue, busy, caseFailure, logPractice, testDays } = useSession();
   const [checking, check] = useState(false);
   const day = new Date();
@@ -125,11 +115,7 @@ export function MemberLink({
           top: 6,
           width: 44,
           borderRadius: 22,
-          backgroundColor: pinned
-            ? m.kind === 'jail' && m.leadId
-              ? colors.ink
-              : '#ffcd5d26'
-            : 'transparent',
+          backgroundColor: pinned ? (m.kind === 'jail' ? colors.ink : '#ffcd5d26') : 'transparent',
         },
       ]}
       onPress={() => {
@@ -140,7 +126,7 @@ export function MemberLink({
       <Icon
         name="watch"
         size={19}
-        color={pinned ? colors.gold : m.kind === 'jail' && m.leadId ? colors.ink : colors.muted}
+        color={pinned ? colors.gold : m.kind === 'jail' ? colors.ink : colors.muted}
       />
     </Button>
   );
@@ -148,16 +134,17 @@ export function MemberLink({
     cue('file');
     router.push({ pathname: '/character', params: { id: m.id } });
   }
-  if (m.kind === 'jail' && m.leadId)
+  if (m.kind === 'jail')
     return (
       <View style={pinned && { borderRadius: 20, borderColor: colors.gold, borderWidth: 1 }}>
         <Button onPress={openFile}>
-          <Identity member={m} compact />
+          <Identity member={m} compact roster />
         </Button>
         {pin}
       </View>
     );
   const theme = palette[m.kind];
+
   return (
     <View>
       <Button
@@ -165,12 +152,12 @@ export function MemberLink({
         style={[
           row,
           {
-            paddingHorizontal: 12,
+            paddingHorizontal: 10,
             paddingVertical: 8,
             borderRadius: 20,
             backgroundColor: theme.panel,
             borderWidth: 1,
-            borderColor: pinned ? '#ffcd5db0' : colors.line,
+            borderColor: pinned ? colors.gold : '#396358',
             gap: 12,
           },
         ]}
@@ -181,40 +168,27 @@ export function MemberLink({
             {
               backgroundColor: theme.bg,
               borderRadius: 15,
-              width: 82,
-              height: 84,
+              width: 90,
+              height: 94,
               overflow: 'hidden',
             },
           ]}
         >
-          {m.kind === 'jail' &&
-            [14, 30, 46, 62].map((top) => (
-              <View
-                key={top}
-                style={{
-                  height: 1,
-                  backgroundColor: '#ffffff29',
-                  position: 'absolute',
-                  top,
-                  width: '100%',
-                }}
-              />
-            ))}
-          <Portrait face={portrait ?? m.portrait} />
+          <CasePortrait member={m} size={96} />
         </View>
         <View style={{ flex: 1, gap: 3 }}>
-          <Label weight="heavy" size={17}>
+          <Label weight="heavy" size={18} style={{ paddingRight: 30 }}>
             {m.name}
           </Label>
-          <Label color={colors.muted} size={14} style={{ marginBottom: 3 }}>
+          <Label color={colors.muted} size={14}>
             {m.habit}
           </Label>
-          <Progress member={m} stage={stage} />
+          <Progress member={m} />
         </View>
-        <View style={{ width: 22 }} />
       </Button>
       {pin}
-      {m.kind === 'academy' && m.source === 'server' && !m.archived && (
+
+      {m.source === 'server' && !m.archived && (
         <>
           <Button
             disabled={practiced || !!busy}
@@ -353,21 +327,64 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
   );
   return (
     <Screen title={title} area={kind} contentContainerStyle={{ gap: 11 }}>
-      <View style={[row, { paddingVertical: 8 }]}>
-        <Insignia kind={kind} size={50} />
+      {!jail ? (
+        <View
+          style={{
+            backgroundColor: '#214d45',
+            borderColor: '#48786a',
+            borderWidth: 1,
+            borderRadius: 20,
+            padding: 15,
+            gap: 5,
+            minHeight: 116,
+            overflow: 'hidden',
+            justifyContent: 'center',
+          }}
+        >
+          <AcademyHall />
+          <View style={{ width: '54%', gap: 4, alignItems: 'flex-start' }}>
+            <Label size={11} weight="heavy" color="#a0ebd2" style={{ letterSpacing: 1.6 }}>
+              {connected ? 'YOUR SQUAD' : 'DEMO SQUAD'}
+            </Label>
+            <Label weight="heavy" size={26}>
+              {members.length} {members.length === 1 ? 'recruit' : 'recruits'}
+            </Label>
+            <Label size={13} color="#bfdfd4">
+              {members.filter((m) => active.some((mission) => linked(mission, m.id))).length} on assignment
+            </Label>
+          </View>
+        </View>
+      ) : (
+        <View
+          style={{
+            overflow: 'hidden',
+            backgroundColor: '#31364a',
+            borderRadius: 20,
+            borderWidth: 1,
+            borderColor: '#505771',
+            padding: 16,
+            minHeight: 110,
+            justifyContent: 'center',
+          }}
+        >
+          <EvidenceBoard />
+          <View style={{ width: '55%', gap: 4 }}>
+            <Label weight="heavy" size={11} color={colors.gold} style={{ letterSpacing: 1.4 }}>
+              {connected ? 'CASE FILES' : 'DEMO CASES'}
+            </Label>
+            <Label weight="heavy" size={24}>
+              {members.length} {members.length === 1 ? 'suspect' : 'suspects'}
+            </Label>
+            <Label size={13} color={colors.muted}>
+              {members.filter((m) => ['Investigating', 'Jailbreak'].includes(stageOf(m))).length} at
+              large
+            </Label>
+          </View>
+        </View>
+      )}
+      <View style={row}>
         <View style={{ flex: 1 }}>
-          <Label
-            weight="bold"
-            size={12}
-            color={palette[kind].accent}
-            style={{ letterSpacing: 1.5 }}
-          >
-            {connected ? 'CURRENT ROSTER' : 'DEMO ROSTER'}
-          </Label>
-          <Label weight="heavy" size={25}>
-            {members.length} {jail ? 'suspect' : 'recruit'}
-            {members.length === 1 ? '' : 's'}
-          </Label>
+          <AddHabit kind={kind} />
         </View>
         {!!department.length && (
           <Button
@@ -383,7 +400,6 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
           </Button>
         )}
       </View>
-      <AddHabit kind={kind} />
       {managing ? (
         <>
           {caseFailure?.id === 'roster-' + kind && (
@@ -484,15 +500,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
                 {group.map((m) => (
                   <MemberLink
                     key={m.id}
-                    member={m}
-                    stage={m.kind === 'jail' ? stageOf(m) : undefined}
-                    portrait={
-                      connected
-                        ? m.portrait
-                        : m.kind === 'jail'
-                          ? getJailPortrait(m.id, m.portrait)
-                          : getAcademyPortrait(m.id, m.portrait)
-                    }
+                    member={m.kind === 'jail' ? { ...m, stage: stageOf(m) as typeof m.stage } : m}
                   />
                 ))}
               </View>
@@ -508,7 +516,6 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
 export function CharacterProfile() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
   const { connected, roster, cue } = useSession();
-  useJailMissionRevision();
   const [section, choose] = useState<'Overview' | 'Service Record' | 'Training'>(
     tab === 'missions' || tab === 'training'
       ? 'Training'
@@ -518,6 +525,7 @@ export function CharacterProfile() {
   );
   const [showPortraitChoices, setShowPortraitChoices] = useState(false);
   const m = roster.find((m) => m.id === id);
+  const selectedPortrait = useMemberPortrait(m, connected);
   if (!m)
     return (
       <Screen title="Profile" back>
@@ -542,7 +550,7 @@ export function CharacterProfile() {
     );
   const theme = palette[m.kind];
   if (!connected) ensureAcademyPortrait(m.id, m.portrait);
-  const academyPortrait = connected ? m.portrait : getAcademyPortrait(m.id, m.portrait);
+  const academyPortrait = selectedPortrait ?? m.portrait;
   return (
     <Screen title="Recruit profile" area="academy" back stickyHeaderIndices={[1]}>
       <View style={[row, { padding: 12, backgroundColor: theme.panel, borderRadius: 20 }]}>
@@ -554,19 +562,18 @@ export function CharacterProfile() {
           <Portrait face={academyPortrait} size={90} />
         </Button>
         <View style={{ flex: 1, gap: 4 }}>
-          <Label color={theme.accent} size={12} weight="heavy">
-            {m.source === 'server'
-              ? m.rank.toUpperCase()
-              : 'TRAINING · ' +
-                demoRank(currentLevel(m.id, m.level)).toUpperCase() +
-                ' · LV ' +
-                currentLevel(m.id, m.level)}{' '}
-            · AC-{m.id.slice(-6).toUpperCase()}
-          </Label>
+          {m.source === 'demo' ? (
+            <DemoRankLabel member={m} />
+          ) : (
+            <Label color={theme.accent} size={12} weight="heavy">
+              {m.rank.toUpperCase()} · AC-{m.id.slice(-6).toUpperCase()}
+            </Label>
+          )}
           <Label weight="heavy" size={21}>
             {m.name}
           </Label>
           <Label color={colors.muted}>{m.habit}</Label>
+          {m.source === 'demo' ? <DemoLevel member={m} streakOnly /> : <Streak days={m.streak} />}
           <AskAbout member={m} tab={section} compact />
         </View>
       </View>
@@ -644,7 +651,7 @@ export function CharacterProfile() {
       ) : (
         <>
           <Label weight="heavy" size={18}>
-            Practice record
+            Practice record · AC-{m.id.slice(-6).toUpperCase()}
           </Label>
           <Progress member={m} />
           <Label color={colors.muted}>
