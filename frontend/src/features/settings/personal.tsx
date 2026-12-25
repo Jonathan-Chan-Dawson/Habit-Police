@@ -363,15 +363,15 @@ export function Settings() {
         />
         <Label size={14} color={colors.muted}>
           {preferences.guidance === 'Quick'
-            ? 'Direct ideas without report starters.'
+            ? 'One direct answer. Ask to dig deeper.'
             : preferences.guidance === 'Balanced'
-              ? 'Suggestions step aside when you type.'
-              : 'Let Bean walk you through follow-up questions.'}
+              ? 'A short answer, with a question when it helps.'
+              : 'Explore clues together with up to two follow-ups.'}
         </Label>
         <View style={[row, { minHeight: 44 }]}>
-          <Label style={{ flex: 1 }}>Show report suggestions</Label>
+          <Label style={{ flex: 1 }}>Show starters and related records</Label>
           <Switch
-            accessibilityLabel="Show report suggestions"
+            accessibilityLabel="Show starters and related records"
             value={suggestions}
             onValueChange={setSuggestions}
           />

@@ -90,7 +90,7 @@ function Source({ item }: { item: EvidenceRow }) {
 }
 
 export function Evidence({ rows, member }: { rows: EvidenceRow[]; member: Member }) {
-  const { reviews, setReviews } = useSession();
+  const { reviews, setReviews, memoryLabel } = useSession();
   const [timeline, setTimeline] = useState('Clues');
   const [expanded, toggle] = useState('');
   const [editing, edit] = useState('');
@@ -183,7 +183,7 @@ export function Evidence({ rows, member }: { rows: EvidenceRow[]; member: Member
                 </Button>
                 {review && (
                   <Label color={colors.blue} size={14}>
-                    {review.status} · This session
+                    {review.status} · {memoryLabel}
                     {review.correction ? ' · ' + review.correction : ''}
                   </Label>
                 )}
@@ -193,7 +193,7 @@ export function Evidence({ rows, member }: { rows: EvidenceRow[]; member: Member
                       <Source key={e.id} item={e} />
                     ))}
                     <Label size={14} weight="bold">
-                      Does this grouping fit? · Session only
+                      Does this grouping fit? · {memoryLabel}
                     </Label>
                     {editing === key ? (
                       <>

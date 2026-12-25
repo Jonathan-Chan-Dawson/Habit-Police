@@ -128,7 +128,7 @@ export type Mood = 0 | 1 | 2 | 3 | 4 | 5;
 export type Intent = 'Listen' | 'General' | 'Mission' | 'Advice' | 'Investigate';
 // Display only. Never mix historical context into a new report.
 export type DraftReference = {
-  kind: 'suspect' | 'recruit' | 'mission' | 'report';
+  kind: 'suspect' | 'recruit' | 'mission' | 'report' | 'memory';
   id: string;
   title: string;
   preview: string;
@@ -147,7 +147,7 @@ export type AskInput = {
   text: string;
   mood?: Mood;
   timezone: string;
-  reference?: Pick<DraftReference, 'kind' | 'id'>;
+  reference?: { kind: Exclude<DraftReference['kind'], 'memory'>; id: string };
   followUpTo?: { text: string; question: string };
 };
 export type MissionOffer = { memberId: string; memberName: string; title: string; minutes: number };

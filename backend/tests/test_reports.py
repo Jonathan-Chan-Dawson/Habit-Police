@@ -282,3 +282,21 @@ def test_confirm_pattern_preserves_one_incident(world):
 def test_plan_or_unrelated_frequency_is_not_a_pattern(world):
     result = world.report(habit(), text="I read every day but today I tried scrolling.")
     assert not result["newly_ready_leads"]
+
+
+def test_guidance_respects_depth_skip_and_listening(world):
+    from app.ai.models import Guidance
+
+    world.model.analysis = Guidance(
+        reply="One clue.", goal="", minutes=0, question="When?", choices=["AM", "PM"]
+    )
+    body = {"text": "I got distracted", "mode": "Investigate", "answers": []}
+    for style in ("Quick guidance, no questions", "Balanced guidance", "Guided guidance"):
+        answer = world.client.post("/ask", json={**body, "style": style}).json()
+        assert bool(answer["choices"]) == (not style.startswith("Quick"))
+    skipped = world.client.post("/ask", json={**body, "text": "Skip this question."}).json()
+    assert not skipped["question"] and not skipped["choices"]
+    world.model.analysis = Guidance(reply="I hear you.", goal="Walk", minutes=5)
+    listening = world.client.post("/ask", json={**body, "mode": "Listen"}).json()
+    assert not listening["goal"] and not listening["minutes"]
+    assert not world.leads()

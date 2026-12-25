@@ -5,7 +5,7 @@ import { addReference, type Mission, type Report } from '@/services/precinct';
 import { Icon } from '@/components/art/symbols';
 import { useState } from 'react';
 import { Action } from '../missions/mission-editor';
-import { observations } from '@/services/guidance';
+import { observations, strategyRecord } from '@/services/guidance';
 import { tally } from '@/services/attempt';
 import { router } from 'expo-router';
 import { useRevealScale } from '../academy/rank';
@@ -373,6 +373,7 @@ function Strategies({ attempts }: { attempts: Mission[] }) {
         )}
       </View>
       {rows.slice(0, expanded ? undefined : 1).map(({ mission: m, count }) => {
+        const rating = strategyRecord(m, attempts);
         const tone = m.result
           ? verdict[m.result]
           : { icon: 'history' as const, color: colors.muted };
@@ -398,6 +399,11 @@ function Strategies({ attempts }: { attempts: Mission[] }) {
             <Label weight="bold" size={16}>
               {m.title}
             </Label>
+            {!!rating && count === 1 && (
+              <Label size={14} color={colors.muted}>
+                {rating}
+              </Label>
+            )}
             {!!m.local?.note && (
               <Label color={colors.muted} size={14}>
                 {m.local.note}
@@ -430,6 +436,8 @@ export function ReportHistory() {
     setOrders,
     setPanel,
     reviews,
+    setReviews,
+    memoryLabel,
     draft,
     references,
     setDraft,
@@ -452,7 +460,7 @@ export function ReportHistory() {
   const days = new Set(recent.map((r) => dayOf(r).toDateString()));
   const { done } = tally(missions);
 
-  const corrections = Object.values(reviews).filter((v) => v.correction);
+  const corrections = Object.entries(reviews).filter(([, v]) => v.correction);
   return (
     <View style={{ gap: 15, paddingBottom: 18 }}>
       <View
@@ -560,11 +568,31 @@ export function ReportHistory() {
       {!!done.length && <Strategies attempts={done} />}
       {!!(corrections.length || Object.keys(orders).length) && (
         <Label weight="heavy" size={18}>
-          Bean remembers · This session
+          Bean remembers · {memoryLabel}
         </Label>
       )}
-      {corrections.map((v, i) => (
-        <Label key={i}>Correction · {v.correction}</Label>
+      {corrections.map(([key, v]) => (
+        <View key={key} style={{ gap: 6 }}>
+          <Label>Correction · {v.correction}</Label>
+          <Action title="Forget correction" onPress={() => confirm(key)} />
+          {forget === key && (
+            <ConfirmDialog
+              title="Forget this correction?"
+              detail="Original reports stay on file."
+              action="Forget"
+              cancel="Keep"
+              onCancel={() => confirm(undefined)}
+              onConfirm={() => {
+                setReviews((old) => {
+                  const next = { ...old };
+                  delete next[key];
+                  return next;
+                });
+                confirm(undefined);
+              }}
+            />
+          )}
+        </View>
       ))}
       {Object.entries(orders).map(([id, value]) => (
         <View
@@ -572,18 +600,23 @@ export function ReportHistory() {
           style={{ borderLeftWidth: 3, borderColor: colors.gold, paddingLeft: 12, gap: 6 }}
         >
           <Label color={colors.gold} weight="heavy" size={14}>
-            Standing order
+            {id === 'preference' ? 'My preference' : 'Standing order'}
           </Label>
           <Label>{value}</Label>
           <Action title="Forget" onPress={() => confirm(id)} />
           {forget === id && (
             <ConfirmDialog
-              title="Remove this order?"
-              detail="The original mission attempt stays on file."
-              action="Remove order"
+              title={id === 'preference' ? 'Forget this preference?' : 'Remove this order?'}
+              detail={
+                id === 'preference'
+                  ? 'Your chats stay unchanged.'
+                  : 'The original mission attempt stays on file.'
+              }
+              action="Forget"
               cancel="Keep"
               onCancel={() => confirm(undefined)}
               onConfirm={() => {
+                setReferences((old) => old.filter((r) => r.kind !== 'memory' || r.id !== id));
                 setOrders((old) => {
                   const next = { ...old };
                   delete next[id];

@@ -1,3 +1,4 @@
+import { relatedRecords, strategyRecord } from '../src/services/guidance.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiError } from '../src/services/api.ts';
@@ -171,4 +172,20 @@ test('a misread report can be counted, even if the refresh after it fails', asyn
   });
   const previous = [{ id: uuid(1) }];
   assert.equal((await offline.count(uuid(1), previous)).reports, previous);
+});
+
+test('record suggestions use the current note, prior clues and an explicit preference', () => {
+  const caseFile = {kind: 'suspect', title: 'Cloudhead', preview: 'Daydreaming'};
+  const order = {kind: 'memory', id: 'preference', title: 'My preference', preview: 'No timers'};
+  const items = [caseFile, order];
+  assert.deepEqual(relatedRecords(items, 'Cloudhead daydreaming mission', ''), items);
+  assert.deepEqual(relatedRecords(items, '', 'Cloudhead'), [caseFile]);
+  assert.deepEqual(relatedRecords(items, 'Laundry', 'Cloudhead'), []);
+  assert.deepEqual(relatedRecords(items, 'self harm Cloudhead', ''), []);
+});
+
+test('strategy ratings count only rated attempts for the same objective and person', () => {
+  const a = {memberId: 'a', title: 'Read', result: 'worked'};
+  assert.equal(strategyRecord(a, [a, {...a, memberId: 'b'}, {...a, result: undefined}]), '');
+  assert.equal(strategyRecord(a, [a, {...a, result: 'didnt'}]), 'Rated helpful 1 of 2 times');
 });

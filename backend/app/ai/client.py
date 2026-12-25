@@ -49,6 +49,25 @@ def chat_options(model: str, thinking: bool) -> dict[str, Any]:
     )
 
 
+@lru_cache(maxsize=16)
+def _schema_text(schema: type[BaseModel], mode: str) -> str:
+    """Cache only static schema text, never a user's request or response."""
+    spec = schema.model_json_schema()
+    if schema is Guidance:
+        fields = spec["properties"]
+        if mode != "Investigate":
+            fields.pop("findings")
+            spec["$defs"].pop("Finding")
+        if mode not in ("Investigate", "General"):
+            fields.pop("discovery")
+            spec["$defs"].pop("Discovery")
+            fields.pop("question")
+            fields.pop("choices")
+        if mode == "Listen":
+            fields.pop("steps")
+    return json.dumps(spec, separators=(",", ":"))
+
+
 class HabitAI:
     def __init__(
         self, model: BaseChatModel, method: str = "function_calling", retry_within: float = 30
@@ -58,7 +77,8 @@ class HabitAI:
         self._retry_within = retry_within
 
     def ask(self, payload: dict[str, Any]) -> Guidance:
-        return self._call(Guidance, prompts.ASK_BEAN, payload)
+        system = prompts.bean_prompt(payload["mode"], payload.get("style", ""))
+        return self._call(Guidance, system, payload)
 
     def analyze_report(self, payload: dict[str, Any]) -> ReportAnalysis:
         return self._call(ReportAnalysis, prompts.ANALYZE_REPORT, payload)
@@ -74,10 +94,8 @@ class HabitAI:
 
     def _call[T: BaseModel](self, schema: type[T], system: str, payload: dict[str, Any]) -> T:
         if self._method == "json_mode":
-            # json_mode does not send the schema, so it has to be in the prompt.
-            system += "\nAnswer with one JSON object matching this JSON schema:\n" + json.dumps(
-                schema.model_json_schema()
-            )
+            mode = payload.get("mode", "") if schema is Guidance else ""
+            system += "\nReturn JSON matching this schema:\n" + _schema_text(schema, mode)
         messages = [
             SystemMessage(system),
             HumanMessage(

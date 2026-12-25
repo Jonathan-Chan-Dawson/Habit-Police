@@ -26,7 +26,15 @@ def ask_officer(
     # are resolved by the owner-scoped service below.
     if isinstance(body, BeanQuestion):
         answer = ai.ask(body.model_dump(exclude_unset=True))
-        notes = [body.text, *(turn.note for turn in body.history)]
+        # UI shortcuts are requests, never observations about the user's behavior.
+        skip = body.text.startswith("Skip this question")
+        notes = [
+            note
+            for note in [body.text, *(turn.note for turn in body.history)]
+            if not note.startswith(
+                ("Skip this question", "Ask me one helpful", "Turn this into one practical mission")
+            )
+        ]
         verified = {
             item.label: item
             for item in answer.findings
@@ -35,19 +43,31 @@ def ask_officer(
         # Never turn an attachment or an assistant's suggestion into a discovery.
         offer = answer.discovery
         if offer and (
-            body.mode not in ("Investigate", "General")
+            skip
+            or body.mode not in ("Investigate", "General")
             or not any(offer.quote in note for note in notes)
             or not any(offer.frequency in note for note in notes)
             or offer.portrait_key
             not in get_args(RecruitPortrait if offer.kind == "recruit" else SuspectPortrait)
         ):
             offer = None
+        if body.mode == "Listen":
+            return Guidance(reply=answer.reply, goal="", minutes=0)
+        allow_question = (
+            body.mode in ("Investigate", "General")
+            and not skip
+            and not offer
+            and not answer.goal
+            and "no questions" not in body.style
+            and bool(answer.question)
+        )
         # Earlier mobile builds reject the entire response if given a fourth option.
         return answer.model_copy(
             update={
                 "findings": list(verified.values()),
                 "discovery": offer,
-                "choices": answer.choices[: body.choice_limit],
+                "question": answer.question if allow_question else "",
+                "choices": answer.choices[: body.choice_limit] if allow_question else [],
             }
         )
     return ask.answer(user_id, body, ai, now)

@@ -2,7 +2,7 @@ import { CasePortrait } from '../characters/identity';
 import { Pondering, ThinkingNotes } from './thinking';
 import { reportLabel } from '@/services/precinct';
 import { LeadCard, DiscoveryOffer } from '../characters/lead-card';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { TextInput, ScrollView, View } from 'react-native';
 import { Icon } from '@/components/art/symbols';
 import { Officer } from '@/components/art/officer';
@@ -10,7 +10,14 @@ import { Button, Label, center, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
 import { explain, newKey } from '@/services/connected';
 import { planFor, tomorrowMorning } from '@/services/attempt';
-import { missionDraft, observations, sensitive, support, suggestion } from '@/services/guidance';
+import {
+  missionDraft,
+  strategyRecord,
+  observations,
+  sensitive,
+  support,
+  suggestion,
+} from '@/services/guidance';
 import { Composer, ContextPicker, modes } from './composer';
 import { Action, wrap, fieldStyle } from '../missions/mission-editor';
 import { MissionBrief, resultLabel } from '../missions/mission-card';
@@ -53,6 +60,9 @@ export function Conversation({ height }: { height?: number }) {
     missions,
     data,
     orders,
+    setOrders,
+    memoryLabel,
+    reviews,
     setReferences,
     setPanel,
     setIntent,
@@ -66,6 +76,8 @@ export function Conversation({ height }: { height?: number }) {
   } = useSession();
   const exchange = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const showSteps = useRef(false);
+  const briefTop = useRef(0);
+  const [preference, editPreference] = useState<string>();
   const [more, setMore] = useState(false);
   const [approval, renew] = useState(newKey);
   const [suggestionEdit, setSuggestionEdit] = useState<{
@@ -95,6 +107,7 @@ export function Conversation({ height }: { height?: number }) {
   const followups = thread.slice(-2).filter((t) => !!t.answer.question).length;
   const allowQuestion =
     request.startsWith('Ask me one helpful') ||
+    request.startsWith('Ask me a follow-up') ||
     (!request.startsWith('Skip this question') &&
       preferences.guidance !== 'Quick' &&
       (!last?.answer.question || (preferences.guidance === 'Guided' && followups < 2)));
@@ -115,21 +128,30 @@ export function Conversation({ height }: { height?: number }) {
     return { text, lines, shortened: full.length > text.length };
   }
   const records = references.map((r) => {
+    if (r.kind === 'memory') return record([r.title, r.preview]);
     if (r.kind === 'report') return record(['Report: ' + r.preview]);
     if (r.kind === 'mission') return record(['Mission: ' + r.title, r.preview]);
     const member = roster.find((m) => m.id === r.id);
     const stage =
       member?.kind === 'jail' ? member.stage : member?.source === 'server' ? member.rank : '';
-    const recent = missions.find((m) => m.memberId === r.id && m.result);
-    const tried = missions.find((m) => m.memberId === r.id && m.result === 'worked');
+    const attempts = missions.filter((m) => m.memberId === r.id && m.result);
+    const tried = attempts.find((m) => m.result === 'worked');
+    const adjust = attempts.find((m) => m.result !== 'worked');
+    const correction = Object.entries(reviews)
+      .reverse()
+      .find(
+        ([key, value]) => key.startsWith('[' + JSON.stringify(r.id) + ',') && value.correction,
+      )?.[1].correction;
+    const describe = (m: typeof tried) =>
+      m &&
+      [m.title, resultLabel(m.result), strategyRecord(m, attempts)].filter(Boolean).join(' · ');
     return record(
       [
         r.title,
         [r.preview, stage].filter(Boolean).join(' · '),
-        recent &&
-          recent !== tried &&
-          'Recent attempt: ' + recent.title + ' (' + resultLabel(recent.result) + ')',
-        tried && 'Worked before: ' + tried.title,
+        correction && 'User correction: ' + correction,
+        adjust && 'Reconsider: ' + describe(adjust),
+        tried && 'Past success: ' + describe(tried),
         tried && orders[tried.id] && 'Standing order: ' + orders[tried.id],
       ].filter((v): v is string => !!v),
     );
@@ -173,57 +195,68 @@ export function Conversation({ height }: { height?: number }) {
       (mood === undefined ? '' : ', current mood ' + mood + '/5 (0 awful, 5 great)'),
     history,
   });
+  // React to the latest roster and audio preferences without restarting the paid request.
+  const receive = useEffectEvent((answer: NonNullable<typeof last>['answer']) => {
+    // Some providers return Markdown despite the plain-text reply contract.
+    const plain = answer.reply.replace(/\*\*([^*]+)\*\*/g, '$1');
+    // Keep character introductions and unsupported save claims out of read-only advice.
+    const reply = plain
+      .replace(/^(?:officer|detective) \w+ here[!.]\s*/i, '')
+      .replace(/^(?:officer|detective) \w+ notes?:? /i, 'I notice ')
+      .replace(
+        /^(?:noted,? )?(?:[\w-]+ )?(?:context|correction|preference) (?:logged|saved|filed)\.\s*/i,
+        'I’ll use that in this chat. ',
+      );
+    answer = { ...answer, reply: reply.trim() || plain };
+    const lead = answer.discovery;
+    // A suggestion is not a write. Keep premature confirmation out of chat history too.
+    if (
+      lead &&
+      /\b(?:let[’']s file|case opened|opened (?:a |the )?case|(?:added|enlisted|recruited|filed|saved|booked|arrested)\b)/i.test(
+        answer.reply,
+      )
+    ) {
+      answer = {
+        ...answer,
+        reply:
+          lead.kind === 'suspect'
+            ? 'I see a pattern. Shall we open a case for ' + lead.name + '?'
+            : lead.name + ' could be good backup. Ready to invite them?',
+      };
+    }
+    const spotted =
+      lead &&
+      cases?.createCharacter &&
+      !patternLead &&
+      (intent === 'Investigate' || intent === 'General') &&
+      !isDirection(request) &&
+      !data?.members.some((m) => m.habit.toLowerCase() === lead.habit.toLowerCase());
+    cue(spotted ? (lead.kind === 'suspect' ? 'clue' : 'worked') : 'reply');
+    if (!allowQuestion || intent === 'Listen') answer = { ...answer, question: '', choices: [] };
+    // Some providers echo the question at the end of the acknowledgment.
+    if (answer.question && answer.reply.endsWith('?')) {
+      const lead = answer.reply.replace(/[^.!?]*\?$/, '').trim();
+      if (lead) answer = { ...answer, reply: lead };
+    }
+    if (!isDirection(request) && !sensitive(request)) signal('chat');
+    setThread((old) => [...old, { mode: intent, note: request, answer }].slice(-6));
+    setDraft('');
+    setMore(false);
+    confirm(false);
+    renew(newKey());
+    setExpandClues(false);
+    setSuggestionEdit(undefined);
+    focusReply(0);
+    send('');
+    show(false);
+  });
   useEffect(() => {
     if (!waiting || !askBean || local) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       askBean(JSON.parse(payload), controller.signal).then(
         (answer) => {
-          if (controller.signal.aborted) return;
-          // Some providers return Markdown despite the plain-text reply contract.
-          answer = { ...answer, reply: answer.reply.replace(/\*\*([^*]+)\*\*/g, '$1') };
-          const lead = answer.discovery;
-          // A suggestion is not a write. Keep premature confirmation out of chat history too.
-          if (
-            lead &&
-            /\b(?:case opened|opened (?:a |the )?case|(?:added|enlisted|recruited|filed|saved|booked|arrested)\b)/i.test(
-              answer.reply,
-            )
-          ) {
-            answer = {
-              ...answer,
-              reply:
-                lead.kind === 'suspect'
-                  ? 'I see a pattern. Shall we open a case for ' + lead.name + '?'
-                  : lead.name + ' could be good backup. Ready to invite them?',
-            };
-          }
-          const spotted =
-            lead &&
-            cases?.createCharacter &&
-            !patternLead &&
-            (intent === 'Investigate' || intent === 'General') &&
-            !isDirection(request) &&
-            !data?.members.some((m) => m.habit.toLowerCase() === lead.habit.toLowerCase());
-          cue(spotted ? (lead.kind === 'suspect' ? 'clue' : 'worked') : 'reply');
-          if (!allowQuestion || intent === 'Listen')
-            answer = { ...answer, question: '', choices: [] };
-          // Some providers echo the question at the end of the acknowledgment.
-          if (answer.question && answer.reply.endsWith('?')) {
-            const lead = answer.reply.replace(/[^.!?]*\?$/, '').trim();
-            if (lead) answer = { ...answer, reply: lead };
-          }
-          if (!isDirection(request) && !sensitive(request)) signal('chat');
-          setThread((old) => [...old, { mode: intent, note: request, answer }].slice(-6));
-          setDraft('');
-          setMore(false);
-          confirm(false);
-          renew(newKey());
-          setExpandClues(false);
-          setSuggestionEdit(undefined);
-          focusReply(0);
-          send('');
-          show(false);
+          if (!controller.signal.aborted) receive(answer);
         },
         (reason) => {
           if (!controller.signal.aborted) fail(explain(reason, 'ask'));
@@ -234,22 +267,7 @@ export function Conversation({ height }: { height?: number }) {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [
-    askBean,
-    signal,
-    cue,
-    intent,
-    local,
-    payload,
-    request,
-    setDraft,
-    setThread,
-    waiting,
-    allowQuestion,
-    cases,
-    patternLead,
-    data?.members,
-  ]);
+  }, [askBean, local, payload, waiting]);
   // The blue shortcut opens a conversation without submitting an existing HQ draft.
   if (panel === 'Bean chat' && !last && !request && !local) {
     return (
@@ -402,7 +420,11 @@ export function Conversation({ height }: { height?: number }) {
                         <CasePortrait member={person} size={compact ? 40 : 48} />
                       </View>
                     ) : (
-                      <Icon name={report ? 'history' : 'target'} color="#94531c" size={24} />
+                      <Icon
+                        name={report ? 'history' : r.kind === 'memory' ? 'bookmark' : 'target'}
+                        color="#94531c"
+                        size={24}
+                      />
                     )}
                     <View style={{ flex: 1, gap: 2 }}>
                       <Label size={16} weight="heavy" color="#172b45">
@@ -603,6 +625,7 @@ export function Conversation({ height }: { height?: number }) {
     <View style={{ gap: 8, height }}>
       <ScrollView
         ref={exchange}
+        style={{ marginRight: -6 }}
         onContentSizeChange={(_, contentHeight) => {
           if (more && !showHistory && !waiting) {
             exchange.current?.scrollToEnd({ animated: motion });
@@ -610,15 +633,15 @@ export function Conversation({ height }: { height?: number }) {
           }
           if (!showSteps.current) return;
           showSteps.current = false;
-          // Reveal the action row for short checklists without jumping past longer ones.
-          if (contentHeight <= (height ?? 600) + 50)
-            exchange.current?.scrollToEnd({ animated: motion });
+          // Bring the brief into view without jumping past its heading on short phones.
+          exchange.current?.scrollTo({ y: briefTop.current, animated: motion });
         }}
         key={thread.length + ':' + Boolean(request) + ':' + showHistory}
         keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
         contentContainerStyle={{
           gap: 10,
+          paddingRight: 9,
           paddingBottom: 8,
           flexGrow: 1,
           justifyContent: showHistory ? undefined : 'center',
@@ -803,7 +826,10 @@ export function Conversation({ height }: { height?: number }) {
                 />
               )}
               {!offer && proposed && (
-                <View style={{ gap: 10 }}>
+                <View
+                  style={{ gap: 10 }}
+                  onLayout={({ nativeEvent }) => { briefTop.current = nativeEvent.layout.y; }}
+                >
                   <MissionBrief
                     plan={proposed}
                     member={primary}
@@ -853,7 +879,18 @@ export function Conversation({ height }: { height?: number }) {
                           onPress={() => storePlan(proposed, true, approval)}
                         />
                       )}
-                      <View style={[wrap, { justifyContent: 'space-around', gap: 4 }]}>
+                      <View
+                        style={[
+                          wrap,
+                          {
+                            justifyContent: 'space-evenly',
+                            gap: 4,
+                            paddingHorizontal: 6,
+                            backgroundColor: '#202f46',
+                            borderRadius: 14,
+                          },
+                        ]}
+                      >
                         {!when && (
                           <Button style={[row, { gap: 5 }]} onPress={() => editPlan(proposed)}>
                             <Icon name="pencil" size={16} color={colors.blue} />
@@ -869,7 +906,7 @@ export function Conversation({ height }: { height?: number }) {
                         >
                           <Icon name={when ? 'calendar' : 'bookmark'} size={16} color="#78e4c7" />
                           <Label size={14} weight="bold" color="#78e4c7">
-                            {when ? 'Schedule' : 'Save for later'}
+                            {when ? 'Schedule' : 'Save'}
                           </Label>
                         </Button>
                         {!draft && (
@@ -1125,7 +1162,18 @@ export function Conversation({ height }: { height?: number }) {
         {answer && !waiting && !error && !request && !shortAnswers && (
           <>
             {!!chatError && <Label color={colors.gold}>{chatError}</Label>}
-            <View style={[row, { justifyContent: 'space-between', gap: 4 }]}>
+            <View
+              style={[
+                row,
+                {
+                  justifyContent: 'space-between',
+                  gap: 4,
+                  marginTop: 4,
+                  borderTopWidth: proposed ? 1 : 0,
+                  borderColor: '#314158',
+                },
+              ]}
+            >
               {!draft ? (
                 <Button
                   style={[row, { gap: 6, paddingHorizontal: 8 }]}
@@ -1136,8 +1184,8 @@ export function Conversation({ height }: { height?: number }) {
                     setDraft('What I meant was ');
                   }}
                 >
-                  <Icon name="pencil" size={17} color="#c5adff" />
-                  <Label weight="bold" color="#d3beff" size={14}>
+                  <Icon name="pencil" size={17} color={colors.muted} />
+                  <Label weight="bold" color={colors.muted} size={14}>
                     Clarify reply
                   </Label>
                 </Button>
@@ -1166,6 +1214,57 @@ export function Conversation({ height }: { height?: number }) {
                   backgroundColor: colors.ink,
                 }}
               >
+                {!confirmSave &&
+                  (preference === undefined ? (
+                    <Button
+                      style={[row, center, { gap: 6 }]}
+                      onPress={() =>
+                        editPreference(
+                          orders.preference ??
+                            (last && !isDirection(last.note) && !sensitive(last.note)
+                              ? last.note.slice(0, 200)
+                              : ''),
+                        )
+                      }
+                    >
+                      <Icon name="bookmark" color="#78e4c7" size={16} />
+                      <Label size={14} weight="bold" color="#78e4c7">
+                        {orders.preference ? 'Edit saved preference' : 'Remember a preference'}
+                      </Label>
+                    </Button>
+                  ) : (
+                    <View style={{ gap: 8, padding: 12 }}>
+                      <Label weight="heavy">My preference · {memoryLabel}</Label>
+                      <TextInput
+                        accessibilityLabel="My preference"
+                        style={fieldStyle}
+                        multiline
+                        value={preference}
+                        maxLength={200}
+                        onChangeText={editPreference}
+                        placeholder="e.g. No timers, please"
+                        placeholderTextColor={colors.muted}
+                      />
+                      <Label size={14} color={colors.muted}>
+                        Attach it to share with Bean. Forget it in Police Report.
+                      </Label>
+                      <View style={wrap}>
+                        <Action
+                          title="Save preference"
+                          primary
+                          disabled={!preference.trim() || sensitive(preference)}
+                          onPress={() => {
+                            setOrders((old) => ({ ...old, preference: preference.trim() }));
+                            setReferences((old) =>
+                              old.filter((r) => r.kind !== 'memory' || r.id !== 'preference'),
+                            );
+                            editPreference(undefined);
+                          }}
+                        />
+                        <Action title="Cancel" onPress={() => editPreference(undefined)} />
+                      </View>
+                    </View>
+                  ))}
                 {confirmSave && (
                   <View
                     style={{ gap: 8, backgroundColor: colors.ink, padding: 12, borderRadius: 16 }}
@@ -1190,7 +1289,7 @@ export function Conversation({ height }: { height?: number }) {
                   </View>
                 )}
 
-                {!confirmSave && (
+                {!confirmSave && preference === undefined && (
                   <View style={[row, { gap: 3, padding: 6 }]}>
                     <Button
                       style={[center, { flex: 1, gap: 4, minHeight: 56 }]}

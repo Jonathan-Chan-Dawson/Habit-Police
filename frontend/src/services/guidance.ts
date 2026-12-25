@@ -1,4 +1,4 @@
-import type { Mission, Member, Report } from './precinct';
+import type { DraftReference, Mission, Member, Report } from './precinct';
 
 // Local examples only. Neither an inference service nor a substitute for the provider safety flag.
 export function sensitive(text: string) {
@@ -111,7 +111,9 @@ export function sharedClues(
       sensitive(r.text)
     )
       continue;
-    const cast = roster.filter((m) => !m.archived && m.leadId && r.evidenceLeads?.includes(m.leadId));
+    const cast = roster.filter(
+      (m) => !m.archived && m.leadId && r.evidenceLeads?.includes(m.leadId),
+    );
     for (const [i, first] of cast.entries()) {
       for (const second of cast.slice(i + 1)) {
         if (first.kind === 'academy' && second.kind === 'academy') continue;
@@ -138,4 +140,67 @@ export function sharedClues(
       );
     })
     .sort((a, b) => b.days.size - a.days.size)[0];
+}
+
+// Rank locally. Selection and the sharing preview remain the only path into an AI request.
+export function relatedRecords(
+  items: DraftReference[],
+  text: string,
+  previous: string,
+  activeId?: string,
+) {
+  if (sensitive(text)) return [];
+  const terms = (value: string) =>
+    new Set(
+      (value.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? [])
+        .filter(
+          (w) =>
+            !/^(the|and|for|from|with|what|how|just|help|please|want|about|again|today|this|that|can|have|been|should|bean|could|would|when|after|before|was|did|had|not|you|mission|try|time|worked|need|more|make|your|like|but|every|still|feel|really)$/.test(
+              w,
+            ),
+        )
+        .map((w) => w.replace(/(ing|s)$/, '')),
+    );
+  const current = terms(text);
+  const prior = terms(previous);
+  return items
+    .map((item) => {
+      const words = terms(item.title + ' ' + item.preview);
+      let score = 0;
+      for (const w of words) score += current.has(w) ? 4 : prior.has(w) ? 1 : 0;
+      if (
+        item.kind === 'mission' &&
+        item.id === activeId &&
+        /\b(mission|timer|finish|step)\b/i.test(text)
+      )
+        score += 5;
+      if (
+        item.kind === 'memory' &&
+        item.id === 'preference' &&
+        /\b(plan|mission|strategy|timer|steps?)\b/i.test(text)
+      )
+        score += 9;
+      // A named person takes priority over a general planning preference.
+      if (item.kind === 'suspect' || item.kind === 'recruit') {
+        if ([...terms(item.title)].some((word) => current.has(word))) score += 6;
+      }
+      if (item.kind === 'report' && score < 6) score = 0;
+      return { item, score };
+    })
+    .filter(({ score }) => score >= (current.size ? 4 : 1))
+    .sort((a, b) => b.score - a.score)
+    .map(({ item }) => item);
+}
+
+export function strategyRecord(mission: Mission, missions: Mission[]) {
+  const rated = missions.filter(
+    (m) => m.result && m.memberId === mission.memberId && m.title === mission.title,
+  );
+  return rated.length > 1
+    ? 'Rated helpful ' +
+        rated.filter((m) => m.result === 'worked').length +
+        ' of ' +
+        rated.length +
+        ' times'
+    : '';
 }

@@ -8,9 +8,10 @@
   --font-serif: Georgia, 'Times New Roman', serif;
 }
 
-textarea, [role="dialog"] * {
+/* HQ exchanges scroll outside dialogs. Respect individually hidden scrollbars. */
+* {
   scrollbar-width: thin;
-  scrollbar-color: #6484ae #20324c;
+  scrollbar-color: #6484ae transparent;
 }
 textarea { color-scheme: dark; }
 [role="button"]:focus-visible, [role="checkbox"]:focus-visible, [role="tab"]:focus-visible, [role="radio"]:focus-visible {

@@ -279,6 +279,7 @@ export function MissionEditor() {
     editor: p,
     motion,
     askBean,
+    preferences,
     roster,
     setEditor,
     storePlan,
@@ -333,7 +334,15 @@ export function MissionEditor() {
     review(true);
     propose(undefined);
     try {
-      const next = await askBean({ text, mode: 'Mission', answers: [] }, controller.signal);
+      const next = await askBean(
+        {
+          text,
+          mode: 'Mission',
+          answers: [],
+          style: preferences.guidance + ' guidance, ' + preferences.humor + ' humor',
+        },
+        controller.signal,
+      );
       if (controller.signal.aborted) return;
       if (next.goal) propose(next);
       else fail(next.reply);

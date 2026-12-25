@@ -1,3 +1,4 @@
+import { relatedRecords, sensitive } from '@/services/guidance';
 import {reportLabel} from '@/services/precinct';
 import { router } from 'expo-router';
 import { useState, useRef, useLayoutEffect } from 'react';
@@ -65,6 +66,7 @@ export const modes = {
   },
 } as const;
 const groups = {
+  memory: { title: 'Saved guidance', icon: 'bookmark', accent: '#78e4c7', empty: '' },
   suspect: { title: 'Suspects', icon: 'jail', accent: colors.gold, empty: 'No suspects on file.' },
   recruit: {
     title: 'Recruits',
@@ -152,8 +154,23 @@ export function ContextPicker({ onDone }: { onDone?: () => void } = {}) {
   };
   const [selected, showSelected] = useState(false);
   const [search, setSearch] = useState('');
+  const successes = new Set<string>();
   const items: DraftReference[] = [
     ...roster.filter((m) => !m.archived).map(memberRef),
+    ...Object.entries(session.orders).reverse().map(([id, preview]) => ({
+      kind: 'memory' as const, id, title: id === 'preference' ? 'My preference' : 'Standing order', preview,
+    })),
+    ...session.missions.filter((m) => m.result === 'worked' && !session.orders[m.id])
+      .filter((m) => {
+        const key = m.memberId + ':' + m.title;
+        if (successes.has(key)) return false;
+        successes.add(key);
+        return true;
+      })
+      .slice(0, 5).map((m) => ({
+        kind: 'memory' as const, id: 'worked:' + m.id, title: 'Worked before',
+        preview: [roster.find((person) => person.id === m.memberId)?.name, m.title].filter(Boolean).join(' · '),
+      })),
     ...active.map((m) => ({
       kind: 'mission' as const,
       id: m.id,
@@ -172,6 +189,13 @@ export function ContextPicker({ onDone }: { onDone?: () => void } = {}) {
   const filtered = items.filter((item) =>
     (item.title + ' ' + item.preview).toLowerCase().includes(query),
   );
+  const excludedReports = new Set(data?.reports.filter((r) => r.flagged || r.visitor).map((r) => r.id));
+  const related = !picking && !query && session.intent && session.suggestions && session.askBean
+    ? relatedRecords(items.filter((item) => !sensitive(item.preview) &&
+        !(item.kind === 'report' && excludedReports.has(item.id))),
+        session.draft, session.thread.at(-1)?.note ?? '', session.running?.id)
+      .slice(0, {Quick: 1, Balanced: 2, Guided: 3}[session.preferences.guidance])
+    : [];
   const close = () => onDone ? onDone() : (picking ? setPicking(false) : setPanel(undefined));
   function entry(item: DraftReference) {
     const key = referenceKey(item);
@@ -308,7 +332,7 @@ export function ContextPicker({ onDone }: { onDone?: () => void } = {}) {
                 value={search}
                 onChangeText={setSearch}
                 placeholder={
-                  picking ? 'Find a suspect or recruit' : 'Find a person, mission or report'
+                  picking ? 'Find a suspect or recruit' : 'Search records and saved guidance'
                 }
                 placeholderTextColor={colors.muted}
                 accessibilityLabel="Search records"
@@ -317,9 +341,16 @@ export function ContextPicker({ onDone }: { onDone?: () => void } = {}) {
             {query && !filtered.length && (
               <Label color={colors.muted}>No matches. Try a shorter clue.</Label>
             )}
+            {!!related.length && (
+              <View style={{ gap: 4 }}>
+                <Label weight="heavy" color={colors.blue} size={14}>Related to this chat</Label>
+                {related.map(entry)}
+              </View>
+            )}
             {(Object.keys(groups) as DraftReference['kind'][]).map((kind) => {
-              if (picking && (kind === 'mission' || kind === 'report')) return null;
-              const list = filtered.filter((r) => r.kind === kind);
+              if (picking && kind !== 'suspect' && kind !== 'recruit') return null;
+              const list = filtered.filter((r) => r.kind === kind && !related.includes(r));
+              if (!list.length && (kind === 'memory' || related.some((r) => r.kind === kind))) return null;
               if (query && !list.length) return null;
               return (
                 <View key={kind} style={{ gap: 4 }}>
@@ -606,6 +637,7 @@ export function Composer({
     mockAI,
     reply,
     setPanel,
+    orders,
     preferences: { guidance },
   } = useSession();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -671,6 +703,13 @@ export function Composer({
     suggestions &&
     guidance !== 'Quick' &&
     !reply?.flagged;
+  // Surface just the strongest match in place of starters. All records remain in the picker.
+  const hint = !onReply && !focused && !locked && !busy && !references.length && suggestions &&
+    mode && askBean && draft.trim().length >= 5 && !reply?.flagged
+    ? relatedRecords([
+        ...roster.filter((m) => !m.archived).map(memberRef),
+        ...(orders.preference ? [{kind: 'memory' as const, id: 'preference', title: 'My preference', preview: orders.preference}] : []),
+      ], draft, '')[0] : undefined;
   const reviewNext = !!(mode && askBean && references.length && !contextApproved);
   const reportDraft = !intent && !!draft.trim() && !failure && !uncertain && !pending;
   const status = visitorActive
@@ -917,6 +956,17 @@ export function Composer({
           <Label size={13} color={colors.gold}>
             {draft.length}/5000
           </Label>
+        )}
+        {hint && (
+          <Button style={[row, {backgroundColor: '#2b405e', borderRadius: 14, paddingHorizontal: 12}]}
+            accessibilityLabel={'Attach ' + hint.title + ', ' + hint.preview}
+            onPress={() => setReferences((old) => addReference(old, hint))}>
+            <Icon name="plus" color={groups[hint.kind].accent} size={16} />
+            <Label size={14} color={groups[hint.kind].accent} weight="bold" numberOfLines={1} style={{flexShrink: 1}}>
+              {hint.id === 'preference' ? 'Attach preference' : 'Attach ' + hint.title}
+            </Label>
+            <Label size={13} color={colors.muted} numberOfLines={1} style={{flex: 1}}>{hint.preview}</Label>
+          </Button>
         )}
         {showPrompts && (
           <View style={[row, center, { gap: 8 }]}>

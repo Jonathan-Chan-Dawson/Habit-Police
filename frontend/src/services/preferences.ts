@@ -109,3 +109,20 @@ export async function loadWorkspace(owner: string) {
 export function saveWorkspace(owner: string, value: z.infer<typeof workspace>) {
   return AsyncStorage.setItem('habit-police:missions:' + owner, JSON.stringify(value));
 }
+
+// Only explicit detective decisions persist. Reports and chat drafts stay separate.
+const memorySchema = z.object({
+  orders: z.record(z.string(), z.string()),
+  reviews: z.record(
+    z.string(),
+    z.object({ status: z.string(), correction: z.string().optional() }),
+  ),
+});
+const memoryKey = (owner: string) => 'habit-police:memory:' + owner;
+export async function readMemory(owner: string) {
+  const raw = await AsyncStorage.getItem(memoryKey(owner));
+  return raw ? memorySchema.parse(JSON.parse(raw)) : undefined;
+}
+export function writeMemory(owner: string, value: z.infer<typeof memorySchema>) {
+  return AsyncStorage.setItem(memoryKey(owner), JSON.stringify(value));
+}

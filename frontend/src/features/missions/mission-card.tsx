@@ -164,7 +164,10 @@ export function MissionBrief({
             {open &&
               (!editing || !onEdit) &&
               plan.steps.map((step, i) => (
-                <View key={i} style={[row, { alignItems: 'flex-start', marginBottom: 9 }]}>
+                <View
+                  key={i}
+                  style={[row, { alignItems: 'flex-start', gap: 10, paddingVertical: 7 }]}
+                >
                   <View
                     style={[
                       center,
@@ -175,7 +178,7 @@ export function MissionBrief({
                       {i + 1}
                     </Label>
                   </View>
-                  <Label size={15} color={ink} style={{ flex: 1 }}>
+                  <Label size={15} color={ink} style={{ flex: 1, lineHeight: 22 }}>
                     {step}
                   </Label>
                 </View>
@@ -1320,7 +1323,7 @@ export function MissionOutcome({ memberId }: { memberId?: string }) {
   );
 }
 function OrderOffer({ id, title }: { id: string; title: string }) {
-  const { orders, setOrders } = useSession();
+  const { orders, setOrders, memoryLabel } = useSession();
   const [value, write] = useState('Next time, I’ll try this — ' + title);
   const [editing, edit] = useState(false);
   const [hidden, hide] = useState(false);
@@ -1329,7 +1332,7 @@ function OrderOffer({ id, title }: { id: string; title: string }) {
     <View style={{ gap: 8 }}>
       {editing ? (
         <>
-          <Label weight="heavy">Standing order · This session</Label>
+          <Label weight="heavy">Standing order · {memoryLabel}</Label>
           <TextInput
             style={fieldStyle}
             value={value}

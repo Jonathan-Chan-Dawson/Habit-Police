@@ -15,6 +15,8 @@ import { visitorReport, VisitorError } from '@/services/visitor';
 import {
   defaults,
   loadPreferences,
+  readMemory,
+  writeMemory,
   readChat,
   writeChat,
   savePreferences,
@@ -123,6 +125,49 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [reviews, setReviews] = useState<Record<string, { status: string; correction?: string }>>(
     {},
   );
+  const memoryOwner =
+    service.mode === 'local'
+      ? chatOwner + ':' + process.env.EXPO_PUBLIC_API_URL
+      : service.mode === 'shared' && owner !== 'guest'
+        ? chatOwner
+        : undefined;
+  const [memoryReady, readyMemory] = useState(false);
+  const [memoryError, failMemory] = useState(false);
+  useEffect(() => {
+    if (!memoryOwner) return;
+    let current = true;
+    readMemory(memoryOwner).then(
+      (saved) => {
+        if (!current) return;
+        if (saved) {
+          setOrders((newer) => ({ ...saved.orders, ...newer }));
+          setReviews((newer) => ({ ...saved.reviews, ...newer }));
+        }
+        readyMemory(true);
+      },
+      () => {
+        if (current) failMemory(true);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [memoryOwner]);
+  useEffect(() => {
+    if (!memoryReady || !memoryOwner) return;
+    let current = true;
+    writeMemory(memoryOwner, { orders, reviews }).then(
+      () => {
+        if (current) failMemory(false);
+      },
+      () => {
+        if (current) failMemory(true);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [memoryReady, memoryOwner, orders, reviews]);
   const [references, setReferences] = useState<DraftReference[]>([]);
   const [origin, setOrigin] = useState<{ id: string; tab: string; name: string }>();
   function clearDraft(keepChat = false) {
@@ -297,7 +342,8 @@ function useSessionState(service: PrecinctService, owner: string) {
         }
       }
       cue(sound);
-      if (change.result) encounters.signal(change.result === 'worked' ? 'win' : 'retry', m.memberId);
+      if (change.result)
+        encounters.signal(change.result === 'worked' ? 'win' : 'retry', m.memberId);
       if (change.result)
         setOutcome({
           id: m.id,
@@ -538,7 +584,8 @@ function useSessionState(service: PrecinctService, owner: string) {
               : 'reply'),
       );
     if (!response.flagged && response.counted !== false) {
-      const member = response.updates[0]?.member ??
+      const member =
+        response.updates[0]?.member ??
         (members ?? data?.members)?.find((m) => response.habits.some((h) => h.leadId === m.leadId));
       const win = response.missionsDone.find((m) => m.result === 'worked');
       encounters.signal(win ? 'win' : 'report', win?.memberId ?? member?.id);
@@ -792,6 +839,11 @@ function useSessionState(service: PrecinctService, owner: string) {
     setThread,
     intent,
     setIntent,
+    memoryLabel: memoryError
+      ? 'Storage unavailable · Changes may not persist'
+      : memoryReady
+        ? 'On this device'
+        : 'This session',
     orders,
     setOrders,
     reviews,
