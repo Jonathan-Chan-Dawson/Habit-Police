@@ -163,11 +163,11 @@ See [backend schemas](../backend/app/schemas.py) for field definitions.
 
 ## HQ handoff
 
-File a report is the HQ default. Mood is optional. An unrated check-in sends null.
+Smart Bean is the HQ default. Choose File a report to save a check-in. Mood is optional. An unrated check-in sends null.
 Attachments stay out of reports. Demo and visitor chat use the local guide.
 Visitor AI still accepts a single note with optional mood for a reply only.
 
-In connected mode, Ask Bean uses the read-only /ask endpoint. Adaptive adjusts to the
+In connected mode, Ask Bean uses the read-only /ask endpoint. Smart Bean adjusts to the
 message. Specific modes guide tone and suggestions. The client keeps the last six exchanges
 in session memory, sends them with the next question and lets users review selected context
 before sharing. New chat clears the active conversation.
@@ -175,7 +175,7 @@ Save chat explicitly stores one snapshot on this device, scoped by mode and acco
 It excludes attachment records but replies may mention their details. Use the picker to
 restore or delete the copy. Never use a shared device for sensitive notes. Draft report copies the user's words for
 review without submitting. Suggested missions open for review. Connected plans save only after approval.
-Live failures offer retry or local guidance. Hotline is a silent visual preview.
+Live failures offer retry or local guidance. Hotline previews the call screen with a radio cue. No call is placed.
 
 An optional loopback visitor adapter can advertise `GET /api/preview-status` with `{ready:true}` and handle `POST /api/preview-reply` with a server-side key. Require the preview host, exact same origin and `X-Habit-Preview: 1`. Keep these development routes off shared deployments.
 
@@ -192,11 +192,11 @@ daily practice in the demo. PR #8 supplies live lead decisions, character
 details, timers, feedback, the mission queue, thinking animation and saved
 preferences. The separate case-file experiment remains on
 `codex/phase-3-case-files`. Only the artwork and selected interactions carry
-forward. No additional database migration or backend route is required beyond PR #8.
+forward. Use the current backend migrations for the integrated V3 features.
 
 ### Walkthrough
 
-1. In default demo mode with visitor AI off, pick **I kept scrolling**, select
+1. In demo mode, choose **File a report**, enter **I kept scrolling**, select
    a mood and send. Confirm the discovery or close the reply and review it in
    Dispatch. Dismissal asks for confirmation.
 2. Open The Scrollfather, inspect evidence and start a mission. Tick a step,
@@ -208,8 +208,7 @@ forward. No additional database migration or backend route is required beyond PR
    countdown after reload, submit a result and verify the next assignment.
    Once the plan ends, the API can repeat an earlier strategy under a new ID.
    Report-driven completions also come from the server.
-4. In Academy check a custom recruit and its chosen portrait. Custom
-   recruits, portrait choices and XP are demo features. Server ranks and
+4. In Academy check a custom recruit and its chosen portrait. Demo portrait choices and XP are session-only. Connected accounts can also create recruits. Server ranks and
    streaks supersede those fixtures in connected mode.
 
 ### Integration boundaries
@@ -303,29 +302,78 @@ Start from `habit-police-v3` on Node 24. Run `npm ci`, set `EXPO_PUBLIC_REPORT_M
 
 ### Two-minute walkthrough
 
-1. First 15 seconds — At HQ, say “Even our detective gets distracted.” Tap Bean at a brisk pace for 6–8 seconds. Watch the counter appear at 15, then stop at 25 for the fake mustache and “Bean? Never heard of him.” Let Bean reset for 2.8 seconds while introducing the study problem and fictional history. Use Moderate or High humor with an empty draft and no mood or references selected.
+Start a fresh **demo** session on `habit-police-v3`. The six recruits and five suspects have fictional histories. Reloading clears demo activity, so keep the same tab open through the debrief. Device preferences survive reload. The timings below are presentation targets. Disclose any time cut or timer adjustment.
 
-   **Optional encore** — Keep tapping through 40 (sleepy), 50 (gold), 60 (badge joke), 75 (gold sunglasses) and 90 (crown joke). Stop at 100 and give the audience a few seconds to see the crown. It stays still for 8 seconds after the last tap. Extra taps advance the gold counter and restart the hold. All earlier reactions reset after 2.8 seconds.
-2. Through 35 seconds — In demo, send “I kept scrolling” and explicitly open the case. This is a scripted discovery. Use a third distinct day only if a prepared connected fixture actually contains two earlier days.
-3. Through 55 seconds — Open Snooze Bandit, inspect Slow mornings and correct an interpretation. The original entries remain intact.
-4. Through 80 seconds — Review the alarm plan, add Captain Focus, preview Make smaller and approve the draft. Show the session label.
-5. Through 100 seconds — Start, pause and resume from Training, then finish in Dispatch. Disclose any cut and record only a genuine trial.
-6. Through 125 seconds — Open Why this and Case History. Show the outcome and an approved standing order. Do not imply session memory survives reload. For a recovery variation, follow Return and recovery above.
+| Time | Show | What to point out |
+| --- | --- | --- |
+| 0–15 s | Start at HQ with an empty draft, no attachments or mood, and Moderate or High humor. Tap Bean 25 times, then stop. | “Even our detective gets distracted.” The counter appears at 15 and the fake mustache at 25. |
+| 15–35 s | Open the **Smart Bean** picker, select **File a report**, enter “I kept scrolling instead of studying” and send. Choose **Open the case**. | Chat is the default. Only filing the report starts this scripted discovery. The detective confirms the lead. |
+| 35–55 s | Choose **View case file**. Show The Scrollfather’s HP-014 mugshot, then Evidence → Open report. Show Confirm, Correct, Unsure and Dismiss before moving to Missions. | A clue can be checked against its source. A correction should preserve what the user actually wrote. |
+| 55–85 s | Open a timed mission. Start, check a step, pause and resume. Use Full screen, then close the workspace and reopen the same mission from HQ or Dispatch. | Leaving the workspace keeps the attempt active. An expired clock does not mark a habit as fixed. |
+| 85–105 s | Choose Finish, rate a genuine attempt, then Record result. Show the outcome and any follow-up offered. | “Haven’t tried it yet” keeps the result honest. Show a next suggestion only when one is actually offered. |
+| 105–120 s | Open Dispatch → Case History, then Police Report. | Trace the attempt back to its case. Distinguish a helpful rating from an unrated completion. |
+
+### Integrated V3 demo variations
+
+- **Academy** — Open Captain Focus → Training → Log practice today. From a fresh demo, 75 XP plus 25 rolls level 5 to 6. The flame moves from a six-day sample streak to seven days, and the button changes to Practiced today. Return to the roster to verify both changes. Officer Riff starts without a streak. New custom recruits start at zero. Demo ranks use levels. Connected recruits use the server’s streak and earned rank, with promotion targets at 3, 5 and 7 consecutive days. Missing a day does not revoke an earned rank.
+- **Jail** — Show the evidence board, at-large count and color-coded case files. Open Captain Cloudhead → Report a return → Confirm recurrence. The demo starts with three at large and moves to four. Check the red Jailbreak label and HQ preview. Choose Recovery mission, review the plan and try it. After a helpful result, use Confirm it’s contained again. Show both events in Case History.
+- **Roster controls** — Use the eye to add someone to Watchlist. Use Manage to archive and restore a sample character. Archiving hides the shortcut and preserves history. Add recruit and Add suspect are manual paths. Change a demo portrait and verify that its roster, file and HQ preview agree. HQ shows only a selection and prioritizes a jailbreak.
+- **HQ** — Smart Bean, Just listen, Get advice, Plan a mission and Investigate are conversation choices. File a report is a separate action. Mood is optional. A starter fills the draft. Enter or the send button submits. Review attachments before sharing chat context. Reports exclude attachments. The handset opens the Officer Hotline preview, with no live call. Low moods and sensitive reports keep Bean’s response calm.
+- **Mission controls** — Review the objective, people, duration and checklist before starting. Save for later, save edits, schedule or start as available. One timed mission can run at once. The clock adjusts by ±10 seconds, ±1 minute or ±10 minutes. Extending an expired timer starts from now. Use the sound icon inside the mission and Back to mission without leaving the attempt. Timer adjustments are local. Do not promise that they sync across devices.
+- **Dispatch and Profile** — Missions shows current work and history. Expand for more detail. Police Report summarizes the loaded reporting window. Case History links events to source records. Profile shows counts and shortcuts. Edit the display name in Profile. Open Settings for humor, guidance, reduced motion, suggestions and audio. Optional chat snapshots are device-local and separate from report history.
+
+### What is live
+
+Demo uses scripted examples and session state. The scrolling example is a shortcut for the presentation. A real discovery depends on the evidence and confirmation returned by the connected service. An optional visitor reply covers the current note only. It does not establish account sync.
+
+Connected chat uses `/ask`. A report uses `/reports`. Character creation, archiving, practice, mission approvals and corrections require the matching backend and migrations. Verify account isolation, interrupted saves, read-back after restart and real provider responses separately. The seven-day review uses loaded records, so confirm pagination before treating it as a complete long-term history. Do not claim persistent demo progress, background reminders or a production deployment from a branch push.
 
 ### Sound check for the demo
 
-In Settings → Sound & music, start with **Sound effects 60%** and **Music volume 35%**. Pick Stakeout (default), Lamplight, Footprints, Blue Hour, Pursuit or Mix (the three longer tracks), then tap **Preview effect** to hear the clue over the music. For narration, try music at 20%. Both sliders save independently on this device. Zero mutes that channel. Choose Off to keep the radio silent across sessions.
+In **Settings → Sound & music**, set effects to **60%** and music to **35%**. Try 20% music when narrating. Tap **Preview effect** to hear the clue. The mission speaker opens the same controls. Returning to the mission keeps the attempt running.
 
-- **Buttons and navigation** — Tap Jail, HQ and Academy. Shared buttons, tabs and saves use a quiet, dry click. A specific cue takes its place for actions such as opening a file. Clicks less than 300 ms apart play at 75% of their usual gain. Rapid taps do not affect rewards. Level-ups use a softer snap and badges play at a lower volume.
-- **Modes and Hotline** — Switch Report → Ask Bean, open Adaptive and choose Just listen. Open the handset for a radio chirp, then close for a soft release click. It’s a preview with no live call. The paperclip uses the file sound. Menu, Dispatch and Expand use a quieter header click. Back, Close and Compact use a distinct release click.
-- **Bean** — Tap once for a pop. Listen for the reply at 3, clue at 5, radio at 10, success at 15, shades at 20 and undercover chirp at 25. Stop there for the short demo. For the encore, listen for the pause at 40, promotion snap at 50, shades again at 75 and badge at 100. The jokes at 60 and 90, taps between reactions and taps past 100 use the same light click. Extra taps extend the 8-second hold without replaying the reward or bounce.
-- **Academy** — Open Captain Focus → Training → Log practice today. In a fresh demo, 75 XP plus 25 triggers the level-up snap. Try Inspector Bookworm for regular practice. Training everyone earns a badge unless the final practice also levels up. Connected promotions use the snap when the server confirms a rank change.
-- **Jail** — Open Captain Cloudhead → Report a return → Confirm recurrence in the fictional demo. Listen for the jailbreak cue. Start the recovery, finish it, choose It worked and record the result. Close Dispatch and confirm containment to hear the bolt. All suspects share the same cues. New files and closed cases earn a badge, inspecting a stage ticks and changing a portrait uses the button click.
-- **Dispatch** — Switch Missions → Police Report → Case History. File a report, listen for a reply or clue, then confirm discovery. Start, pause, resume, check a step and submit feedback. Progress takes priority over the normal completion cue.
+- **HQ radio** — A fresh profile starts Stakeout after interaction. The selected radio and both volumes persist on this device. Older saved profiles with no radio setting start Off. Choose Stakeout or Lamplight, one of Footprints, Blue Hour and Pursuit, or Mix to cycle those three longer tracks. Off stops the radio. Switching away pauses playback.
+- **Everyday actions** — Buttons use a dry click. Top navigation is softer. Back and Close have a release click. File opening, Watchlist and the Hotline preview have their own cues. The mixer keeps one foreground effect at a time. It suppresses clicks within 110 ms of a click and 420 ms of a longer cue, and spaces reply sounds at least eight seconds apart. Rapid tapping still advances the counter.
+- **Bean** — Listen for the first pop, reply at 3, clue at 5, radio at 10, success at 15, shades at 20 and undercover chirp at 25. The encore adds sleepy Bean at 40, the softer promotion snap at 50, short jokes at 60 and 90, gold shades at 75 and the crown badge at 100. Later taps extend the hold without replaying the badge.
+- **Progress** — Recruits share practice, level-up and badge cues. Suspects share discovery, jailbreak, containment and closure cues. Listen for the bolt when recovery is confirmed. Missions have start, pause, resume, checklist and result feedback. A single report with multiple updates plays one priority cue.
+- **Mute check** — Set effects to zero with music playing, tap Bean, then restore 60%. Set music to zero and preview the clue alone. Restore 35%. Choose Off if the next session should be quiet.
 
-**Mute check** — Leave a track playing and set effects to 0%. Tap Bean, then restore effects to 60%. Turn music down to 0% and preview the effect alone. Return music to 35% and select Off to stop the radio.
+**Contributor map** — Under `frontend/assets/audio/`, use `ui/` for controls, `hq/` for Bean and Hotline, `cases/` for Jail and clues, `missions/` for attempts, `rewards/` for milestones and `music/` for radio tracks. Keep lowercase hyphenated filenames. Map assets and maximum gains in `frontend/src/services/audio.ts`. Use the shared controls in `features/settings/personal.tsx` and defaults in `services/preferences.ts`.
 
-**For contributors** — Audio lives in `frontend/assets/audio/`. Use `ui/` for buttons and files, `hq/` for Bean and Hotline, `cases/` for clues and Jail, `missions/` for attempts, `rewards/` for milestones and `music/` for loops. Use lowercase names with hyphens. Register each asset and its maximum gain in `frontend/src/services/audio.ts`. Reuse cues by action across characters. Older Off, Soft and Full choices migrate to zero, the channel default and 100% respectively.
+### Integrated build handoff
+
+The release branch is [habit-police-v3](https://github.com/Jonathan-Chan-Dawson/Habit-Police/tree/habit-police-v3). It combines the illustrated Academy and Jail, Smart Bean, the focused mission workspace and the shared audio controls. The integration checkout is `codex/v3-integration`. The earlier six passes remain planning history. Use this walkthrough when they differ from the running app.
+
+- **Rehearsal shortcut** — Academy → Captain Focus → Training → Review plan → Start mission. The sample uses a two-minute focus timer. Open Mission sound settings, preview the effect, choose Back to mission and add 10 seconds. Check the time increases without resetting the attempt. For practice XP, use Log practice today separately.
+- **Verified locally** — 51 frontend tests, TypeScript, lint and 155 backend tests passed. Backend tests used a temporary PostgreSQL instance and a simulated chat model. Chrome demo checks covered the crown through tap 103 and reset, Smart Bean → File a report → discovery → original evidence, Watchlist, Manage, recruit practice, portrait selection, jailbreak, timer adjustment and mission audio controls.
+- **Before release** — Verify the deployed API and migrations, authentication with two separate accounts, one consented live model call, restart and read-back, and physical phone keyboard, safe areas, accessibility and audio. Check that the demo remains usable without a visitor key. A branch push does not confirm deployment.
+- **Phase 4** — Prioritize connected end-to-end tests, then durable recovery links, synced timer adjustments and paginated history. Check later suggestions against actual rated outcomes and preserve an unrated path. Retest navigation and audio on physical devices before adding more effects.
+
+The main files are under `frontend/src/`. Start with `features/hq/` for Bean and the composer, `features/characters/` for shared profiles and rosters, `features/academy/` and `features/jail/` for department logic, `features/missions/` and `services/timer.ts` for attempts, `features/dispatch/` for history, `features/settings/personal.tsx` for Profile and Settings, and `features/session.tsx` for coordination. Keep demo fixtures in `services/demo.ts`. Check `services/connected.ts`, `api.ts` and `wire.ts` before changing contracts.
+
+### Officer Bean • Opening demo cue
+
+Use the first 6–8 seconds at HQ before selecting a mood or typing. Leave the draft and references empty, close the Hotline and keep humor on Moderate or High. Say “Even our detective gets distracted.” Tap Bean once for a wink, then pick up the pace. Watch the counter appear at 15. Stop at 25 for the sunglasses, fake mustache and “Bean? Never heard of him.” Hold for a beat. After 2.8 seconds without a tap, Bean returns to normal. Continue with the study-session story.
+
+Optional live encore — Invite someone to keep tapping. Leave less than 2.8 seconds between taps until the counter hits 100. Then take your hands away and let the audience see the crown for 8 seconds. Each extra tap advances the gold counter and restarts the 8-second hold without bouncing Bean. All earlier reactions reset after 2.8 seconds.
+
+| Total taps | Reaction |
+| --- | --- |
+| 1 | Wink |
+| 3 | Laugh |
+| 5 | Surprise |
+| 10 | Dizzy spiral eyes |
+| 15 | Star eyes |
+| 20 | Undercover sunglasses |
+| 25 | Fake mustache • stop here for the demo |
+| 40 | Bean dozes off |
+| 50 | Golden uniform and stars |
+| 60 | Golden uniform • “I can see my face in my badge.” |
+| 75 | Gold sunglasses |
+| 90 | Gold sunglasses • “Does this crown fit over a hat?” |
+| 100+ | Crown and star eyes • 8-second hold |
+
+The gag is cosmetic. It never changes rank, habits or mission progress. Reduced motion keeps the expressions and skips the bounce.
 
 ### Devpost working copy
 
