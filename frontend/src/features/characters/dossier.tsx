@@ -1,3 +1,4 @@
+import {Showcase} from '../characters/showcase';
 import {QuickLog} from './quick-log';
 import { Icon } from '@/components/art/symbols';
 import { groupClues } from './evidence';
@@ -406,6 +407,7 @@ export function LiveCaseFile({
   return (
     <Screen title="Case file" area="jail" back>
       <Identity member={suspect} compact />
+      <Showcase member={suspect}/>
       <QuickLog member={suspect}/>
       <AskAbout member={suspect} tab={tab} compact />
       {!!dossier && !!failure && <Status failure={failure} reload={reload} />}

@@ -7,7 +7,7 @@ import { useSession } from '../session';
 import { practiceOnce, undoPractice } from '../academy/demo-progress';
 import { DayPicker } from './add-habit';
 
-export function QuickLog({ member: m }: { member: Member }) {
+export function QuickLog({ member: m, afterSave }: { member: Member; afterSave?: () => void }) {
   const { shift, busy, caseFailure, connected, logPractice, cue, changeCase, pins } = useSession();
   const [more, expand] = useState(false);
   const [confirm, ask] = useState(false);
@@ -168,8 +168,10 @@ export function QuickLog({ member: m }: { member: Member }) {
           onConfirm={async () => {
             ask(false);
             expand(false);
-            if (connected) await logPractice(m.id, jail);
-            else if (m.kind === 'jail') {
+            if (connected) {
+              afterSave?.();
+              await logPractice(m.id, jail);
+            } else if (m.kind === 'jail') {
               shift.annotate(m.id, 'It happened');
               changeCase(m);
             }

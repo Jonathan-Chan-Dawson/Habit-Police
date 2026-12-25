@@ -1,3 +1,4 @@
+import {Showcase} from '../characters/showcase';
 import {QuickLog} from '../characters/quick-log';
 import { useSession } from '../session';
 import { Evidence, Finding, CaseTrail } from '../characters/dossier';
@@ -340,6 +341,7 @@ export function CaseFile({
         >
           <Identity member={{ ...suspect, stage: caseStage as Suspect['stage'] }} compact />
         </Button>
+      <Showcase member={suspect}/>
         <QuickLog member={suspect}/>
         <AskAbout member={suspect} tab={tab} compact />
       </View>
