@@ -287,12 +287,13 @@ function Bean({ size, side }: { size: number; side: boolean }) {
   const combo = playful && !pending ? tap : 0;
   function inspect() {
     setVisible(true);
-    const next = (combo % tapReactions[0].at) + 1;
+    const next = combo + 1;
     const milestone = tapReactions.find(({ at }) => at === next);
-    cue(milestone?.sound ?? 'bean');
-    setTap((n) => (n % tapReactions[0].at) + 1);
+    cue(milestone?.sound ?? 'tick');
+    setTap((n) => n + 1);
   }
-  const bounce = pending ? 0 : tap;
+  // Keep counting after the crown without replaying its animation or reward.
+  const bounce = pending ? 0 : Math.min(tap, tapReactions[0].at);
   const reaction = tapReactions.find(({ at }) => combo >= at);
   const greeting = side
     ? 'What’s the case?'
