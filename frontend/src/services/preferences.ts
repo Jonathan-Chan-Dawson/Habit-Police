@@ -56,7 +56,7 @@ const schema = z.object({
   suggestions: z.boolean().catch(true),
 });
 export type Preferences = z.infer<typeof schema>;
-export const defaults: Preferences = schema.parse({ radio: 'Stakeout' });
+export const defaults: Preferences = schema.parse({ radio: 'Mix' });
 
 const key = (owner: string) => 'habit-police:preferences:' + owner;
 

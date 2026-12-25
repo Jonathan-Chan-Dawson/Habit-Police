@@ -260,7 +260,7 @@ export function SoundControls() {
       <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
         <Label weight="bold">HQ radio</Label>
         <Label size={13} color={colors.muted}>
-          Mix · 3 longer tracks · ~6 min
+          Mix · 4 tracks · Starts by time of day
         </Label>
       </View>
       <View style={[row, { flexWrap: 'wrap', gap: 6 }]}>

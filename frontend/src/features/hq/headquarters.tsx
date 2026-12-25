@@ -304,6 +304,7 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
     setPanel,
     setIntent,
     transitions,
+    hqBean,
     preferences: { humor, season },
     name,
     failure,
@@ -558,6 +559,8 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
         <Pressable
           style={{ zIndex: 1 }}
           accessibilityRole="button"
+          ref={hqBean}
+          collapsable={false}
           onPress={inspect}
           disabled={pending}
           accessibilityLabel="Tap Officer Bean"

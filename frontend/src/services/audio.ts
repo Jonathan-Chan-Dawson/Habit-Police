@@ -128,12 +128,15 @@ export function usePrecinctAudio(
   }, []);
   useEffect(() => {
     if (!enabled) return;
-    const mix = radio === 'Mix';
+    // Choose an opener once per session. Keep the music flowing across tabs.
+    const hour = new Date().getHours();
+    const rotation = [loops.Footprints, loops.Pursuit, loops.Stakeout, loops['Blue Hour']];
+    const first = hour < 6 || hour >= 19 ? 3 : hour < 12 ? 0 : hour < 16 ? 1 : 2;
     let music: ReturnType<typeof createAudioPlaylist>;
     try {
       music = createAudioPlaylist({
-        sources: mix
-          ? [loops.Footprints.source, loops['Blue Hour'].source, loops.Pursuit.source]
+        sources: radio === 'Mix'
+          ? rotation.map((_, i) => rotation[(i + first) % rotation.length].source)
           : [loops[radio].source],
         loop: 'all',
       });

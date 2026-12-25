@@ -2,9 +2,10 @@ import { useEncounterClock } from './hq/encounter-clock';
 import { router, usePathname } from 'expo-router';
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { timerLeft } from '@/services/timer';
+import { rememberOpening } from './hq/opening';
 import { loadWorkspace, saveWorkspace } from '@/services/preferences';
 import { progressCue, usePrecinctAudio } from '@/services/audio';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, type View } from 'react-native';
 import { available, savePlan, changeAttempt, type Change } from '@/services/attempt';
 import { getJailCaseStage, completeJailMission, useJailEvents } from './jail/mission-state';
 import { useCustomMembers } from './characters/custom-members';
@@ -92,6 +93,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [draft, setDraft] = useState('');
   const path = usePathname();
   // Capture the launch route once. Tab changes and returning from another screen never rearm it.
+  const hqBean = useRef<React.ComponentRef<typeof View>>(null);
   const [launching, setLaunching] = useState(path === '/');
   const { cue, withClick } = usePrecinctAudio(preferences, launching || path === '/welcome');
   const chatOwner = service.mode + ':' + owner;
@@ -451,6 +453,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const { cases } = service;
   function showDiscovery(member: Member) {
     cue(member.kind === 'academy' ? 'promotion' : 'badge');
+    rememberOpening(chatOwner, [], member.kind === 'academy' ? 'academy' : 'desk');
     encounters.signal('arrival', member.id);
     setReveal(member);
     router.navigate('/');
@@ -550,6 +553,7 @@ function useSessionState(service: PrecinctService, owner: string) {
           ...(data?.missions.map((m) => (m.id === id ? { ...m, active: false, result } : m)) ?? []),
         ],
       });
+      rememberOpening(chatOwner, updates, result === 'worked' ? 'parade' : undefined);
       cue(progressCue(updates) ?? (result === 'worked' ? 'worked' : 'tick'));
       if (panel === 'Mission') setPanel('Missions');
       encounters.signal(result === 'worked' ? 'win' : 'retry', mission.memberId);
@@ -587,6 +591,7 @@ function useSessionState(service: PrecinctService, owner: string) {
               : 'reply'),
       );
     if (!response.flagged && response.counted !== false) {
+      rememberOpening(chatOwner, response.updates, response.leads.length ? 'desk' : undefined);
       const member =
         response.updates[0]?.member ??
         (members ?? data?.members)?.find((m) => response.habits.some((h) => h.leadId === m.leadId));
@@ -733,6 +738,8 @@ function useSessionState(service: PrecinctService, owner: string) {
     cue,
     withClick,
     launching,
+    chatOwner,
+    hqBean,
     setLaunching,
     historyFilter,
     filterHistory,
@@ -798,7 +805,10 @@ function useSessionState(service: PrecinctService, owner: string) {
         const { response, reports, ...rest } = await cases.practice(id, data.reports);
         refresh(rest);
         setData((old) => old && { ...old, reports });
-        if (!response.flagged) encounters.signal('practice', id);
+        if (!response.flagged) {
+          encounters.signal('practice', id);
+          rememberOpening(chatOwner, response.updates);
+        }
         cue(progressCue(response.updates) ?? 'worked');
         if (response.updates.length) {
           setReply(response);

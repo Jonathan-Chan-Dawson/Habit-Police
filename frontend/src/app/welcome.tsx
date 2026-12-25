@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { router, useGlobalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
 import { Image } from 'expo-image';
 import {
   Animated,
@@ -10,95 +10,258 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Officer } from '@/components/art/officer';
 import { colors, typeface } from '@/constants/precinct';
 import { useSession } from '@/features/session';
 import { currentSeason } from '@/services/preferences';
+import { scenes, pickScene, takeOpening } from '@/features/hq/opening';
 
 const reactions = ['startled', 'shades', 'disguise', 'laugh', 'wink'] as const;
-const radio = [
-  'That doughnut was evidence.',
-  'Dispatch, we’ve got a hit and crumb.',
-  'I’m going undercover. Act natural.',
-  'You can stop tapping. The moustache is real.',
-  'Relax. I planted a tracking sprinkle.',
-];
+const holidayLines: Record<string, string> = {
+  Christmas: 'Silent night. Very loud getaway.',
+  Halloween: 'The doughnut is missing. Again. Spooky.',
+  'New Year': 'New year. Same raccoon.',
+  Valentine: 'He stole my heart. And my lunch.',
+};
 
 export default function LandingScreen() {
+  const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
-  const { motion, preferences, cue, launching, setLaunching, data, error } = useSession();
+  const { motion, preferences, cue, chatOwner, hqBean, launching, setLaunching, data, error } =
+    useSession();
+  const { scene } = useGlobalSearchParams();
+  const [randomScene] = useState<keyof typeof scenes>(pickScene);
+  const [callback, setCallback] = useState<keyof typeof scenes>();
+  const requested =
+    typeof scene === 'string' && Object.hasOwn(scenes, scene)
+      ? (scene as keyof typeof scenes)
+      : undefined;
+  const portrait = width < height || !!requested;
+  useEffect(() => {
+    if (launching && portrait && !requested) void takeOpening(chatOwner).then(setCallback);
+  }, [chatOwner, launching, portrait, requested]);
+  const [variant] = useState(() => Math.floor(Math.random() * 3));
+  const [drift] = useState(() => new Animated.Value(0));
+  const [flight] = useState(() => new Animated.ValueXY());
+  const [zoom] = useState(() => new Animated.Value(1));
+  const source = useRef<React.ComponentRef<typeof View>>(null);
   const [opacity] = useState(() => new Animated.Value(1));
   const [introDone, finishIntro] = useState(false);
   const [slow, setSlow] = useState(false);
   const [skip, setSkip] = useState(false);
   useEffect(() => {
     // Load HQ concurrently. A stalled network must not trap anyone behind the artwork.
-    const intro = setTimeout(() => finishIntro(true), 1350);
+    const intro = setTimeout(() => finishIntro(true), requested ? 2800 : 1350);
     const limit = setTimeout(() => setSlow(true), 4500);
     return () => {
       clearTimeout(intro);
       clearTimeout(limit);
     };
-  }, []);
+  }, [requested]);
+  useEffect(() => {
+    if (!motion) return;
+    const rise = Animated.timing(drift, {
+      toValue: 1,
+      duration: 1650,
+      useNativeDriver: Platform.OS !== 'web',
+    });
+    rise.start();
+    return () => rise.stop();
+  }, [motion, drift]);
   const ready = skip || slow || !!error || (introDone && !!data);
   useEffect(() => {
     if (!ready) return;
-    const fade = Animated.timing(opacity, {
-      toValue: 0,
-      duration: motion && !skip ? 200 : 0,
-      useNativeDriver: Platform.OS !== 'web',
-    });
-    fade.start(({ finished }) => {
-      if (!finished) return;
-      if (launching) setLaunching(false);
-      else router.replace('/');
-    });
-    return () => fade.stop();
-  }, [ready, motion, skip, opacity, launching, setLaunching]);
+    // Measure the live HQ target so visitors, safe areas and small screens all land correctly.
+    let started = false;
+    let transition: Animated.CompositeAnimation | undefined;
+    const enter = (x = 0, y = 0, scale = 1) => {
+      if (started) return;
+      started = true;
+      const duration = !motion || skip ? 0 : scale === 1 ? 180 : 410;
+      const config = { duration, useNativeDriver: Platform.OS !== 'web' };
+      transition = Animated.parallel([
+        Animated.timing(flight, { ...config, toValue: { x, y } }),
+        Animated.timing(zoom, { ...config, toValue: scale }),
+        Animated.timing(opacity, { ...config, toValue: 0 }),
+      ]);
+      transition.start(({ finished }) => {
+        if (!finished) return;
+        if (launching) setLaunching(false);
+        else router.replace('/');
+      });
+    };
+    // Data can arrive just before the tab mounts. Let its responsive layout settle.
+    let frame = 0;
+    const measure = () => {
+      if (started) return;
+      if (!hqBean.current) {
+        frame = requestAnimationFrame(measure);
+        return;
+      }
+      source.current?.measureInWindow((x, y, w, h) => {
+        hqBean.current?.measureInWindow((tx, ty, tw, th) => {
+          if (tw && w && th && h) enter(tx - x + (tw - w) / 2, ty - y + (th - h) / 2, tw / w);
+        });
+      });
+    };
+    // Cold web bundles can still be mounting HQ. Keep the same direction of travel.
+    const fallback = setTimeout(() => enter(0, height * 0.2, 1.25), 360);
+    if (!motion || skip || !launching || error) enter();
+    else
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(measure);
+      });
+    return () => {
+      started = true;
+      cancelAnimationFrame(frame);
+      clearTimeout(fallback);
+      transition?.stop();
+    };
+  }, [ready, motion, skip, opacity, launching, setLaunching, flight, zoom, hqBean, error, height]);
   const [taps, setTaps] = useState(0);
   const season = currentSeason(preferences.season);
   const playful = preferences.humor !== 'Off';
   const index = (taps - 1) % reactions.length;
-  const portrait = width < height;
+  const id = portrait ? (requested ?? callback ?? randomScene) : 'donut';
+  const art = scenes[id];
+  const rare = id === 'ufo';
+  const alarm = id === 'escape' || id === 'breakout';
+  const wall = id === 'capture' || id === 'escape' || id === 'academy' || id === 'night';
+  const clouds = id === 'parade' || id === 'laundry';
   // Keep the chase below the logo on phones and beside it on wide displays.
+  // Reserve sky above the action, including space for the notch on native phones.
+  const crop = width >= height ? 0 : Math.max(0, Math.min(width, height) * 1.9 - height);
   const size = Math.round(
-    Math.min(height * (portrait ? 0.239 : 0.32), width * (portrait ? 0.56 : 0.27), 310),
+    Math.min(
+      portrait
+        ? Math.max(60, height * (rare ? 0.169 : 0.223) - insets.top * 0.72 - crop * 0.12)
+        : height * 0.32,
+      width * (portrait ? 0.56 : 0.27),
+      310,
+    ),
   );
   const title = Math.min(
     width * (portrait ? 0.173 : 0.083),
-    height * (portrait ? 0.083 : 0.12),
+    portrait ? Math.max(28, height * (rare ? 0.068 : 0.083) - crop * 0.03) : height * 0.12,
     110,
   );
-  const line = !playful
-    ? 'Investigate your habits with Officer Bean.'
-    : taps
-      ? radio[index]
-      : season === 'Christmas'
-        ? 'Silent night. Very loud getaway.'
-        : season === 'Halloween'
-          ? 'The doughnut is missing. Again. Spooky.'
-          : season === 'New Year'
-            ? 'New year. Same raccoon.'
-            : season === 'Valentine'
-              ? 'He stole my heart. And my lunch.'
-              : 'Suspect is armed and glazed.';
+  const greeting = !taps && id === 'donut' ? holidayLines[season] : undefined;
+  const line = playful
+    ? (greeting ?? art.lines[(variant + taps) % art.lines.length])
+    : 'Investigate your habits with Officer Bean.';
 
   return (
     <Animated.View
-      style={[StyleSheet.absoluteFill, styles.screen, { opacity }]}
+      style={[
+        StyleSheet.absoluteFill,
+        styles.screen,
+        requested && width >= height
+          ? { width: height * 0.53, left: (width - height * 0.53) / 2, right: undefined }
+          : null,
+        { opacity: opacity.interpolate({ inputRange: [0, 0.32, 1], outputRange: [0, 1, 1] }) },
+      ]}
       accessibilityViewIsModal
     >
       <Image
-        source={
-          portrait
-            ? require('@/assets/images/chase-phone.webp')
-            : require('@/assets/images/chase-wide.webp')
-        }
+        source={portrait ? art.image : require('@/assets/images/chase-wide.webp')}
         style={[StyleSheet.absoluteFill, { width: '100%', height: '100%' }]}
         contentFit="cover"
-        accessibilityLabel="A raccoon makes off with a giant doughnut. A rabbit officer gives chase while a sloth naps on the patrol car."
+        accessibilityLabel={art.alt}
       />
+      {portrait && (wall || clouds) && (
+        <View
+          pointerEvents="none"
+          style={{ position: 'absolute', top: 0, width: '100%', height: '40%' }}
+        >
+          <Svg width="100%" height="100%" viewBox="0 0 400 320" preserveAspectRatio="none">
+            {wall ? (
+              Array.from({ length: 9 }, (_, i) => (
+                <Path
+                  key={i}
+                  d={
+                    i % 2
+                      ? 'M0 0H400 M40 0v36 M120 0v36 M200 0v36 M280 0v36 M360 0v36'
+                      : 'M0 0H400 M80 0v36 M160 0v36 M240 0v36 M320 0v36'
+                  }
+                  transform={'translate(0 ' + i * 36 + ')'}
+                  stroke={alarm ? '#b6769b' : '#748dc8'}
+                  strokeWidth={2}
+                  opacity={0.18 - i * 0.018}
+                />
+              ))
+            ) : (
+              <Path
+                fill="#2451bc"
+                opacity={0.32}
+                d="M0 40Q34 33 42 60Q63 54 69 72L110 86Q35 78 0 89Z M400 98Q365 96 360 124Q331 113 324 141L283 150Q359 139 400 152Z M0 201Q18 198 26 212Q56 204 62 232L104 243L0 247Z"
+              />
+            )}
+          </Svg>
+        </View>
+      )}
+      {motion &&
+        [0, 1, 2, 3].map((i) => (
+          <Animated.View
+            key={i}
+            aria-hidden
+            pointerEvents="none"
+            style={{
+              position: 'absolute',
+              left: i % 2 ? '80%' : '13%',
+              top: i < 2 ? '31%' : '21%',
+              opacity: drift.interpolate({
+                inputRange: [0, 0.3, 0.7, 1],
+                outputRange: [0, 0.95, 0.8, 0],
+              }),
+              transform: [
+                {
+                  translateY: drift.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [16, -36 - i * 9],
+                  }),
+                },
+                {
+                  translateX: drift.interpolate({
+                    inputRange: [0, 1],
+                    outputRange: [0, i % 2 ? 18 : -18],
+                  }),
+                },
+              ],
+            }}
+          >
+            {id === 'laundry' ? (
+              <View
+                style={{
+                  width: 12 + i * 3,
+                  height: 12 + i * 3,
+                  borderRadius: 12,
+                  borderWidth: 1.5,
+                  borderColor: '#acf2ff',
+                  backgroundColor: '#85bbff40',
+                }}
+              />
+            ) : (
+              <Text
+                accessible={false}
+                style={{
+                  color: alarm
+                    ? '#ff7868'
+                    : rare
+                      ? '#8dffef'
+                      : id === 'snooze'
+                        ? '#d7ebff'
+                        : colors.gold,
+                  fontSize: 13 + i * 3,
+                  fontFamily: typeface.heavy,
+                }}
+              >
+                {id === 'snooze' || id === 'night' || id === 'capture' ? 'z' : '✦'}
+              </Text>
+            )}
+          </Animated.View>
+        ))}
       <Pressable
         style={StyleSheet.absoluteFill}
         accessibilityRole="button"
@@ -108,30 +271,44 @@ export default function LandingScreen() {
       <SafeAreaView style={styles.stage} pointerEvents="box-none">
         <View
           pointerEvents="box-none"
-          style={{ alignItems: 'center', paddingTop: height * (portrait ? 0.03 : 0.055) }}
+          style={{
+            alignItems: 'center',
+            paddingTop: height * (rare ? 0.008 : portrait ? 0.025 : 0.055),
+          }}
         >
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Tap Officer Bean for a radio update"
-            onPress={() => {
-              setTaps((n) => n + 1);
-              cue('bean');
+          <Animated.View
+            ref={source}
+            collapsable={false}
+            style={{
+              zIndex: ready ? 1 : 0,
+              transform: [...flight.getTranslateTransform(), { scale: zoom }],
             }}
-            style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.94 : 1 }] })}
           >
-            <View nativeID={motion ? 'precinct-bean' : undefined}>
-              <Officer
-                size={size}
-                motion={motion}
-                season={season}
-                happy
-                reaction={taps ? reactions[index] : undefined}
-              />
-            </View>
-          </Pressable>
-          <View
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Tap Officer Bean for a radio update"
+              onPress={() => {
+                setTaps((n) => n + 1);
+                cue('bean');
+              }}
+              style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.94 : 1 }] })}
+            >
+              <View nativeID={motion ? 'precinct-bean' : undefined}>
+                <Officer
+                  size={size}
+                  motion={motion}
+                  season={season}
+                  happy
+                  reaction={
+                    taps ? reactions[index] : (rare || alarm) && playful ? 'startled' : undefined
+                  }
+                />
+              </View>
+            </Pressable>
+          </Animated.View>
+          <Animated.View
             pointerEvents="none"
-            style={{ marginTop: -size * 0.12, transform: [{ rotate: '-4deg' }] }}
+            style={{ opacity, marginTop: -size * 0.035, transform: [{ rotate: '-4deg' }] }}
           >
             {['HABIT', 'POLICE'].map((word, i) => (
               <Text
@@ -151,11 +328,14 @@ export default function LandingScreen() {
                 {word}
               </Text>
             ))}
-          </View>
+          </Animated.View>
         </View>
-        <View
+        <Animated.View
           pointerEvents="none"
-          style={[styles.entry, { paddingBottom: Math.max(14, height * (portrait ? 0.09 : 0.13)) }]}
+          style={[
+            styles.entry,
+            { opacity, paddingBottom: Math.max(14, height * (portrait ? 0.09 : 0.13)) },
+          ]}
         >
           <Text
             accessibilityLiveRegion="polite"
@@ -164,7 +344,7 @@ export default function LandingScreen() {
             {line}
           </Text>
           {!data && !error && introDone && <Text style={styles.status}>Opening HQ…</Text>}
-        </View>
+        </Animated.View>
       </SafeAreaView>
     </Animated.View>
   );

@@ -54,7 +54,7 @@ test('older preferences migrate per detective without persisting unrelated field
   assert.equal((await loadPreferences('legacy')).effects, 72);
   assert.equal((await loadPreferences('legacy')).musicVolume, 0);
   assert.deepEqual(await loadPreferences('guest'), defaults);
-  assert.equal(defaults.radio, 'Stakeout');
+  assert.equal(defaults.radio, 'Mix');
   savePreferences('guest', { ...defaults, radio: 'Off' });
   assert.equal((await loadPreferences('guest')).radio, 'Off');
 });
