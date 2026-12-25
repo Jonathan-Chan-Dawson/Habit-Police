@@ -370,7 +370,11 @@ export function CaseTrail({ suspect }: { suspect: Suspect }) {
           </Button>
         ))}
       </View>
-      {focus !== undefined && (
+      {focus === undefined && connected ? (
+        <Label size={14} color={colors.muted}>
+          Clean days come from missions marked “It worked” for this suspect. Reports alone don’t count.
+        </Label>
+      ) : focus !== undefined && (
         <Label size={14} color={colors.muted}>
           {connected && focus >= 2
             ? 'After the last sighting, rate a mission for this suspect “It worked” to earn one clean day per date. Unrelated reports don’t count.'

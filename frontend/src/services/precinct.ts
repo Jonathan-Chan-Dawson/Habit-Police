@@ -111,7 +111,12 @@ export function recordDay(day?: string, at?: string) {
   return day ? new Date(day+'T12:00:00') : new Date(at ?? '');
 }
 export function reportLabel(r: Report){
-  return recordDay(r.day,r.createdAt).toLocaleDateString()+' · '+new Date(r.createdAt).toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'});
+  // Practice shares the report ledger. Match both server fields so a typed prefix alone stays a note.
+  const practice = !r.flagged && r.text.startsWith('Academy practice: ') &&
+    r.reply === 'Practice logged. Badge polished.';
+  const date = recordDay(r.day, r.createdAt).toLocaleDateString();
+  const time = new Date(r.createdAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+  return (practice ? 'Practice log · ' : '') + date + ' · ' + time;
 }
 export type CaseEvent = {
   day?: string;

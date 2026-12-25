@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { reportLabel } from '../src/services/precinct.ts';
 import { connectedService, Unconfirmed, explain } from '../src/services/connected.ts';
 import { ApiError, NetworkError } from '../src/services/api.ts';
 import { pickScene, rememberOpening, nextOpening } from '../src/features/hq/opening.ts';
@@ -424,4 +425,16 @@ test('welcome art gives new detectives the chase, protects a breakout and retire
   assert.equal(pickScene('donut', undefined, 'Halloween', 20, 0.2), 'halloween');
   assert.notEqual(pickScene('halloween', undefined, 'Halloween', 20, 0.2), 'halloween');
   assert.equal(pickScene('donut', {scene:'breakout',priority:3}, 'Halloween', 20, 0.2), 'breakout');
+});
+
+test('history distinguishes Academy check-ins from written notes with the same prefix', () => {
+  const record = {
+    text: 'Academy practice: Reading',
+    reply: 'Practice logged. Badge polished.',
+    createdAt: '2026-12-25T18:00:00Z',
+    flagged: false,
+  };
+  assert.match(reportLabel(record), /^Practice log · /);
+  assert.doesNotMatch(reportLabel({ ...record, reply: 'Nice work.' }), /Practice log/);
+  assert.doesNotMatch(reportLabel({ ...record, flagged: true }), /Practice log/);
 });
