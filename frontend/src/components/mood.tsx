@@ -87,7 +87,7 @@ export function MoodPicker({
         <View
           accessibilityRole="none"
           accessibilityLabel="Mood"
-          style={[row, { gap: 2, flexWrap: 'wrap' }]}
+          style={[row, { gap: 5, flexWrap: 'wrap' }]}
         >
           {moods.map(([title, tint], index) => {
             const score = index as Mood;
@@ -106,13 +106,13 @@ export function MoodPicker({
                 style={[
                   center,
                   {
-                    flexGrow: 1,
+                    flex: 1,
                     minWidth: 38,
                     paddingVertical: 4,
                     gap: 1,
                     borderWidth: 1.5,
-                    borderRadius: 15,
-                    backgroundColor: checked ? tint + '25' : '#1e2c42',
+                    borderRadius: 13,
+                    backgroundColor: checked ? tint + '25' : '#18263d',
                     borderColor: checked ? tint : 'transparent',
                   },
                 ]}

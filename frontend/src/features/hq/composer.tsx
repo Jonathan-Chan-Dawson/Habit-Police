@@ -702,8 +702,10 @@ export function Composer({
     <View style={{ gap: 5 }}>
       <View
         style={{
-          gap: 5,
-          padding: 9,
+          gap: onReply ? 6 : 10,
+          paddingHorizontal: 11,
+          paddingTop: 5,
+          paddingBottom: 11,
           borderRadius: 24,
           borderWidth: 1,
           borderColor: '#415675',
@@ -912,7 +914,7 @@ export function Composer({
           </Label>
         )}
         {showPrompts && (
-          <View style={[row, center, { gap: 5 }]}>
+          <View style={[row, center, { gap: 8 }]}>
             {actions()
               .slice(0, width >= 420 ? 3 : 2)
               .map((label) => (
@@ -926,12 +928,11 @@ export function Composer({
                     row,
                     center,
                     {
-                      flexShrink: 1,
-                      gap: 4,
-                      paddingHorizontal: width < 370 ? 6 : 10,
-                      borderRadius: 17,
-                      backgroundColor: '#18263d',
-                      maxWidth: '49%',
+                      flex: 1,
+                      gap: 6,
+                      paddingHorizontal: 6,
+                      borderRadius: 14,
+                      backgroundColor: '#2b405e',
                     },
                   ]}
                 >
