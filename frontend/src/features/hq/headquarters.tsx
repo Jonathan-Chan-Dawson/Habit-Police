@@ -769,8 +769,10 @@ export default function Headquarters() {
   const alarm =
     panel === 'Reaction' && !reply?.flagged && reply?.updates.some((u) => u.event === 'jailbreak');
   // Give multi-habit receipts room for every piece of evidence and its next action.
+  const nextLead = !!reply?.offers?.length && reveal &&
+    reply?.offers?.every((o) => o.habit !== reveal.habit);
   const major =
-    !!reply && (reply.updates.length > 0 || reply.leads.length > 0 || reply.habits.length > 1);
+    !!reply && (!!reply.offers?.length || reply.updates.length > 0 || reply.leads.length > 0 || reply.habits.length > 1);
   const focused = chat || panel === 'Reaction';
 
   const showBean = space >= 134 || available >= 400;
@@ -805,9 +807,10 @@ export default function Headquarters() {
       {panel === 'Discovery' && reveal ? (
         <View style={{ flexGrow: 1, justifyContent: 'center', gap: 14 }}>
           <Reveal member={reveal} onOpen={() => setPanel(undefined)} />
-          <Button style={{ alignItems: 'center' }} onPress={() => setPanel(undefined)}>
+          <Button style={{ alignItems: 'center' }}
+            onPress={() => setPanel(nextLead ? 'Reaction' : undefined)}>
             <Label color={colors.blue} weight="bold">
-              Done
+              {nextLead ? 'Review next lead' : 'Done'}
             </Label>
           </Button>
         </View>
@@ -901,7 +904,7 @@ export default function Headquarters() {
           <Icon name="info" size={16} color={colors.blue} />
           <Label size={13} weight="bold" color={colors.blue}>
             {judgeActive
-              ? remaining === 0 ? 'Live limit reached · Switch to demo' : 'Judge mode · Live AI' + (remaining !== undefined ? ' · ' + remaining + ' left' : '')
+              ? remaining === 0 ? 'Live limit reached · Switch to demo' : 'Judge mode · ' + (remaining !== undefined ? remaining + ' left' : 'Live AI') + ' · Switch'
               : visitorActive ? 'xKiro AI · Manage' : invited ? 'Demo · Judge access' : 'Demo · Try real AI'}
           </Label>
         </Button>

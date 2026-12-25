@@ -620,7 +620,7 @@ export function Conversation({ height }: { height?: number }) {
     );
   const primary = roster.find((m) => m.id === people[0]?.id);
   const compactQuestion =
-    !!question && !offer && !request && (height ?? 700) < (references.length ? 660 : 540);
+    !!question && !offer && !request && (height ?? 700) < (references.length ? 740 : (answer?.choices?.length ?? 0) >= 3 ? 680 : 540);
   const compactBrief = !!proposed && !request && !showHistory && (height ?? 700) < 700;
   const shortAnswers = compactQuestion && !!draft.trim() && !showHistory;
   const FindingsHeader = proposed ? Button : View;

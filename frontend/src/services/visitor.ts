@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { guidanceSchema } from "./wire.ts";
+import { guidanceSchema } from './wire.ts';
 import type { BeanQuestion, Answer, AskInput, Receipt, Report, ReportInput } from './precinct';
 
 const analysis = z.object({
@@ -11,7 +11,7 @@ const analysis = z.object({
   follow_up: z.string().nullish(),
 });
 
-// The invitation stays in the URL fragment until exchanged for an HttpOnly session.
+// The private invitation is read from the fragment and exchanged for an HttpOnly session.
 // Never send it as a query parameter or put the provider key in browser storage.
 export async function openJudge(pass: string, transport = fetch) {
   const response = await transport('/api/analyze', {

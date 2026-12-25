@@ -50,6 +50,7 @@ export function Reply() {
     motion,
     setPanel,
     modeLabel,
+    dismissOffer,
     data,
     roster,
     connected,
@@ -57,11 +58,9 @@ export function Reply() {
     setIntent,
     setReferences,
   } = useSession();
-  const [passed, pass] = useState<string[]>([]);
   const scale = useRevealScale(motion && !reply?.flagged);
   if (!reply) return null;
-  const offer = reply.offers?.find((o) => !passed.includes(reply.id + o.habit) &&
-    !roster.some((m) => m.habit.toLowerCase() === o.habit.toLowerCase()));
+  const offer = reply.offers?.[0];
   const recruit = offer?.kind === 'good';
   const preset = offer && habits[habitIndex(offer.habit)];
   const original = data?.reports.find((r) => r.id === reply.id);
@@ -120,9 +119,12 @@ export function Reply() {
       </View>
       {!reply.flagged && (
         <>
+          {!!reply.offers && reply.offers.length > 1 && (
+            <Label weight="heavy" color={colors.gold}>{reply.offers.length} possible leads</Label>
+          )}
           {offer && <DiscoveryOffer
             compact={false}
-            onDismiss={() => pass((old) => [...old, reply.id + offer.habit])}
+            onDismiss={() => dismissOffer(offer.habit)}
             offer={{
               kind: recruit ? 'recruit' : 'suspect', habit: offer.habit, quote: offer.quote,
               frequency: '', name: preset?.[recruit ? 5 : 3] ?? (recruit ? 'Agent Spark' : 'The Phantom'),

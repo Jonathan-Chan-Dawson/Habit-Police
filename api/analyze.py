@@ -2,11 +2,12 @@
 
 import json
 import logging
+import re
 import sys
 from pathlib import Path
 
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from langchain_openai import ChatOpenAI
 from pydantic import BaseModel, Field, ValidationError
@@ -71,16 +72,42 @@ def execute(key: str, note: Note | BeanQuestion):
         if result.is_report and not result.safety_flag:
             for h in result.habits:
                 quote = find_quote(note.text, h.quote)
+                # Models sometimes include "instead of ..." in an otherwise exact action.
+                # Keep the frequency attached to its action, never borrow it across clauses.
+                if quote:
+                    quote = re.split(r"\binstead of\b", quote, flags=re.IGNORECASE)[
+                        0
+                    ].strip()
                 if (
-                    h.confidence >= 0.8
-                    and quote
-                    and explicit_pattern(note.text, h, quote, len(result.habits) == 1)
+                    quote
+                    and h.confidence >= 0.8
+                    and (
+                        explicit_pattern(note.text, h, quote, len(result.habits) == 1)
+                        or (
+                            explicit_pattern(quote, h, quote, True)
+                            and explicit_pattern(note.text, h, quote, True)
+                        )
+                    )
                 ):
-                    offers.append({"kind": h.kind, "habit": h.label[:40], "quote": quote[:160]})
+                    offers.append(
+                        {"kind": h.kind, "habit": h.label[:40], "quote": quote[:160]}
+                    )
     quiet = result.safety_flag or note.follow_up_to or offers
+    message = result.reply
+    if not result.safety_flag and re.search(
+        r"\b(?:case opened|opened (?:a |the )?case|on file|filed|saved|"
+        r"booked|arrested|recruited)\b",
+        message,
+        re.IGNORECASE,
+    ):
+        message = (
+            "I spotted a possible pattern. Does it fit?"
+            if offers
+            else "Thanks for checking in. This note stays in your session."
+        )
     return reply(
         200,
-        reply=result.reply,
+        reply=message,
         flagged=result.safety_flag,
         offers=offers[:4],
         follow_up=None if quiet else clean_question(result.follow_up),
@@ -140,7 +167,14 @@ async def analyze(request: Request):
             finally:
                 try:
                     await judge.reserve(client, request, sid, finish=True)
-                except Exception:
+                except (
+                    HTTPException,
+                    httpx.HTTPError,
+                    KeyError,
+                    TypeError,
+                    ValueError,
+                    IndexError,
+                ):
                     logger.warning("Judge lease will expire automatically")
     except AIUnavailable as exc:
         status = getattr(exc.__cause__, "status_code", None)

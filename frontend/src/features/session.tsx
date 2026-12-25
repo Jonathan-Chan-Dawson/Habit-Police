@@ -393,6 +393,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     if (!visitorAvailable || locked.current) return;
     if (key === 'judge' && (!invited || remaining === 0)) return;
     setThread([]);
+    setReply((old) => old?.offers?.length ? { ...old, offers: [] } : old);
     visitorKey.current = key;
     setVisitorMode(key === 'judge' ? 'judge' : key === null ? 'configured' : key ? 'personal' : 'demo');
     setFailure('');
@@ -485,6 +486,9 @@ function useSessionState(service: PrecinctService, owner: string) {
     router.navigate('/');
     setPanel('Discovery');
   }
+  function dismissOffer(habit: string) {
+    setReply((old) => old && { ...old, offers: old.offers?.filter((o) => o.habit !== habit) });
+  }
   async function createCharacter(body: ManualCharacter) {
     let saved = false;
     await act('create-character', async () => {
@@ -492,6 +496,7 @@ function useSessionState(service: PrecinctService, owner: string) {
         const kind = body.kind === 'suspect' ? 'jail' : 'academy';
         if (roster.some((m) => m.kind === kind && m.habit.toLowerCase() === body.habit.toLowerCase())) return;
         const member = addCustomMember({ kind, habit: body.habit, name: body.name, portrait: body.portrait_key });
+        dismissOffer(body.habit);
         saved = true;
         showDiscovery(member);
         return;
@@ -638,7 +643,9 @@ function useSessionState(service: PrecinctService, owner: string) {
       const win = response.missionsDone.find((m) => m.result === 'worked');
       encounters.signal(win ? 'win' : 'report', win?.memberId ?? member?.id);
     }
-    setReply(response);
+    const offers = response.offers?.filter((offer) =>
+      !roster.some((member) => member.habit.toLowerCase() === offer.habit.toLowerCase()));
+    setReply({ ...response, offers });
     setUncertain(undefined);
     clearDraft(true);
     setPanel('Reaction');
@@ -919,6 +926,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     pending,
     uncertain,
     reply,
+    dismissOffer,
     submit,
     failure,
     connected,

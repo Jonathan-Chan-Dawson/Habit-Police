@@ -25,56 +25,69 @@ export function VisitorAccess() {
       .catch(() => {});
     return () => controller.abort();
   }, [visitorActive, invited]);
-  const judge = invited && !manual && !visitorActive;
-  const offerConfigured = !invited && ready && !visitorActive && !manual;
-  function apply() {
-    if (pending || (!visitorActive && !valid)) return;
-    changeVisitorKey(visitorActive ? '' : key.current);
+  const personal = visitorActive && !judgeActive && !configuredAI;
+  const offerJudge = invited && !judgeActive && remaining !== 0;
+  const offerLocal = ready && !invited && !visitorActive;
+  const entering = manual || (!invited && !visitorActive && !offerLocal);
+  const title = entering
+    ? 'Use your xKiro key'
+    : judgeActive
+      ? 'Judge mode'
+      : personal
+        ? 'Personal AI'
+        : invited ? 'Welcome, Judge!' : 'Local AI';
+
+  function select(value: string | null) {
+    if (pending) return;
+    changeVisitorKey(value);
     key.current = '';
     setPanel(undefined);
   }
-  return (
-    <View style={{ gap: 14, paddingTop: 6 }}>
-      <View style={[center, { gap: 6 }]}>
-        <Officer size={98} motion={motion} happy />
-        <Label weight="heavy" size={20}>
-          {judgeActive ? 'Judge mode is live' : judge ? 'Welcome, Judge!' : configuredAI
-            ? 'Using local server key'
-            : visitorActive
-              ? 'Using your xKiro key'
-              : 'Talk to the real Bean'}
-        </Label>
-      </View>
-      <Label color={colors.muted} size={15}>
-        {judge && remaining === 0 ? 'The live preview has reached its limit. Keep playing with sample replies.'
-          : judge ? 'Try up to 20 live requests. Investigate a habit, invite a character or plan a mission. No key needed.'
-          : visitorActive
-          ? 'Play stays in this tab. Switching modes clears the current chat.'
-          : offerConfigured
-            ? 'Your local server has an xKiro key. It stays out of the browser.'
-            : 'The free demo uses sample replies. Add your own xKiro key for AI replies until you reload or disconnect.'}
+  function apply() {
+    if (valid) select(key.current);
+  }
+  const disabled = pending || (entering && !valid);
+  const primary = (
+    <Button
+      disabled={disabled}
+      onPress={entering ? apply : () => select(offerLocal ? null : 'judge')}
+      style={[
+        center,
+        {
+          backgroundColor: entering ? colors.blue : colors.gold,
+          borderRadius: 16,
+          minHeight: 48,
+          opacity: disabled ? 0.55 : 1,
+        },
+      ]}
+    >
+      <Label weight="heavy" color={colors.ink}>
+        {pending ? 'Waiting for reply…' : entering ? 'Use key for this session' :
+          offerLocal ? 'Use configured AI' : personal ? 'Use judge allowance' : 'Enable live AI'}
       </Label>
-      {judge && remaining !== 0 && (
-        <Button style={[center, { backgroundColor: colors.gold, minHeight: 50, borderRadius: 16 }]}
-          disabled={pending} onPress={() => { changeVisitorKey('judge'); setPanel(undefined); }}>
-          <Label weight="heavy" color={colors.ink}>Enable live AI</Label>
-        </Button>
-      )}
-      {offerConfigured && (
-        <Button
-          disabled={pending}
-          style={[center, { borderRadius: 16, backgroundColor: colors.gold, minHeight: 50 }]}
-          onPress={() => {
-            changeVisitorKey(null);
-            setPanel(undefined);
-          }}
-        >
-          <Label weight="heavy" color={colors.ink}>
-            Use configured AI
-          </Label>
-        </Button>
-      )}
-      {!visitorActive && !judge && !offerConfigured && (
+    </Button>
+  );
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={[center, { gap: 6 }]}>
+        <Officer size={86} motion={motion} happy />
+        <Label weight="heavy" size={21}>{title}</Label>
+      </View>
+      <Label size={15}>
+        {entering
+          ? 'Only xKiro keys work here. Your key stays in tab memory until you switch or reload. Requests use your allowance.'
+          : invited && remaining === 0 && !personal
+            ? 'The shared allowance is used up. Continue with samples or your own key.'
+            : judgeActive
+              ? 'Live investigations and mission planning are on. ' +
+                (remaining === undefined ? 'Up to 20 requests per session.' : remaining + ' requests left.')
+              : personal
+                ? 'You’re using your own xKiro allowance.'
+                : offerJudge
+                  ? 'Try up to 20 live AI requests without a key. Start with a habit you want to change.'
+                  : 'Bean uses the key on your local server.'}
+      </Label>
+      {entering && (
         <TextInput
           accessibilityLabel="xKiro API key"
           placeholder="xKiro API key"
@@ -99,43 +112,48 @@ export function VisitorAccess() {
           }}
         />
       )}
-      <Label color={colors.muted} size={14}>
-        Use sample details. xKiro receives your message, mood and style, up to six chat turns and context you approve. Reports send only your note and mood. No account sync.
-        {!judge && !judgeActive && !offerConfigured && !configuredAI ? ' Personal keys use your own allowance.' : ''}
-      </Label>
-      {judge || offerConfigured ? (
-        <Button style={center} onPress={() => setManual(true)}>
-          <Label color={colors.blue} weight="bold">
-            {judge ? 'Use my own key' : 'Use a different key'}
-          </Label>
-        </Button>
+      <View style={{ backgroundColor: colors.ink, padding: 12, borderRadius: 14, gap: 4 }}>
+        <Label color={colors.blue} weight="heavy" size={14}>Session only · Use sample details</Label>
+        <Label color={colors.muted} size={14}>
+          xKiro receives your note and mood. Chat includes your style, up to six exchanges and approved context.
+        </Label>
+        {visitorActive && (
+          <Label color={colors.muted} size={14}>Switching clears chat and keeps your missions.</Label>
+        )}
+        {invited && !entering && (judgeActive || personal) && (
+          <Button accessibilityRole="link" accessibilityHint="Opens a fresh tab without judge access"
+            style={[center, { minHeight: 40 }]}
+            onPress={() => window.open(window.location.origin + '/', '_blank', 'noopener,noreferrer')}>
+            <Label weight="heavy" color={colors.blue}>Open visitor version ↗</Label>
+          </Button>
+        )}
+      </View>
+      {entering ? (
+        <>
+          {primary}
+          <Button style={center} onPress={() => {
+            key.current = '';
+            setValid(false);
+            if (manual) setManual(false);
+            else setPanel(undefined);
+          }}>
+            <Label weight="bold">{manual ? 'Back' : 'Stay in demo'}</Label>
+          </Button>
+        </>
       ) : (
-        <Button
-          onPress={apply}
-          disabled={pending || (!visitorActive && !valid)}
-          style={[
-            center,
-            {
-              borderRadius: 16,
-              minHeight: 50,
-              backgroundColor: colors.blue,
-              opacity: pending || (!visitorActive && !valid) ? 0.55 : 1,
-            },
-          ]}
-        >
-          <Label weight="heavy" color={colors.ink}>
-            {pending
-              ? 'Waiting for reply…'
-              : visitorActive
-                ? 'Switch to demo'
-                : 'Use key for this session'}
-          </Label>
-        </Button>
-      )}
-      {!visitorActive && (
-        <Button style={center} onPress={() => setPanel(undefined)}>
-          <Label weight="bold">Stay in demo</Label>
-        </Button>
+        <>
+          {(offerJudge || offerLocal) && primary}
+          {!personal && (
+            <Button style={[center, { borderRadius: 14, backgroundColor: '#ffffff0c' }]}
+              disabled={pending} onPress={() => setManual(true)}>
+              <Label color={colors.blue} weight="heavy">Use my own xKiro key</Label>
+            </Button>
+          )}
+          <Button style={center} disabled={pending}
+            onPress={() => visitorActive ? select('') : setPanel(undefined)}>
+            <Label weight="bold">{visitorActive ? 'Switch to demo' : 'Stay in demo'}</Label>
+          </Button>
+        </>
       )}
     </View>
   );
