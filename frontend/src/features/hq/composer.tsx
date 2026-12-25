@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Icon } from '@/components/art/symbols';
+import { currentSeason } from '@/services/preferences';
 import { MoodPicker } from '@/components/mood';
 import { Button, ConfirmDialog, Label, ListLink, center, row } from '@/components/ui';
 import { colors, palette, typeface } from '@/constants/precinct';
@@ -647,7 +648,7 @@ export function Composer({
     reply,
     setPanel,
     orders,
-    preferences: { guidance },
+    preferences: { guidance, season },
   } = useSession();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const { width, fontScale } = useWindowDimensions();
@@ -763,7 +764,7 @@ export function Composer({
           borderRadius: 24,
           borderWidth: 1,
           borderColor: '#415675',
-          backgroundColor: '#21314a',
+          backgroundColor: currentSeason(season) === 'Off' ? '#21314a' : '#12263fe0',
         }}
       >
         <MoodPicker

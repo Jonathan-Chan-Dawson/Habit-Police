@@ -38,6 +38,77 @@ function Tree() {
   );
 }
 
+// Keep the scenery deterministic across renders and reduced-motion snapshots.
+function NightSky({ width, height, winter }: { width: number; height: number; winter: boolean }) {
+  const x = width * .84;
+  const y = height * .13;
+  return (
+    <>
+      {winter && (
+        <G transform={`scale(${width / 800} ${height / 800})`}>
+          <Path d="M0 36Q110 12 210 74T520 72Q675 4 800 52V175Q692 90 522 143T195 132Q80 58 0 110Z" fill="#4ae3c7" opacity={.12} />
+          <Path d="M0 89Q90 30 210 112T548 100Q713 23 800 98V117Q688 58 552 123T198 131Q83 60 0 124Z" fill="#80ffe1" opacity={.12} />
+        </G>
+      )}
+      {Array.from({ length: Math.ceil(width / 8) }, (_, i) => (
+        <Circle key={i} cx={((i * 137.508) % 360) * width / 360} cy={((i * 79) % 191) * height / 480}
+          r={i % 4 === 0 ? 1.7 : 1} fill="#e5fbff" opacity={.32 + (i % 6) * .1} />
+      ))}
+      {width > 760 && (
+        <G transform={`translate(${x} ${y})`}>
+          <Circle r={64} fill="#fff6c5" opacity={.06} />
+          <Circle r={46} fill="#fff6c5" opacity={.1} />
+          <Circle r={32} fill="#fff3ca" />
+          <Path d="M-6 -31A32 32 0 0 0 20 25Q-19 19 -6 -31" fill="#ffda98" />
+        </G>
+      )}
+    </>
+  );
+}
+
+function Cabin({ red }: { red: boolean }) {
+  return (
+    <>
+      <Path d="M-43 44V-14L0 -50L43 -14V44Z" fill={red ? '#893f4c' : '#314967'} />
+      <Path d="M-52 -13L0 -58L52 -13" fill="none" stroke="#132c48" strokeWidth={12} strokeLinejoin="round" />
+      <Path d="M-52 -18L0 -63L52 -18" fill="none" stroke="#d6f3ff" strokeWidth={9} strokeLinecap="round" strokeLinejoin="round" />
+      <Circle cy={-24} r={7} fill="#ffdd86" />
+      <Rect x={-9} y={7} width={18} height={37} rx={4} fill="#162e48" />
+      {[-27, 27].map(x => (
+        <G key={x} transform={`translate(${x} 11)`}>
+          <Circle r={19} fill="#ffc665" opacity={.12} />
+          <Rect x={-9} y={-12} width={18} height={24} rx={2} fill="#ffcf78" />
+          <Path d="M0 -12V12M-9 0H9" stroke="#915045" strokeWidth={2} />
+        </G>
+      ))}
+    </>
+  );
+}
+
+function SnowVillage({ width, height }: { width: number; height: number }) {
+  const scale = Math.min(width / 700, height / 490, 2);
+  const bank = height * .84;
+  return (
+    <>
+      <Path d={`M0 ${bank - 78}Q${width / 2} ${bank + 140} ${width} ${bank - 92}V${height}H0Z`} fill="#52789a" />
+      {[false, true].map(flip => (
+        <G key={String(flip)} transform={flip ? `translate(${width} 0) scale(-1 1)` : undefined}>
+          <G transform={`translate(${width * .14} ${bank - 42 * scale}) scale(${scale})`}>
+            <G transform="translate(60 15) scale(.68)"><Cabin red={flip} /></G>
+            <Cabin red={!flip} />
+          </G>
+          <G transform={`translate(${width * .028} ${bank - 116 * scale}) scale(${scale * 1.25})`}>
+            <Tree />
+          </G>
+        </G>
+      ))}
+      <Path d={`M0 ${bank}Q${width / 2} ${bank - 24} ${width} ${bank + 4}V${height}H0Z`} fill="#a5cee4" />
+      <Path d={`M0 ${bank + 6}Q${width / 2} ${height + 36} ${width} ${bank + 9}V${height}H0Z`} fill="#6594b9" />
+      <Path d={`M0 ${height - 46}Q${width * .4} ${height + 27} ${width} ${height - 56}V${height}H0Z`} fill="#335777" />
+    </>
+  );
+}
+
 // Draw at screen scale so a wide monitor never stretches the trees or lights.
 function WinterPatrol({ width, height, top, size }: {
   width: number; height: number; top: number; size: number;
@@ -180,22 +251,28 @@ export function SeasonScene({ season, motion, height: previewHeight, stage }: {
               <Stop offset="1" stopColor="#101e36" stopOpacity={0.38} />
             </LinearGradient>
           </Defs>
+          <NightSky width={bounds.width} height={height} winter={winter} />
           {winter && (
             <WinterPatrol width={bounds.width} height={height} size={stage.size}
               top={height - stage.viewport + stage.top} />
           )}
           <Rect y={height - stage.viewport + stage.top + stage.size * .7}
             width="100%" height={height * .65} fill={`url(#${id}shade)`} />
+          {winter && <SnowVillage width={bounds.width} height={height} />}
         </Svg>
       )}
-      {active && [4,92,18,78,11,96,28,6,85,16,89,69,23,74,9,81].map((x, i) => {
-        const t = Animated.modulo(Animated.add(phase, ((i * 7) % 16) / 16), 1);
+      {active && Array.from({ length: stage ? 32 : 16 }, (_, i) => {
+        const x = (4 + i * 37) % 100;
+        const t = Animated.modulo(Animated.add(phase, ((i * 7) % 32) / 32), 1);
         const rising = ['Diwali', 'New Year', 'Lunar New Year', 'Summer'].includes(season);
         const size = i % 3 === 0 ? 12 : 4 + (i % 3);
         return (
           <Animated.View key={x} style={{
             position: 'absolute', left: `${x}%`, width: size, height: size,
-            opacity: t.interpolate({ inputRange: [0, 0.14, 0.8, 1], outputRange: [0, 1, 0.7, 0] }),
+            opacity: t.interpolate({
+              inputRange: [0, 0.14, 0.45, 0.54, 0.63, 0.8, 1],
+              outputRange: [0, 1, 0.8, stage ? 0.24 : 0.8, stage ? 0.24 : 0.8, 0.7, 0],
+            }),
             transform: [
               { translateY: t.interpolate({ inputRange: [0, 1], outputRange: rising ? [height, 0] : [0, height] }) },
               { translateX: t.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, i % 2 ? 10 : -10, 0] }) },
