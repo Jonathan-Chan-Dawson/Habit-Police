@@ -600,7 +600,7 @@ export function Composer({
     mockAI,
     reply,
     setPanel,
-    preferences: { guidance, effects },
+    preferences: { guidance },
   } = useSession();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const { width, fontScale } = useWindowDimensions();
@@ -713,10 +713,7 @@ export function Composer({
           value={mood}
           select={(value) => {
             setMood(value);
-            if (value !== undefined) {
-              const sound = (['exit', 'header', 'tick', 'file', 'watch', 'bean'] as const)[value];
-              cue(sound, value === 5 ? effects * 0.5 : effects);
-            }
+            if (value !== undefined) cue(value);
           }}
           disabled={locked}
           expandedByDefault={!onReply && !focused}

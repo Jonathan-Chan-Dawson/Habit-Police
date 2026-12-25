@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { SoundControls } from './settings/personal';
 import { DepartmentPreview } from './hq/headquarters';
 import { ContextPicker, ComposerPanel } from './hq/composer';
-import { Dispatch } from './dispatch/dispatch';
+import { Dispatch, DispatchTabs } from './dispatch/dispatch';
 import { router } from 'expo-router';
 import {
   useWindowDimensions,
@@ -16,9 +16,9 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/art/symbols';
 
-import { Button, Label, ListLink, Segments, row, center } from '@/components/ui';
+import { Button, Label, ListLink, row, center } from '@/components/ui';
 import { colors, column } from '@/constants/precinct';
-import { sections, useSession } from './session';
+import { useSession } from './session';
 import { VisitorAccess } from './settings/visitor-access';
 import { MissionCard } from './missions/mission-card';
 import { MissionEditor } from './missions/mission-editor';
@@ -246,7 +246,7 @@ export function Panels() {
           </View>
           {dispatch && (
             <View style={{ marginBottom: 12 }}>
-              <Segments items={sections} current={panel} onChange={setPanel} />
+              <DispatchTabs />
             </View>
           )}
           {panel === 'Context' || (editing && picking) ? (
@@ -254,7 +254,11 @@ export function Panels() {
           ) : editing ? (
             <MissionEditor />
           ) : (
-            <ScrollView key={panel} keyboardShouldPersistTaps="handled">
+            <ScrollView
+              key={panel}
+              showsVerticalScrollIndicator={!dispatch}
+              keyboardShouldPersistTaps="handled"
+            >
               {panel === 'Mission' ? (
                 <View style={{ gap: 10, width: '100%', maxWidth: 550, alignSelf: 'center' }}>
                   {sound && (

@@ -264,7 +264,7 @@ export function SoundControls() {
       </View>
       <View style={[row, { flexWrap: 'wrap', gap: 6 }]}>
         {(
-          ['Stakeout', 'Lamplight', 'Mix', 'Footprints', 'Blue Hour', 'Pursuit', 'Off'] as const
+          ['Mix', 'Stakeout', 'Lamplight', 'Footprints', 'Blue Hour', 'Pursuit', 'Off'] as const
         ).map((radio) => {
           const selected = preferences.radio === radio;
           return (

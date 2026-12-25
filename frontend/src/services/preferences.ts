@@ -53,6 +53,7 @@ const chatSchema = z
       mode: z.enum(['General', 'Mission', 'Listen', 'Advice', 'Investigate']).optional(),
       note: z.string().max(5000),
       answer: guidanceSchema,
+      draftSteps: z.array(z.string().max(400)).max(40).optional(),
     }),
   )
   .min(1)

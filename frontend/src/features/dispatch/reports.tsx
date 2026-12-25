@@ -456,23 +456,28 @@ export function ReportHistory({ compact = false }: { compact?: boolean }) {
   }
   return (
     <View style={{ gap: 14, paddingBottom: 18 }}>
-      <Label color={colors.muted} size={13}>
-        {modeLabel}
-        {connected ? ' · Latest 50 reports' : ''}
-      </Label>
-      <View style={{ borderRadius: 18, backgroundColor: '#263d5c', padding: 16, gap: 10 }}>
+      <View
+        style={{
+          borderRadius: 18,
+          backgroundColor: '#fff0d3',
+          borderBottomWidth: 4,
+          borderColor: '#dfae63',
+          padding: 15,
+          gap: 10,
+        }}
+      >
         <View style={row}>
-          <Icon name="search" color={colors.gold} size={18} />
-          <Label color={colors.gold} weight="heavy" size={13}>
+          <Icon name="missions" color="#904811" size={18} />
+          <Label color="#904811" weight="heavy" size={12} style={{ letterSpacing: 1 }}>
             FIELD NOTES · LAST 7 DAYS
           </Label>
         </View>
-        <Label weight="heavy" size={22}>
+        <Label weight="heavy" size={21} color="#23334b">
           {recent.length
             ? recent.length +
               ' ' +
               (recent.length === 1 ? 'report' : 'reports') +
-              ' across ' +
+              ' on ' +
               days.size +
               (days.size === 1 ? ' day' : ' days')
             : done.length
@@ -487,13 +492,26 @@ export function ReportHistory({ compact = false }: { compact?: boolean }) {
               return (
                 <View key={i} style={{ flex: 1, gap: 6 }}>
                   <View
-                    style={{
-                      height: 6,
-                      backgroundColor: days.has(d.toDateString()) ? colors.blue : colors.line,
-                      borderRadius: 6,
-                    }}
-                  />
-                  <Label style={{ textAlign: 'center' }} size={12}>
+                    style={[
+                      center,
+                      {
+                        width: 29,
+                        height: 29,
+                        alignSelf: 'center',
+                        backgroundColor: days.has(d.toDateString()) ? '#166857' : '#f3dfba',
+                        borderRadius: 15,
+                      },
+                    ]}
+                  >
+                    {days.has(d.toDateString()) ? (
+                      <Icon name="check" size={17} color="#fff" />
+                    ) : (
+                      <Label color="#745331" size={13} weight="bold">
+                        {d.getDate()}
+                      </Label>
+                    )}
+                  </View>
+                  <Label style={{ textAlign: 'center' }} size={12} color="#745331">
                     {d.toLocaleDateString(undefined, { weekday: 'narrow' })}
                   </Label>
                 </View>
@@ -502,6 +520,7 @@ export function ReportHistory({ compact = false }: { compact?: boolean }) {
           </View>
         ) : (
           <Action
+            primary
             title="Go to HQ"
             onPress={() => {
               setPanel(undefined);
@@ -511,6 +530,8 @@ export function ReportHistory({ compact = false }: { compact?: boolean }) {
         )}
         {recent.length > 0 && !draft && !references.length && (
           <Action
+            primary
+            icon="ask"
             title="Ask Bean about my week"
             onPress={() => {
               setReferences(
@@ -531,12 +552,17 @@ export function ReportHistory({ compact = false }: { compact?: boolean }) {
       </View>
       {!!done.length && (
         <>
-          <Label weight="heavy" size={18}>
-            Strategy history
-          </Label>
+          <View style={row}>
+            <Icon name="target" size={19} color="#79e4ca" />
+            <Label weight="heavy" size={18}>
+              Strategy history
+            </Label>
+          </View>
           <Label size={14} color={colors.muted}>
-            {worked} of {rated} rated helpful · {partly} partly · {missed} didn’t · {unrated}{' '}
-            unrated
+            {rated ? worked + ' of ' + rated + ' rated helpful' : 'No ratings yet'}
+            {partly ? ' · ' + partly + ' partly' : ''}
+            {missed ? ' · ' + missed + ' didn’t help' : ''}
+            {unrated ? ' · ' + unrated + ' unrated' : ''}
           </Label>
           <StrategyGroup title="Didn’t help" attempts={done.filter((m) => m.result === 'didnt')} />
           <StrategyGroup title="Partly" attempts={done.filter((m) => m.result === 'partly')} />
@@ -595,6 +621,9 @@ export function ReportHistory({ compact = false }: { compact?: boolean }) {
         </Button>
       )}
       {archive && reports.map((r) => <Original key={r.id} report={r} />)}
+      <Label color={colors.muted} size={12}>
+        {connected ? 'Latest 50 reports' : modeLabel}
+      </Label>
     </View>
   );
 }

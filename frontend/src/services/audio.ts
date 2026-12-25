@@ -2,7 +2,7 @@ import { createAudioPlaylist, createAudioPlayer, type AudioPlayer } from 'expo-a
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import type { Preferences } from './preferences';
-import type { Update } from './precinct';
+import type { Mood, Update } from './precinct';
 
 // Static require paths let Metro bundle each asset. Gains are ceilings at 100%.
 const cues = {
@@ -23,6 +23,17 @@ const cues = {
   promotion: { source: require('../../assets/audio/rewards/rank-up.wav'), gain: 0.42 },
   badge: { source: require('../../assets/audio/rewards/badge-earned.wav'), gain: 0.4 },
 };
+// Moods are deliberate selections. Give them a longer sound than a navigation tap.
+const moodCues = [
+  { ...cues.pause, gain: 0.36 },
+  { ...cues.radio, gain: 0.42 },
+  { ...cues.file, gain: 0.43 },
+  { ...cues.watch, gain: 0.38 },
+  { ...cues.bean, gain: 0.34 },
+  { ...cues.worked, gain: 0.32 },
+] as const;
+type Cue = keyof typeof cues | Mood;
+const soundFor = (name: Cue) => (typeof name === 'number' ? moodCues[name] : cues[name]);
 const loops = {
   Footprints: { source: require('../../assets/audio/music/footprints.mp3'), gain: 0.34 },
   'Blue Hour': { source: require('../../assets/audio/music/bluehour.mp3'), gain: 0.34 },
@@ -41,7 +52,7 @@ export function progressCue(updates: Update[]) {
 
 // Wait for an interaction and saved preferences before loading music.
 export function usePrecinctAudio({ effects, musicVolume, radio }: Preferences) {
-  const players = useRef(new Map<keyof typeof cues, AudioPlayer>());
+  const players = useRef(new Map<Cue, AudioPlayer>());
   const [interacted, start] = useState(false);
   const enabled = interacted && radio !== 'Off' && musicVolume > 0;
   const playlist = useRef<ReturnType<typeof createAudioPlaylist> | null>(null);
@@ -55,11 +66,11 @@ export function usePrecinctAudio({ effects, musicVolume, radio }: Preferences) {
   useEffect(() => {
     currentEffects.current = effects;
     players.current.forEach((player, name) => {
-      player.volume = (cues[name].gain * effects) / 100;
+      player.volume = (soundFor(name).gain * effects) / 100;
       if (!effects) player.pause();
     });
   }, [effects]);
-  const cue = useCallback((name: keyof typeof cues, volume = currentEffects.current) => {
+  const cue = useCallback((name: Cue, volume = currentEffects.current) => {
     cueCount.current++;
     if (name === 'bean') start(true);
     if (!volume || AppState.currentState !== 'active') return;
@@ -74,12 +85,12 @@ export function usePrecinctAudio({ effects, musicVolume, radio }: Preferences) {
     try {
       let player = players.current.get(name);
       if (!player) {
-        player = createAudioPlayer(cues[name].source);
+        player = createAudioPlayer(soundFor(name).source);
         players.current.set(name, player);
       } else void player.seekTo(0).catch(() => {});
       currentCue.current?.pause();
       currentCue.current = player;
-      player.volume = (cues[name].gain * volume) / 100;
+      player.volume = (soundFor(name).gain * volume) / 100;
       player.play();
     } catch {
       // Playback is optional. An unavailable output must never block a save.

@@ -1,3 +1,4 @@
+import { Officer } from '@/components/art/officer';
 import { Icon } from '@/components/art/symbols';
 import { useEffect, useState, useRef, useLayoutEffect } from 'react';
 import { CasePortrait } from '../characters/identity';
@@ -56,11 +57,13 @@ export const fieldStyle = {
 };
 
 // Measure the real wrapped text so long steps stay readable at any font scale.
-export function MissionField({
+function MissionField({
   label,
   value,
   change,
+  autoFocus,
 }: {
+  autoFocus?: boolean;
   label: string;
   value: string;
   change: (value: string) => void;
@@ -78,6 +81,7 @@ export function MissionField({
   return (
     <TextInput
       ref={ref}
+      autoFocus={autoFocus}
       accessibilityLabel={label}
       placeholder={goal ? 'e.g. Read one page before bed' : label}
       placeholderTextColor={goal ? '#806644' : colors.muted}
@@ -94,6 +98,7 @@ export function MissionField({
       style={[
         fieldStyle,
         { textAlignVertical: 'top', lineHeight: 22 },
+        label.startsWith('Step ') && { paddingHorizontal: 0, backgroundColor: 'transparent' },
         goal && {
           fontFamily: typeface.heavy,
           fontSize: 20,
@@ -111,9 +116,151 @@ export function MissionField({
   );
 }
 
+// Share one editor across planning and live attempts. Reorder the checkmark with its step.
+export function StepList({
+  items,
+  change,
+}: {
+  items: { text: string; done: boolean }[];
+  change: (next: { text: string; done: boolean }[]) => void;
+}) {
+  const [tools, show] = useState<number>();
+  const toolRow = useRef<React.ComponentRef<typeof View>>(null);
+  useLayoutEffect(() => {
+    if (Platform.OS !== 'web' || tools === undefined) return;
+    (toolRow.current as unknown as HTMLElement | null)?.scrollIntoView({ block: 'nearest' });
+  }, [tools]);
+  const [focus, focusStep] = useState<number>();
+  function move(index: number, by: number) {
+    const next = items.slice();
+    const [item] = next.splice(index, 1);
+    next.splice(index + by, 0, item);
+    show(index + by);
+    change(next);
+  }
+  return (
+    <View style={{ gap: 7 }}>
+      {items.map(({ text, done }, i) => (
+        <View
+          key={i}
+          style={{
+            backgroundColor: colors.ink,
+            borderRadius: 14,
+            paddingLeft: 10,
+            borderWidth: 1,
+            borderColor: tools === i ? '#537697' : 'transparent',
+          }}
+        >
+          <View style={[row, { gap: 8 }]}>
+            <View
+              style={[
+                center,
+                {
+                  width: 25,
+                  height: 25,
+                  borderRadius: 9,
+                  backgroundColor: done ? '#77e5c6' : '#2c4467',
+                },
+              ]}
+            >
+              {done ? (
+                <Icon name="check" size={17} color={colors.ink} />
+              ) : (
+                <Label size={13} weight="heavy" color="#b8d9ff">
+                  {i + 1}
+                </Label>
+              )}
+            </View>
+            <View style={{ flex: 1 }}>
+              <MissionField
+                autoFocus={focus === i}
+                label={'Step ' + (i + 1)}
+                value={text}
+                change={(value) =>
+                  change(
+                    items.map((v, j) =>
+                      i === j ? { text: value, done: v.done && value.trim() === v.text.trim() } : v,
+                    ),
+                  )
+                }
+              />
+            </View>
+            <Button
+              accessibilityLabel={'Step ' + (i + 1) + ' options'}
+              accessibilityState={{ expanded: tools === i }}
+              onPress={() => show(tools === i ? undefined : i)}
+              style={[center, { width: 44 }]}
+            >
+              <Icon name={tools === i ? 'up' : 'more'} size={20} color={colors.blue} />
+            </Button>
+          </View>
+          {tools === i && (
+            <View
+              ref={toolRow}
+              style={[
+                row,
+                {
+                  borderTopWidth: 1,
+                  borderColor: colors.line,
+                  justifyContent: 'space-between',
+                  gap: 2,
+                  paddingRight: 12,
+                },
+              ]}
+            >
+              {items.length > 1 &&
+                [-1, 1].map((by) => {
+                  const disabled = i + by < 0 || i + by >= items.length;
+                  return (
+                    <Button
+                      key={by}
+                      accessibilityLabel={'Move step ' + (i + 1) + (by < 0 ? ' up' : ' down')}
+                      disabled={disabled}
+                      onPress={() => move(i, by)}
+                      style={[row, { gap: 3, minWidth: 44, opacity: disabled ? 0.36 : 1 }]}
+                    >
+                      <Icon name={by < 0 ? 'up' : 'down'} size={16} color={colors.blue} />
+                      <Label size={13} weight="bold" color={colors.blue}>
+                        {by < 0 ? 'Up' : 'Down'}
+                      </Label>
+                    </Button>
+                  );
+                })}
+              <Button
+                style={[row, { gap: 4 }]}
+                accessibilityLabel={'Remove step ' + (i + 1)}
+                onPress={() => {
+                  show(undefined);
+                  focusStep(undefined);
+                  change(items.filter((_, j) => i !== j));
+                }}
+              >
+                <Icon name="trash" size={16} color="#ff9aa9" />
+                <Label size={13} weight="bold" color="#ff9aa9">
+                  Remove
+                </Label>
+              </Button>
+            </View>
+          )}
+        </View>
+      ))}
+      <Action
+        title="Add step"
+        icon="plus"
+        disabled={items.length >= 40}
+        onPress={() => {
+          show(undefined);
+          focusStep(items.length);
+          change([...items, { text: '', done: false }]);
+        }}
+      />
+    </View>
+  );
+}
 export function MissionEditor() {
   const {
     editor: p,
+    motion,
     askBean,
     roster,
     setEditor,
@@ -132,6 +279,7 @@ export function MissionEditor() {
   const [opened, setOpened] = useState(Date.now);
   const [open, setOpen] = useState('');
   const [preview, show] = useState(false);
+  const [approach, choose] = useState<'Simplify' | 'Break down' | 'Challenge'>();
   const [advanced, expand] = useState(false);
   const [instructions, instruct] = useState('');
   const [proposal, propose] = useState<Guidance>();
@@ -147,6 +295,13 @@ export function MissionEditor() {
       p.objective,
       'Timer: ' + p.minutes + ' min',
       ...p.steps,
+      approach === 'Challenge'
+        ? 'Make this a manageable stretch. Add one specific extra milestone without increasing the timer or inventing rewards.'
+        : approach === 'Simplify'
+          ? 'Give me the smallest useful first action, with one step. Limit to two minutes or keep untimed.'
+          : approach === 'Break down'
+            ? 'Break this goal into 2 to 4 concrete ordered steps. Keep the same timer.'
+            : '',
       instructions,
     ].join('\n');
     if (text.length > 5000 || sensitive(text)) {
@@ -197,6 +352,7 @@ export function MissionEditor() {
   const blocked =
     reviewing ||
     !!proposal ||
+    preview ||
     !p.objective.trim() ||
     invalid ||
     !!busy ||
@@ -204,8 +360,10 @@ export function MissionEditor() {
     p.minutes > 240;
   const first = p.steps.find((x) => x.trim()) || p.objective.split(/[.!?\n]/)[0] || p.objective;
   const smaller = {
-    objective: 'Take one small step — ' + first.replace(/^Take one small step — /, ''),
-    minutes: Math.min(2, p.minutes),
+    objective: first.trim(),
+    minutes: /\d+\s*[- ]?(?:minutes?|mins?|hours?|hrs?)\b/i.test(first)
+      ? 0
+      : Math.min(2, p.minutes),
     effort: 'Easy',
     steps: [first],
   } as const;
@@ -221,13 +379,6 @@ export function MissionEditor() {
     date.setDate(date.getDate() + days);
     date.setMinutes(date.getMinutes() + minutes);
     update({ when: format(date) });
-  }
-  function move(i: number, by: number) {
-    if (!p) return;
-    const steps = p.steps.slice();
-    const [step] = steps.splice(i, 1);
-    steps.splice(i + by, 0, step);
-    update({ steps });
   }
   const section = (
     title: string,
@@ -246,11 +397,24 @@ export function MissionEditor() {
         accessibilityState={{ expanded: open === title }}
         accessibilityLabel={title}
         onPress={() => {
-          if (!reviewing && !proposal) setOpen(open === title ? '' : title);
+          if (!reviewing && !proposal) {
+            show(false);
+            setOpen(open === title ? '' : title);
+          }
         }}
         style={[row, { minHeight: 51, gap: 8 }]}
       >
-        <Icon name={icon} color={icon === 'ask' ? '#d2b6ff' : '#7ae3cb'} size={19} />
+        {icon === 'ask' ? (
+          <Officer
+            size={40}
+            motion={motion}
+            thinking={reviewing}
+            happy={!reviewing}
+            reaction={proposal ? 'stars' : undefined}
+          />
+        ) : (
+          <Icon name={icon} color="#7ae3cb" size={19} />
+        )}
         <Label weight="heavy" size={16}>
           {title}
         </Label>
@@ -311,9 +475,16 @@ export function MissionEditor() {
               OBJECTIVE
             </Label>
             {!!p.objective.trim() && !proposal && !reviewing && (
-              <Button onPress={() => show(!preview)}>
+              <Button
+                style={[row, { gap: 4 }]}
+                onPress={() => {
+                  setOpen('');
+                  show(!preview);
+                }}
+              >
+                <Icon name="target" color="#375687" size={14} />
                 <Label weight="bold" size={14} color="#375687">
-                  {preview ? 'Keep original' : 'Make smaller'}
+                  {preview ? 'Keep original' : 'First step only'}
                 </Label>
               </Button>
             )}
@@ -329,23 +500,94 @@ export function MissionEditor() {
           section(
             'Plan with Bean',
             'ask',
-            p.objective ? 'Revise' : 'AI',
+            reviewing ? 'Planning…' : proposal ? 'Preview' : 'AI',
             <>
-              {input(
-                'e.g. Two short steps, no timer',
-                instructions,
-                (t) => {
-                  request?.abort();
-                  review(false);
-                  instruct(t);
-                  propose(undefined);
-                  fail('');
-                },
-                true,
+              {!proposal && (
+                <>
+                  {!!p.objective.trim() && (
+                    <View style={[row, { gap: 5 }]}>
+                      {(['Simplify', 'Break down', 'Challenge'] as const).map((option) => {
+                        const selected = approach === option;
+                        const color =
+                          option === 'Challenge'
+                            ? colors.gold
+                            : option === 'Simplify'
+                              ? '#7ce3c9'
+                              : '#c8bcff';
+                        return (
+                          <Button
+                            key={option}
+                            disabled={reviewing}
+                            accessibilityState={{ selected }}
+                            onPress={() => {
+                              choose(selected ? undefined : option);
+                              fail('');
+                            }}
+                            style={[
+                              center,
+                              {
+                                gap: 4,
+                                flex: 1,
+                                minHeight: 62,
+                                borderRadius: 13,
+                                backgroundColor: selected ? color : '#1d213d',
+                              },
+                            ]}
+                          >
+                            <Icon
+                              name={
+                                option === 'Challenge'
+                                  ? 'academy'
+                                  : option === 'Simplify'
+                                    ? 'target'
+                                    : 'missions'
+                              }
+                              color={selected ? colors.ink : color}
+                              size={20}
+                            />
+                            <Label
+                              size={13}
+                              weight="bold"
+                              color={selected ? colors.ink : color}
+                              style={{ textAlign: 'center' }}
+                            >
+                              {option}
+                            </Label>
+                          </Button>
+                        );
+                      })}
+                    </View>
+                  )}
+                  <Label size={14} weight="bold">
+                    {!p.objective.trim()
+                      ? 'What would you like to do?'
+                      : approach === 'Challenge'
+                        ? 'Stretch · Add a milestone in the same time.'
+                        : approach === 'Simplify'
+                          ? 'Easy · Start with one small action.'
+                          : approach === 'Break down'
+                            ? 'Turn the goal into 2–4 steps.'
+                            : 'How should Bean change the plan?'}
+                  </Label>
+                  {input(
+                    p.objective.trim()
+                      ? 'Optional instructions…'
+                      : 'e.g. Help me study for tomorrow’s quiz',
+                    instructions,
+                    (t) => {
+                      request?.abort();
+                      review(false);
+                      instruct(t);
+                      propose(undefined);
+                      fail('');
+                    },
+                    true,
+                  )}
+                  <Label size={13} color={colors.muted}>
+                    AI sees this goal, timer, steps and instructions.
+                  </Label>
+                </>
               )}
-              <Label size={13} color={colors.muted}>
-                Shares the objective, timer, checklist and instructions with AI.
-              </Label>
               {!!problem && (
                 <Label accessibilityRole="alert" color={colors.gold}>
                   {problem}
@@ -356,7 +598,13 @@ export function MissionEditor() {
                   style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: colors.ink }}
                 >
                   <Label size={13} weight="heavy" color={colors.gold}>
-                    {proposal.minutes ? proposal.minutes + ' min' : 'Untimed'} · Preview
+                    {proposal.minutes ? proposal.minutes + ' min' : 'Untimed'} ·{' '}
+                    {approach === 'Challenge'
+                      ? 'Stretch'
+                      : approach === 'Simplify'
+                        ? 'Easy'
+                        : p.effort}{' '}
+                    · Preview
                   </Label>
                   <Label weight="heavy">{proposal.goal}</Label>
                   {!!proposedTime && (
@@ -374,11 +622,18 @@ export function MissionEditor() {
                       onPress={() => {
                         update({
                           objective: proposal.goal,
+                          effort:
+                            approach === 'Challenge'
+                              ? 'Stretch'
+                              : approach === 'Simplify'
+                                ? 'Easy'
+                                : p.effort,
                           when: proposedTime || p.when,
                           minutes: proposal.minutes,
                           steps: proposal.steps ?? [],
                         });
                         instruct('');
+                        choose(undefined);
                         if (proposedTime) expand(true);
                         setOpen('');
                       }}
@@ -388,7 +643,8 @@ export function MissionEditor() {
                 </View>
               ) : (
                 <Action
-                  title={reviewing ? 'Bean is planning…' : 'Preview with AI'}
+                  icon="ask"
+                  title={reviewing ? 'Bean is planning…' : 'Preview with Bean'}
                   primary
                   disabled={reviewing || !(instructions.trim() || p.objective.trim())}
                   onPress={revise}
@@ -397,13 +653,20 @@ export function MissionEditor() {
             </>,
           )}
         {preview && (
-          <View style={{ padding: 12, gap: 8 }}>
-            <Label>{smaller.objective}</Label>
-            <Label size={14} color={colors.muted}>
-              Easy · One step · {smaller.minutes ? smaller.minutes + ' min' : 'Untimed'} · Same
-              people
+          <View style={{ padding: 14, gap: 9, borderRadius: 15, backgroundColor: colors.ink }}>
+            <Label color="#7ae3cb" size={12} weight="heavy">
+              EASY · FIRST STEP ONLY
             </Label>
-            <Action title="Apply" onPress={() => update({ ...smaller, steps: [first] })} />
+            <Label weight="heavy">{smaller.objective}</Label>
+            <Label size={14} color={colors.muted}>
+              {smaller.minutes ? smaller.minutes + ' min' : 'Untimed'} · Replaces the objective and
+              checklist. Your team stays.
+            </Label>
+            <Action
+              primary
+              title="Use just this step"
+              onPress={() => update({ ...smaller, steps: [first.trim()] })}
+            />
           </View>
         )}
         <Button
@@ -557,51 +820,10 @@ export function MissionEditor() {
           p.steps.length
             ? p.steps.length + (p.steps.length === 1 ? ' step' : ' steps')
             : 'Add steps',
-          <>
-            {p.steps.map((step, i) => (
-              <View key={i} style={[row, { gap: 3 }]}>
-                <Label weight="heavy" color={colors.blue} size={14} style={{ minWidth: 18 }}>
-                  {i + 1}
-                </Label>
-                <View style={{ flex: 1 }}>
-                  {input(
-                    'Step ' + (i + 1),
-                    step,
-                    (text) => update({ steps: p.steps.map((s, j) => (i === j ? text : s)) }),
-                    true,
-                  )}
-                </View>
-                {p.steps.length > 1 &&
-                  [-1, 1].map((by) => {
-                    const disabled = i + by < 0 || i + by >= p.steps.length;
-                    return (
-                      <Button
-                        key={by}
-                        accessibilityLabel={'Move step ' + (i + 1) + (by < 0 ? ' up' : ' down')}
-                        disabled={disabled}
-                        style={[center, { width: 36, opacity: disabled ? 0.22 : 1 }]}
-                        onPress={() => move(i, by)}
-                      >
-                        <Icon name={by < 0 ? 'up' : 'down'} size={17} color={colors.blue} />
-                      </Button>
-                    );
-                  })}
-                <Button
-                  accessibilityLabel={'Remove step ' + (i + 1)}
-                  style={[center, { width: 36 }]}
-                  onPress={() => update({ steps: p.steps.filter((_, j) => j !== i) })}
-                >
-                  <Icon name="close" size={17} color={colors.muted} />
-                </Button>
-              </View>
-            ))}
-            <Action
-              disabled={p.steps.length >= 40}
-              title="Add step"
-              icon="plus"
-              onPress={() => update({ steps: [...p.steps, ''] })}
-            />
-          </>,
+          <StepList
+            items={p.steps.map((text) => ({ text, done: false }))}
+            change={(items) => update({ steps: items.map((v) => v.text) })}
+          />,
         )}
         <Button
           accessibilityState={{ expanded: advanced }}

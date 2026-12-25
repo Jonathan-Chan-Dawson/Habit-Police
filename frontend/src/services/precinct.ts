@@ -237,7 +237,7 @@ export interface CaseActions {
     result: MissionResult,
   ): Promise<Refresh & { next?: Mission; updates: Update[] }>;
 }
-export type BeanTurn = { acceptedId?: string; mode?: Intent; note: string; answer: Guidance };
+export type BeanTurn = { draftSteps?: string[]; acceptedId?: string; mode?: Intent; note: string; answer: Guidance };
 export type BeanQuestion = {
   text: string;
   mode: Intent;

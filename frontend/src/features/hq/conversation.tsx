@@ -65,6 +65,7 @@ export function Conversation({ height }: { height?: number }) {
   const [more, setMore] = useState(false);
   const [approval, renew] = useState(newKey);
   const [custom, customize] = useState(false);
+  const [answeringInline, setAnsweringInline] = useState(false);
   const [confirmSave, confirm] = useState(false);
   const [local, setLocal] = useState(false);
   const [showHistory, show] = useState(false);
@@ -131,7 +132,7 @@ export function Conversation({ height }: { height?: number }) {
       preferences.humor +
       ' humor' +
       (mood === undefined ? '' : ', current mood ' + mood + '/5 (0 awful, 5 great)'),
-    history: thread.map(({ note, answer }) => ({
+    history: thread.map(({ note, answer, draftSteps }) => ({
       note,
       reply: (answer.goal && !answer.question
         ? 'Mission (' +
@@ -139,7 +140,7 @@ export function Conversation({ height }: { height?: number }) {
           ' min): ' +
           answer.goal +
           ' · ' +
-          (answer.steps ?? []).join(' / ') +
+          (draftSteps ?? answer.steps ?? []).join(' / ') +
           ' · ' +
           answer.reply
         : answer.reply
@@ -176,6 +177,7 @@ export function Conversation({ height }: { height?: number }) {
           confirm(false);
           renew(newKey());
           customize(false);
+          setAnsweringInline(false);
           send('');
           show(false);
         },
@@ -258,7 +260,7 @@ export function Conversation({ height }: { height?: number }) {
       </View>
     );
   function reply(text: string) {
-    if (!text.trim() || waiting) return;
+    if (!text.trim() || waiting || busy || uncertain) return;
 
     setDraft(text);
     fail('');
@@ -313,7 +315,7 @@ export function Conversation({ height }: { height?: number }) {
   const when = last?.mode === 'Mission' ? tomorrowMorning(last.note) : '';
   const proposed = task
     ? {
-        ...planFor(task, people, answer.steps),
+        ...planFor(task, people, last.draftSteps ?? answer.steps),
         when,
         minutes:
           /\b\d+[- ]seconds?\b/i.test(task) && !/\b\d+[- ]min/i.test(task) ? 0 : answer.minutes,
@@ -329,7 +331,7 @@ export function Conversation({ height }: { height?: number }) {
         m.minutes === proposed.minutes &&
         m.memberId === (people[0]?.id ?? '') &&
         JSON.stringify(m.plan?.steps ?? m.local?.plan.steps ?? []) ===
-          JSON.stringify(proposed.steps),
+          JSON.stringify(proposed.steps.map((v) => v.trim()).filter(Boolean)),
     );
   const primary = roster.find((m) => m.id === people[0]?.id);
   const choices = question ? [...new Set(answer?.choices?.filter(Boolean))] : [];
@@ -484,6 +486,17 @@ export function Conversation({ height }: { height?: number }) {
                   <MissionBrief
                     plan={proposed}
                     member={primary}
+                    onEdit={
+                      existing || busy
+                        ? undefined
+                        : (draftSteps) => {
+                            // Keep edits separate from the original AI answer. Nothing is approved yet.
+                            setThread((old) =>
+                              old.map((t) => (t === last ? { ...t, draftSteps } : t)),
+                            );
+                            renew(newKey());
+                          }
+                    }
                     onExpand={() => {
                       showSteps.current = true;
                     }}
@@ -558,7 +571,7 @@ export function Conversation({ height }: { height?: number }) {
                   )}
                 </View>
               )}
-              {!offer && !draft && !custom && (!!question || !!choices?.length) && (
+              {!offer && !!question && (
                 <View style={{ gap: 5 }}>
                   {choices.map((c, i) => (
                     <Button
@@ -583,12 +596,59 @@ export function Conversation({ height }: { height?: number }) {
                       <Icon name="right" size={15} color={colors.blue} />
                     </Button>
                   ))}
-                  <View style={wrap}>
-                    <Action title="Something else" onPress={() => customize(true)} />
-                    <Action
-                      title="Skip"
+                  <View style={[row, { gap: 6 }]}>
+                    <View
+                      style={[
+                        row,
+                        {
+                          flex: 1,
+                          gap: 6,
+                          borderWidth: 1,
+                          borderColor: answeringInline ? '#c5adff' : '#635a87',
+                          backgroundColor: colors.ink,
+                          borderRadius: 14,
+                          paddingLeft: 12,
+                        },
+                      ]}
+                    >
+                      <Icon name="pencil" color="#c5adff" size={17} />
+                      <TextInput
+                        accessibilityLabel="Other answer"
+                        placeholder={draft ? 'Edit your answer…' : 'Other…'}
+                        placeholderTextColor={colors.muted}
+                        onFocus={() => setAnsweringInline(true)}
+                        onBlur={() => setAnsweringInline(false)}
+                        value={answeringInline ? draft : ''}
+                        onChangeText={setDraft}
+                        maxLength={5000}
+                        returnKeyType="send"
+                        onSubmitEditing={() => reply(draft)}
+                        style={[
+                          fieldStyle,
+                          { flex: 1, minWidth: 0, padding: 5, minHeight: 44, outlineWidth: 0 },
+                        ]}
+                      />
+                      <Button
+                        accessibilityLabel="Send other answer"
+                        disabled={!draft.trim() || !!busy || !!uncertain}
+                        onPress={() => reply(draft)}
+                        style={[center, { width: 44 }]}
+                      >
+                        <Icon
+                          name="send"
+                          size={19}
+                          color={draft.trim() ? '#ceb6ff' : colors.muted}
+                        />
+                      </Button>
+                    </View>
+                    <Button
+                      style={[center, { paddingHorizontal: 10 }]}
                       onPress={() => reply('Skip this question. Use what you know.')}
-                    />
+                    >
+                      <Label size={14} color={colors.blue} weight="bold">
+                        Skip
+                      </Label>
+                    </Button>
                   </View>
                 </View>
               )}
@@ -922,7 +982,7 @@ function LocalConversation() {
                 maxLength={200}
                 style={fieldStyle}
                 accessibilityLabel="Your answer"
-                placeholder="In your own words"
+                placeholder="Other…"
                 placeholderTextColor={colors.muted}
               />
               <View style={wrap}>

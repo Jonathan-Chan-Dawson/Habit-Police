@@ -1,6 +1,6 @@
 import Svg, { Circle } from 'react-native-svg';
 import { suggestion } from '@/services/guidance';
-import { Action, wrap, fieldStyle, MissionField } from './mission-editor';
+import { Action, wrap, fieldStyle, StepList } from './mission-editor';
 import { available, linked, planFor, operationName } from '@/services/attempt';
 import { memberRef } from '../hq/composer';
 import { Icon } from '@/components/art/symbols';
@@ -17,17 +17,20 @@ import { clock, timerLeft, adjustedOffset } from '@/services/timer';
 import { useRevealScale } from '../academy/rank';
 import { EventBean, UpdateCard } from '../characters/update-card';
 
-// An unsigned brief stays read-only until the detective starts or saves it.
+// Existing assignments open in the workspace. Only unsigned briefs allow inline editing.
 export function MissionBrief({
   plan,
   member,
   onExpand,
+  onEdit,
 }: {
   plan: Plan;
   member?: Member;
   onExpand: () => void;
+  onEdit?: (steps: string[]) => void;
 }) {
   const [open, toggle] = useState(false);
+  const [editing, edit] = useState(false);
   const { motion } = useSession();
   const scale = useRevealScale(motion);
   const ink = '#23334b';
@@ -59,7 +62,7 @@ export function MissionBrief({
           borderRadius: 16,
           borderTopLeftRadius: 0,
           padding: 14,
-          paddingBottom: plan.steps.length ? 4 : 14,
+          paddingBottom: plan.steps.length || onEdit ? 4 : 14,
           borderBottomWidth: 4,
           borderColor: '#daaa65',
         }}
@@ -86,23 +89,65 @@ export function MissionBrief({
             Tomorrow · 9 AM local
           </Label>
         )}
-        {!!plan.steps.length && (
+        {(!!plan.steps.length || onEdit) && (
           <View style={{ borderTopWidth: 1, borderColor: '#dbc79f' }}>
-            <Button
-              style={[row, { gap: 6 }]}
-              accessibilityState={{ expanded: open }}
-              onPress={() => {
-                if (!open) onExpand();
-                toggle(!open);
-              }}
-            >
-              <Icon name="missions" size={17} color={ink} />
-              <Label weight="bold" size={15} color={ink} style={{ flex: 1 }}>
-                {plan.steps.length} {plan.steps.length === 1 ? 'step' : 'steps'}
-              </Label>
-              <Icon name={open ? 'up' : 'down'} size={17} color={ink} />
-            </Button>
+            <View style={[row, { gap: 4 }]}>
+              <Button
+                style={[row, { gap: 6, flex: 1 }]}
+                accessibilityLabel={plan.steps.length ? 'Mission steps' : 'Add mission steps'}
+                accessibilityState={{ expanded: open }}
+                disabled={editing}
+                onPress={() => {
+                  if (!open) onExpand();
+                  if (!plan.steps.length && onEdit) {
+                    edit(true);
+                    onEdit(['']);
+                  }
+                  toggle(!open);
+                }}
+              >
+                <Icon name="missions" size={17} color={ink} />
+                <Label weight="bold" size={15} color={ink} style={{ flex: 1 }}>
+                  {plan.steps.length
+                    ? plan.steps.length + (plan.steps.length === 1 ? ' step' : ' steps')
+                    : 'Add steps'}
+                </Label>
+                {!editing && (
+                  <Icon
+                    name={plan.steps.length ? (open ? 'up' : 'down') : 'plus'}
+                    size={17}
+                    color={ink}
+                  />
+                )}
+              </Button>
+              {onEdit && (editing || !!plan.steps.length) && (
+                <Button
+                  accessibilityLabel={editing ? 'Done editing steps' : 'Edit mission steps'}
+                  style={[row, { gap: 4, paddingHorizontal: 8 }]}
+                  onPress={() => {
+                    if (editing) onEdit(plan.steps.map((v) => v.trim()).filter(Boolean));
+                    else onExpand();
+                    toggle(true);
+                    edit(!editing);
+                  }}
+                >
+                  <Icon name={editing ? 'check' : 'pencil'} size={15} color="#355580" />
+                  <Label weight="heavy" color="#355580" size={14}>
+                    {editing ? 'Done' : 'Edit steps'}
+                  </Label>
+                </Button>
+              )}
+            </View>
+            {editing && onEdit && (
+              <View style={{ paddingBottom: 8 }}>
+                <StepList
+                  items={plan.steps.map((text) => ({ text, done: false }))}
+                  change={(items) => onEdit(items.map((v) => v.text))}
+                />
+              </View>
+            )}
             {open &&
+              (!editing || !onEdit) &&
               plan.steps.map((step, i) => (
                 <View key={i} style={[row, { alignItems: 'flex-start', marginBottom: 9 }]}>
                   <View
@@ -280,36 +325,7 @@ function ChecklistEditor({
       <Label color={colors.muted} size={13}>
         This attempt · On this device
       </Label>
-      {items.map((item, i) => (
-        <View key={i} style={row}>
-          <View style={{ flex: 1 }}>
-            <MissionField
-              label={'Step ' + (i + 1)}
-              value={item.text}
-              change={(text) =>
-                set(
-                  items.map((v, j) =>
-                    i === j ? { text, done: v.done && text.trim() === v.text.trim() } : v,
-                  ),
-                )
-              }
-            />
-          </View>
-          <Button
-            style={[center, { width: 40 }]}
-            accessibilityLabel={'Remove step ' + (i + 1)}
-            onPress={() => set(items.filter((_, j) => i !== j))}
-          >
-            <Icon name="close" color={colors.muted} size={16} />
-          </Button>
-        </View>
-      ))}
-      <Action
-        title="Add step"
-        icon="plus"
-        disabled={items.length >= 40}
-        onPress={() => set([...items, { text: '', done: false }])}
-      />
+      <StepList items={items} change={set} />
       <View style={wrap}>
         <Action
           title="Save steps"
@@ -359,7 +375,7 @@ export function MissionLibrary({
   member?: Member;
   suggestion?: Plan;
 }) {
-  const { missions, editPlan, roster, featured } = useSession();
+  const { missions, editPlan, roster, featured, connected, setExpanded } = useSession();
   const escaped = roster.find(
     (m): m is Suspect =>
       m.kind === 'jail' && m.stage === 'Jailbreak' && (!member || m.id === member.id),
@@ -399,18 +415,25 @@ export function MissionLibrary({
       ? open.find((m) => !m.local && m.memberId === escaped.id)
       : undefined;
   const people = member ? [memberRef(member)] : [];
+  const showRecovery =
+    escaped &&
+    (!past || compact) &&
+    !open.some((m) => m.local?.plan.recovery && m.memberId === escaped.id);
+  const recoveryMission =
+    showRecovery && !member && connected
+      ? unique.find((m) => available(m) && !m.local && m.memberId === escaped.id)
+      : undefined;
+  const remaining = (compact ? unique : shown).filter(
+    (m) => m !== priority && m !== recoveryMission,
+  );
+  const limit = recoveryMission ? 1 : 2;
   return (
-    <View style={{ gap: 12 }}>
+    <View style={{ gap: 10 }}>
       {member && <MissionOutcome memberId={member.id} />}
       {priority && <MissionCard key={priority.id} mission={priority} showMember={false} />}
-      {escaped &&
-        (!past || compact) &&
-        !open.some((m) => m.local?.plan.recovery && m.memberId === escaped.id) && (
-          <Recovery suspect={escaped} compact={!!member} />
-        )}
       <View style={[row, { gap: 6 }]}>
         {!compact &&
-          (['All open', 'History'] as const).map((label, i) => (
+          (['Open', 'History'] as const).map((label, i) => (
             <Button
               key={label}
               accessibilityState={{ selected: past === !!i }}
@@ -426,6 +449,7 @@ export function MissionLibrary({
             >
               <Label size={14} weight="heavy" color={past === !!i ? colors.blue : colors.muted}>
                 {label}
+                {!i ? ' · ' + unique.length : ''}
               </Label>
             </Button>
           ))}
@@ -450,6 +474,10 @@ export function MissionLibrary({
           </Label>
         </Button>
       </View>
+      {showRecovery && escaped && (
+        <Recovery suspect={escaped} compact={!!member} dispatchMission={recoveryMission} />
+      )}
+
       {!escaped &&
         !(member?.kind === 'jail' && member.stage === 'Closed') &&
         (!past || compact) &&
@@ -487,11 +515,18 @@ export function MissionLibrary({
       {!compact && past && !sampleHistory && !shown.length && (
         <Label color={colors.muted}>No attempts filed yet.</Label>
       )}
-      {(compact ? unique.slice(0, 2) : shown)
-        .filter((m) => m !== priority)
-        .map((m) => (
-          <MissionCard key={m.id} mission={m} showMember={!member} />
-        ))}
+      {(compact ? remaining.slice(0, limit) : remaining).map((m) => (
+        <MissionCard key={m.id} mission={m} showMember={!member} />
+      ))}
+      {compact && !member && remaining.length > limit && (
+        <Action
+          title={'Show all ' + unique.length + ' missions'}
+          onPress={() => {
+            toggle(false);
+            setExpanded(true);
+          }}
+        />
+      )}
       {!compact && past && sampleHistory}
       {!compact && !past && unique.length < open.length && (
         <Action
@@ -746,7 +781,7 @@ export function MissionCard({
           ))}
         </View>
       )}
-      {m.active && phase === 'run' && !!m.minutes && !!m.startedAt && (
+      {m.active && phase === 'run' && !editingSteps && !!m.minutes && !!m.startedAt && (
         <Timer
           fullscreen={fullscreen}
           key={m.startedAt}
@@ -1236,6 +1271,7 @@ function OrderOffer({ id, title }: { id: string; title: string }) {
 }
 
 export function Recovery({
+  dispatchMission,
   suspect,
   reportId,
   notification = false,
@@ -1243,6 +1279,7 @@ export function Recovery({
 }: {
   suspect: Suspect;
   reportId?: string;
+  dispatchMission?: Mission;
   notification?: boolean;
   compact?: boolean;
 }) {
@@ -1316,14 +1353,16 @@ export function Recovery({
         padding: compact ? 3 : 12,
         gap: 8,
         borderRadius: 17,
-        backgroundColor: '#342b3b',
+        backgroundColor: dispatchMission ? '#432239' : '#342b3b',
         borderWidth: 1,
-        borderColor: '#ff99783d',
+        borderColor: dispatchMission ? '#ad4867' : '#ff99783d',
       }}
     >
       {!compact && !notification && (
         <View style={row}>
-          <CasePortrait member={suspect} size={52} />
+          <View style={{ borderRadius: 13, overflow: 'hidden' }}>
+            <CasePortrait member={suspect} size={50} />
+          </View>
           <View style={{ flex: 1, gap: 2 }}>
             <Label weight="heavy" size={12} color="#ffab92" style={{ letterSpacing: 1 }}>
               {suspect.cleanDays
@@ -1338,6 +1377,26 @@ export function Recovery({
             </Label>
           </View>
         </View>
+      )}
+      {dispatchMission && (
+        <Button
+          style={[row, { borderTopWidth: 1, borderColor: '#ffffff20', paddingTop: 8 }]}
+          accessibilityLabel={'Open mission: ' + dispatchMission.title}
+          onPress={() => openMission(dispatchMission.id)}
+        >
+          <View style={{ flex: 1, gap: 3 }}>
+            <Label weight="heavy" color="#ffa9b7" size={12}>
+              RECOVERY
+              {dispatchMission.startedAt
+                ? ' · ' + (dispatchMission.pausedAt ? 'PAUSED' : 'STARTED')
+                : dispatchMission.minutes
+                  ? ' · ' + dispatchMission.minutes + ' MIN'
+                  : ''}
+            </Label>
+            <Label weight="bold">{dispatchMission.title}</Label>
+          </View>
+          <Icon name="right" color="#ffa9b7" size={19} />
+        </Button>
       )}
       {notification && assignment && (
         <Label size={15} color="#e0dcea">
