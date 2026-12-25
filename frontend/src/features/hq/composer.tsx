@@ -848,7 +848,7 @@ export function Composer({
             accessibilityLabel={onReply ? 'Reply to Bean' : (mode?.hint ?? 'Report anything')}
             placeholder={
               answering
-                ? 'Your answer…'
+                ? 'Write your own answer…'
                 : onReply
                   ? 'Reply to Bean…'
                   : (mode?.hint ?? 'Report anything…')

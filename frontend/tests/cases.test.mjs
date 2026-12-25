@@ -259,11 +259,13 @@ test('connected Ask Bean uses authenticated read-only guidance and validates the
     transport:async(url,init)=>{
       assert.equal(url,'https://example.test/ask');
       assert.equal(init.headers.get('Authorization'),'Bearer test-only');
-      assert.deepEqual(JSON.parse(init.body),question);
-      return Response.json({reply:'Try a page.',goal:'Read one page',minutes});
+      assert.deepEqual(JSON.parse(init.body),{...question,choice_limit:4});
+      return Response.json({reply:'Pick a time.',question:'When?',choices:['Morning','Noon','Evening','Night'],goal:'',minutes});
     }
   });
-  assert.equal((await service.guide(question,controller.signal)).minutes,2);
+  const answer = await service.guide(question,controller.signal);
+  assert.equal(answer.minutes,2);
+  assert.equal(answer.choices.length,4);
   minutes=999;
   await assert.rejects(service.guide(question,controller.signal));
 });

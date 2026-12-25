@@ -488,17 +488,6 @@ function Bean({ size, side, visit: guest }: { size: number; side: boolean; visit
           </Animated.View>
           <Visitor visit={guest} size={duoSize} motion={motion} />
         </View>
-        <View
-          style={{
-            height: 5,
-            width: '76%',
-            borderRadius: 4,
-            backgroundColor: guest.accent + '66',
-            borderTopColor: guest.accent,
-            borderTopWidth: 1,
-            marginTop: -10,
-          }}
-        />
         {guest.body}
       </View>
     );
@@ -830,12 +819,14 @@ export default function Headquarters() {
               />
             </View>
           )}
-          <View
-            style={{ marginTop: showBean ? 0 : 'auto' }}
-            onLayout={(e) => setComposerHeight(e.nativeEvent.layout.height)}
-          >
-            <Composer />
-          </View>
+          {(!visit?.open || available >= 560) && (
+            <View
+              style={{ marginTop: showBean ? 0 : 'auto' }}
+              onLayout={(e) => setComposerHeight(e.nativeEvent.layout.height)}
+            >
+              <Composer />
+            </View>
+          )}
         </>
       )}
       {visitorAvailable ? (

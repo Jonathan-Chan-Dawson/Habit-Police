@@ -94,7 +94,7 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
   }
   return {
     guide: (question: BeanQuestion, signal: AbortSignal) =>
-      request<unknown>('/ask', signal, question, undefined, 100000),
+      request<unknown>('/ask', signal, { ...question, choice_limit: 4 }, undefined, 100000),
     health: (signal?: AbortSignal) => request<{ status: 'ok' }>('/health', signal),
     jail: (signal?: AbortSignal) => request<ApiCharacter[]>('/jail', signal),
     academy: (signal?: AbortSignal) => request<ApiCharacter[]>('/academy', signal),

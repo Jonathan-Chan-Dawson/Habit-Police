@@ -2,6 +2,7 @@ import { habits, habitIndex } from '../characters/habits';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState, type ComponentProps } from 'react';
 import { Animated, AppState, Platform, View, useWindowDimensions } from 'react-native';
+import { Icon } from '@/components/art/symbols';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { planFor } from '@/services/attempt';
@@ -634,6 +635,9 @@ export function useVisitors() {
               ? 'wink'
               : undefined;
   const open = !!scene;
+  const breakRoom =
+    entrance === 'Coffee' || entrance === 'Donut' || (entrance === 'Balloon' && !reward);
+  const prop = entrance === 'Coffee' ? 'Coffee' : 'Donut';
   return {
     guest,
     open,
@@ -672,65 +676,127 @@ export function useVisitors() {
       );
     },
     body: (
-      <View style={{ alignItems: 'center', gap: 6, width: '100%' }}>
-        <Label
-          weight="heavy"
-          size={13}
-          color={color}
-          style={{ letterSpacing: 1, textAlign: 'center' }}
+      <View style={{ alignSelf: 'center', width: '100%', maxWidth: 470, gap: 9 }}>
+        <View
+          style={{
+            backgroundColor: '#22344e',
+            borderRadius: 21,
+            padding: 15,
+            borderWidth: 1,
+            borderColor: color + '45',
+            gap: 7,
+            alignItems: 'center',
+          }}
         >
-          {title}
-        </Label>
-        <Label
-          accessibilityLiveRegion="polite"
-          weight="heavy"
-          size={18}
-          style={{ textAlign: 'center' }}
-        >
-          {line}
-        </Label>
-        {detail !== line && (
-          <Label size={14} color={colors.muted} style={{ textAlign: 'center' }}>
-            {detail}
-          </Label>
-        )}
-        {evidence.map((r) => (
-          <View
-            key={r.id}
-            style={{
-              borderLeftWidth: 3,
-              borderLeftColor: color,
-              paddingHorizontal: 12,
-              alignSelf: 'stretch',
-            }}
-          >
-            <Label size={14}>
-              {link ? recordDay(r.day).toLocaleDateString() + ' · ' : ''}“{r.text}”
+          <View style={[row, { justifyContent: 'center', gap: 6 }]}>
+            {breakRoom ? (
+              <View
+                style={{ width: 32, height: 29, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <View style={{ transform: [{ scale: 0.65 }] }}>
+                  <Prop visit={{ guest, entrance: prop, accent: color }} />
+                </View>
+              </View>
+            ) : (
+              <Icon name={link ? 'search' : reward ? 'academy' : 'ask'} size={17} color={color} />
+            )}
+            <Label
+              weight="heavy"
+              size={13}
+              color={color}
+              style={{ letterSpacing: 0.7, textAlign: 'center', flexShrink: 1 }}
+            >
+              {title}
             </Label>
           </View>
-        ))}
-        <View style={[row, { justifyContent: 'center', flexWrap: 'wrap', gap: 5 }]}>
+          <Label
+            accessibilityLiveRegion="polite"
+            weight="heavy"
+            size={19}
+            style={{ textAlign: 'center', lineHeight: 25 }}
+          >
+            {line}
+          </Label>
+          {detail !== line && (
+            <Label size={14} color={colors.muted} style={{ textAlign: 'center' }}>
+              {detail}
+            </Label>
+          )}
+          {evidence.map((r) => (
+            <View
+              key={r.id}
+              style={{
+                borderLeftWidth: 3,
+                borderLeftColor: color,
+                paddingHorizontal: 12,
+                alignSelf: 'stretch',
+              }}
+            >
+              <Label size={14}>
+                {link ? recordDay(r.day).toLocaleDateString() + ' · ' : ''}“{r.text}”
+              </Label>
+            </View>
+          ))}
+        </View>
+        <View style={[row, { flexWrap: 'wrap', gap: 8, alignItems: 'stretch' }]}>
           {actions.map(({ text, run }, i) => (
             <Button
               key={text}
-              style={{
-                borderRadius: 15,
-                paddingHorizontal: 10,
-                backgroundColor: i ? '#263853' : color,
-              }}
               onPress={run}
+              style={[
+                row,
+                {
+                  flexGrow: 1,
+                  flexBasis: 150,
+                  minHeight: 48,
+                  justifyContent: 'center',
+                  paddingHorizontal: 9,
+                  paddingVertical: 8,
+                  gap: 6,
+                  borderRadius: 15,
+                  backgroundColor: i ? '#253c56' : color,
+                },
+              ]}
             >
-              <Label size={14} color={i ? colors.blue : colors.ink} weight="heavy">
+              <Icon
+                name={breakRoom ? (i ? 'heart' : 'mood') : i ? 'right' : 'send'}
+                size={17}
+                color={i ? '#a7ceff' : colors.ink}
+              />
+              <Label
+                style={{ textAlign: 'center', flexShrink: 1 }}
+                size={15}
+                color={i ? '#c1deff' : colors.ink}
+                weight="heavy"
+              >
                 {text}
               </Label>
             </Button>
           ))}
-          <Button style={{ paddingHorizontal: 5 }} onPress={() => close(decision)}>
-            <Label color={colors.muted} weight="bold" size={14}>
-              {done}
-            </Label>
-          </Button>
         </View>
+        <Button
+          style={[
+            row,
+            {
+              gap: 6,
+              justifyContent: 'center',
+              alignSelf: actions.length ? 'center' : 'stretch',
+              paddingHorizontal: 18,
+              borderRadius: 15,
+              backgroundColor: actions.length ? 'transparent' : color,
+            },
+          ]}
+          onPress={() => close(decision)}
+        >
+          <Icon
+            name={done === 'Later' ? 'history' : done === 'Done' ? 'check' : 'hq'}
+            size={17}
+            color={actions.length ? colors.muted : colors.ink}
+          />
+          <Label color={actions.length ? colors.muted : colors.ink} weight="heavy" size={15}>
+            {done === 'Later' ? 'Maybe later' : done}
+          </Label>
+        </Button>
       </View>
     ),
   };

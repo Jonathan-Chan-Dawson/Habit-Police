@@ -25,6 +25,7 @@ class Exchange(BaseModel):
 
 
 class BeanQuestion(BaseModel):
+    choice_limit: Literal[3, 4] = 3
     history: list[Exchange] = Field(default_factory=list, max_length=6)
     context: list[Annotated[str, Field(max_length=1200)]] = Field(
         default_factory=list, max_length=8

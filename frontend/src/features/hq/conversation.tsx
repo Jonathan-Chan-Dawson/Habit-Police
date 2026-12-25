@@ -68,6 +68,11 @@ export function Conversation({ height }: { height?: number }) {
   const showSteps = useRef(false);
   const [more, setMore] = useState(false);
   const [approval, renew] = useState(newKey);
+  const [suggestionEdit, setSuggestionEdit] = useState<{
+    before: string;
+    after: string;
+    choice: string;
+  }>();
   const [focusRequest, focusReply] = useState(0);
   const [confirmSave, confirm] = useState(false);
   const [local, setLocal] = useState(false);
@@ -215,6 +220,7 @@ export function Conversation({ height }: { height?: number }) {
           confirm(false);
           renew(newKey());
           setExpandClues(false);
+          setSuggestionEdit(undefined);
           focusReply(0);
           send('');
           show(false);
@@ -951,59 +957,107 @@ export function Conversation({ height }: { height?: number }) {
                 </View>
               )}
               {!offer && !!question && (
-                <View style={[shortAnswers && wrap, { gap: 5 }]}>
-                  {choices.map((c, i) => (
-                    <Button
-                      key={c}
-                      accessibilityLabel={draft.trim() ? 'Add to answer: ' + c : c}
-                      disabled={
-                        !!draft.trim() && (draft.includes(c) || draft.length + c.length + 1 > 5000)
-                      }
-                      style={[
-                        row,
-                        {
-                          paddingHorizontal: shortAnswers ? 8 : 13,
-                          ...(shortAnswers ? { flexBasis: '48%', flexGrow: 1 } : {}),
-                          backgroundColor: '#263855',
-                          borderRadius: 13,
-                          gap: 10,
-                        },
-                      ]}
-                      onPress={() => {
-                        if (!draft.trim()) return reply(c);
-                        // Once the user starts writing, suggestions can only add to the draft.
-                        setDraft(draft.trimEnd() + ' ' + c);
-                        focusReply((n) => n + 1);
-                      }}
-                    >
-                      {!shortAnswers && (
-                        <Label size={14} weight="heavy" color="#c5adff">
-                          {String.fromCharCode(65 + i)}
-                        </Label>
-                      )}
-                      <Label style={{ flex: 1 }} size={shortAnswers ? 14 : 15} weight="bold">
-                        {c}
-                      </Label>
-                      <Icon
-                        name={draft.trim() ? (draft.includes(c) ? 'check' : 'plus') : 'right'}
-                        size={15}
-                        color={colors.blue}
-                      />
-                    </Button>
-                  ))}
-                  {!draft.trim() && (
-                    <View style={wrap}>
-                      <Action
-                        icon="pencil"
-                        title="Other…"
-                        onPress={() => focusReply((n) => n + 1)}
-                      />
-                      <Action
-                        title="Skip"
+                <View style={{ gap: 6 }}>
+                  <View style={[row, { justifyContent: 'space-between', minHeight: 44 }]}>
+                    <Label style={{ flex: 1 }} weight="bold" size={14} color={colors.muted}>
+                      {!choices.length
+                        ? 'Type your answer below'
+                        : draft.trim()
+                          ? 'Edit below, then send'
+                          : 'Pick a reply or type your own'}
+                    </Label>
+                    {!draft.trim() && (
+                      <Button
+                        accessibilityLabel="Skip question"
+                        style={[row, { gap: 4, paddingHorizontal: 8 }]}
                         onPress={() => reply('Skip this question. Use what you know.')}
-                      />
-                    </View>
-                  )}
+                      >
+                        <Label weight="bold" size={14} color={colors.blue}>
+                          Skip
+                        </Label>
+                        <Icon name="right" color={colors.blue} size={16} />
+                      </Button>
+                    )}
+                  </View>
+                  {choices.map((c, i) => {
+                    // A choice only prepares a reply. Never replace free text or send on selection.
+                    const inserted = suggestionEdit?.after === draft ? suggestionEdit : undefined;
+                    const active = inserted?.choice === c;
+                    const before = inserted?.before ?? draft;
+                    const custom = !!before.trim();
+                    const next = active ? before : custom ? before.trimEnd() + ' — ' + c : c;
+                    return (
+                      <Button
+                        key={c}
+                        accessibilityLabel={
+                          (active
+                            ? 'Remove from reply: '
+                            : inserted
+                              ? 'Switch reply to: '
+                              : custom
+                                ? 'Add to reply: '
+                                : 'Use reply: ') + c
+                        }
+                        accessibilityState={{ selected: active }}
+                        disabled={next.length > 5000}
+                        style={[
+                          row,
+                          {
+                            paddingHorizontal: 10,
+                            paddingVertical: 7,
+                            gap: 10,
+                            backgroundColor: active ? '#353657' : '#243650',
+                            borderWidth: 1,
+                            borderColor: active ? '#c5adff' : '#334969',
+                            borderRadius: 14,
+                            opacity: next.length > 5000 ? 0.5 : 1,
+                          },
+                        ]}
+                        onPress={() => {
+                          setSuggestionEdit(
+                            active ? undefined : { before, after: next, choice: c },
+                          );
+                          setDraft(next);
+                        }}
+                      >
+                        <View
+                          style={[
+                            center,
+                            {
+                              width: 26,
+                              height: 26,
+                              borderRadius: 9,
+                              backgroundColor: active ? '#c5adff' : '#344866',
+                            },
+                          ]}
+                        >
+                          {active ? (
+                            <Icon name="check" color={colors.ink} size={16} />
+                          ) : (
+                            <Label size={14} weight="heavy" color="#d4c2ff">
+                              {String.fromCharCode(65 + i)}
+                            </Label>
+                          )}
+                        </View>
+                        <Label style={{ flex: 1 }} size={15} weight="bold">
+                          {c}
+                        </Label>
+                        {active || (custom && !inserted) ? (
+                          <Icon name={active ? 'close' : 'plus'} size={18} color="#cdb9ff" />
+                        ) : (
+                          <View
+                            style={{
+                              width: 17,
+                              height: 17,
+                              borderRadius: 9,
+                              borderWidth: 1.5,
+                              borderColor: '#96b2d4',
+                            }}
+                          />
+                        )}
+                      </Button>
+                    );
+                  })}
                 </View>
               )}
 

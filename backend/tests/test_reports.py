@@ -198,6 +198,12 @@ def test_optional_mood_and_chat_context(world):
     response = world.client.post("/reports/ask", json=body)
     assert response.json()["choices"] == ["Morning"]
     assert json.loads(world.model.calls[-1][1][1].content) == body
+    options = ["Morning", "Afternoon", "Evening", "Overnight"]
+    world.model.analysis = Guidance(
+        reply="When?", question="When?", choices=options, goal="", minutes=0
+    )
+    assert world.client.post("/ask", json=body).json()["choices"] == options[:3]
+    assert world.client.post("/ask", json={**body, "choice_limit": 4}).json()["choices"] == options
     assert len(world.client.get("/reports").json()) == 1
     assert (
         world.client.post("/reports/ask", json={**body, "history": body["history"] * 7}).status_code

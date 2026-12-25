@@ -42,5 +42,12 @@ def ask_officer(
             not in get_args(RecruitPortrait if offer.kind == "recruit" else SuspectPortrait)
         ):
             offer = None
-        return answer.model_copy(update={"findings": list(verified.values()), "discovery": offer})
+        # Earlier mobile builds reject the entire response if given a fourth option.
+        return answer.model_copy(
+            update={
+                "findings": list(verified.values()),
+                "discovery": offer,
+                "choices": answer.choices[: body.choice_limit],
+            }
+        )
     return ask.answer(user_id, body, ai, now)

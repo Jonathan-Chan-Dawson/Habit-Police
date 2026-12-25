@@ -47,7 +47,7 @@ class Guidance(BaseModel):
     findings: list[Finding] = Field(default_factory=list, max_length=3)
     steps: list[Annotated[str, Field(max_length=180)]] = Field(default_factory=list, max_length=6)
     question: str = Field(default="", max_length=240)
-    choices: list[Annotated[str, Field(max_length=48)]] = Field(default_factory=list, max_length=3)
+    choices: list[Annotated[str, Field(max_length=48)]] = Field(default_factory=list, max_length=4)
     reply: Text = Field(max_length=700)
     goal: str = Field(max_length=400)
     minutes: int = Field(ge=0, le=240)

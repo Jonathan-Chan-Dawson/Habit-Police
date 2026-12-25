@@ -62,33 +62,42 @@ function MissionField({
   value,
   change,
   autoFocus,
+  inputRef,
+  compact = false,
 }: {
+  inputRef?: React.RefObject<React.ComponentRef<typeof TextInput> | null>;
+  compact?: boolean;
   autoFocus?: boolean;
   label: string;
   value: string;
   change: (value: string) => void;
 }) {
-  const ref = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const localRef = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const ref = inputRef ?? localRef;
   const { width, fontScale } = useWindowDimensions();
   const [height, setHeight] = useState(0);
+  const step = label.startsWith('Step ');
+  const limit = compact ? Math.ceil(3 * 22 * fontScale) + 24 : undefined;
   const goal = label === 'Mission objective';
   useLayoutEffect(() => {
     if (Platform.OS !== 'web' || !ref.current) return;
     const el = ref.current as unknown as HTMLTextAreaElement;
-    el.style.height = 'auto';
+    if (compact) el.style.overflowY = 'auto';
+    if (goal) el.style.outlineColor = '#9c5616';
+    el.style.height = '0px';
     el.style.height = el.scrollHeight + 2 + 'px';
-  }, [value, width, fontScale]);
+  }, [value, width, fontScale, ref, compact, goal]);
   return (
     <TextInput
       ref={ref}
       autoFocus={autoFocus}
       accessibilityLabel={label}
-      placeholder={goal ? 'e.g. Read one page before bed' : label}
+      placeholder={goal ? 'e.g. Read one page before bed' : step ? 'Describe this step…' : label}
       placeholderTextColor={goal ? '#806644' : colors.muted}
       value={value}
       onChangeText={change}
       multiline
-      scrollEnabled={false}
+      scrollEnabled={compact}
       maxLength={400}
       onContentSizeChange={
         Platform.OS === 'web'
@@ -98,7 +107,8 @@ function MissionField({
       style={[
         fieldStyle,
         { textAlignVertical: 'top', lineHeight: 22 },
-        label.startsWith('Step ') && { paddingHorizontal: 0, backgroundColor: 'transparent' },
+        step && { paddingHorizontal: 0, backgroundColor: 'transparent' },
+        compact && { maxHeight: limit },
         goal && {
           fontFamily: typeface.heavy,
           fontSize: 20,
@@ -159,14 +169,14 @@ export function StepList({
                   width: 25,
                   height: 25,
                   borderRadius: 9,
-                  backgroundColor: done ? '#77e5c6' : '#2c4467',
+                  backgroundColor: done ? '#77e5c6' : '#193e45',
                 },
               ]}
             >
               {done ? (
                 <Icon name="check" size={17} color={colors.ink} />
               ) : (
-                <Label size={13} weight="heavy" color="#b8d9ff">
+                <Label size={13} weight="heavy" color="#7ae3cb">
                   {i + 1}
                 </Label>
               )}
@@ -277,6 +287,8 @@ export function MissionEditor() {
   } = useSession();
 
   const [opened, setOpened] = useState(Date.now);
+  const objectiveField = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const [checklistOpen, setChecklistOpen] = useState(false);
   const [open, setOpen] = useState('');
   const [preview, show] = useState(false);
   const [approach, choose] = useState<'Simplify' | 'Break down' | 'Challenge'>();
@@ -358,6 +370,7 @@ export function MissionEditor() {
     !!busy ||
     !!uncertain ||
     p.minutes > 240;
+  const stepCount = p.steps.filter((step) => step.trim()).length;
   const first = p.steps.find((x) => x.trim()) || p.objective.split(/[.!?\n]/)[0] || p.objective;
   const smaller = {
     objective: first.trim(),
@@ -385,56 +398,61 @@ export function MissionEditor() {
     icon: React.ComponentProps<typeof Icon>['name'],
     value: string,
     children: React.ReactNode,
-  ) => (
-    <View
-      style={{
-        borderRadius: 15,
-        paddingHorizontal: 10,
-        backgroundColor: icon === 'ask' ? '#332f50' : '#233650',
-      }}
-    >
-      <Button
-        accessibilityState={{ expanded: open === title }}
-        accessibilityLabel={title}
-        onPress={() => {
-          if (!reviewing && !proposal) {
-            show(false);
-            setOpen(open === title ? '' : title);
-          }
+  ) => {
+    const checklist = title === 'Checklist';
+    const expanded = checklist ? checklistOpen : open === title;
+    return (
+      <View
+        style={{
+          borderRadius: 15,
+          paddingHorizontal: 10,
+          backgroundColor: icon === 'ask' ? '#332f50' : '#233650',
         }}
-        style={[row, { minHeight: 51, gap: 8 }]}
       >
-        {icon === 'ask' ? (
-          <Officer
-            size={40}
-            motion={motion}
-            thinking={reviewing}
-            happy={!reviewing}
-            reaction={proposal ? 'stars' : undefined}
-          />
-        ) : (
-          <Icon name={icon} color="#7ae3cb" size={19} />
-        )}
-        <Label weight="heavy" size={16}>
-          {title}
-        </Label>
-        <Label
-          style={{ flex: 1, textAlign: 'right' }}
-          numberOfLines={1}
-          size={14}
-          color={invalid && title === 'Schedule' ? colors.gold : colors.muted}
+        <Button
+          accessibilityState={{ expanded }}
+          accessibilityLabel={title}
+          onPress={() => {
+            if (!reviewing && !proposal) {
+              show(false);
+              if (checklist) setChecklistOpen(!expanded);
+              else setOpen(expanded ? '' : title);
+            }
+          }}
+          style={[row, { minHeight: 51, gap: 8 }]}
         >
-          {value}
-        </Label>
-        <Icon
-          name={open === title ? 'up' : title === 'Checklist' && !p.steps.length ? 'plus' : 'down'}
-          size={18}
-          color={colors.blue}
-        />
-      </Button>
-      {open === title && <View style={{ gap: 9, paddingBottom: 14 }}>{children}</View>}
-    </View>
-  );
+          {icon === 'ask' ? (
+            <Officer
+              size={40}
+              motion={motion}
+              thinking={reviewing}
+              happy={!reviewing}
+              reaction={proposal ? 'stars' : undefined}
+            />
+          ) : (
+            <Icon name={icon} color="#7ae3cb" size={19} />
+          )}
+          <Label weight="heavy" size={16}>
+            {title}
+          </Label>
+          <Label
+            style={{ flex: 1, textAlign: 'right' }}
+            numberOfLines={1}
+            size={14}
+            color={invalid && title === 'Schedule' ? colors.gold : colors.muted}
+          >
+            {value}
+          </Label>
+          <Icon
+            name={expanded ? 'up' : checklist && !stepCount ? 'plus' : 'down'}
+            size={18}
+            color={colors.blue}
+          />
+        </Button>
+        {expanded && <View style={{ gap: 9, paddingBottom: 14 }}>{children}</View>}
+      </View>
+    );
+  };
   return (
     <View style={{ flexShrink: 1 }}>
       {discard && (
@@ -474,8 +492,23 @@ export function MissionEditor() {
             <Label weight="heavy" style={{ flex: 1, letterSpacing: 1 }} color="#904811" size={12}>
               OBJECTIVE
             </Label>
+            <Button
+              accessibilityLabel="Edit objective"
+              onPress={() => objectiveField.current?.focus()}
+              style={[row, { gap: 5, paddingHorizontal: 5 }]}
+            >
+              <Icon name="pencil" size={16} color="#83420e" />
+              <Label size={14} weight="heavy" color="#83420e">
+                Edit
+              </Label>
+            </Button>
           </View>
-          {input('Mission objective', p.objective, (objective) => update({ objective }), true)}
+          <MissionField
+            inputRef={objectiveField}
+            label="Mission objective"
+            value={p.objective}
+            change={(objective) => update({ objective })}
+          />
         </View>
         {!connected && (
           <Label size={13} color={colors.gold}>
@@ -555,20 +588,22 @@ export function MissionEditor() {
                             ? 'Turn the goal into 2–4 steps.'
                             : 'How should Bean change the plan?'}
                   </Label>
-                  {input(
-                    p.objective.trim()
-                      ? 'Optional instructions…'
-                      : 'e.g. Help me study for tomorrow’s quiz',
-                    instructions,
-                    (t) => {
+                  <MissionField
+                    compact
+                    label={
+                      p.objective.trim()
+                        ? 'Optional instructions…'
+                        : 'e.g. Help me study for tomorrow’s quiz'
+                    }
+                    value={instructions}
+                    change={(t) => {
                       request?.abort();
                       review(false);
                       instruct(t);
                       propose(undefined);
                       fail('');
-                    },
-                    true,
-                  )}
+                    }}
+                  />
                   <Label size={13} color={colors.muted}>
                     AI sees this goal, timer, steps and instructions.
                   </Label>
@@ -622,6 +657,7 @@ export function MissionEditor() {
                           steps: proposal.steps ?? [],
                         });
                         instruct('');
+                        if (proposal.steps?.length) setChecklistOpen(true);
                         choose(undefined);
                         if (proposedTime) expand(true);
                         setOpen('');
@@ -789,9 +825,7 @@ export function MissionEditor() {
         {section(
           'Checklist',
           'missions',
-          p.steps.length
-            ? p.steps.length + (p.steps.length === 1 ? ' step' : ' steps')
-            : 'Add steps',
+          stepCount ? stepCount + (stepCount === 1 ? ' step' : ' steps') : 'Add steps',
           <>
             {preview ? (
               <View style={{ padding: 14, gap: 9, borderRadius: 15, backgroundColor: colors.ink }}>
