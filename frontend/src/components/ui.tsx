@@ -135,7 +135,7 @@ export function ConfirmDialog({
 }
 
 // Tall artwork keeps the corridor and courtyard edges in frame on phones.
-const departmentArt = {
+export const departmentArt = {
   jail: {
     tall: require('@/assets/images/departments/jail-mobile.webp'),
     square: require('@/assets/images/departments/jail.webp'),
@@ -195,7 +195,7 @@ export function Screen({
   children: ReactNode;
 } & ScrollViewProps) {
   const { fromHistory } = useLocalSearchParams();
-  const { missionCount, setPanel, playtest, testDays, error, data, reload, motion, cue } =
+  const { missionCount, setPanel, playtest, testDays, error, data, reload, motion, cue, preferences } =
     useSession();
   const { width, fontScale } = useWindowDimensions();
   // Static web previews have no viewport yet. Keep the loading header identical on first paint.
@@ -211,7 +211,7 @@ export function Screen({
       style={{ flex: 1, backgroundColor: theme.bg }}
     >
       {!error && !!data && (backdrop ?? (
-        area !== 'hq' && <DepartmentScene area={area} profile={back} />
+        area !== 'hq' && preferences[`${area}Background`] && <DepartmentScene area={area} profile={back} />
       ))}
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}

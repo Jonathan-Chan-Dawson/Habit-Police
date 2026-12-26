@@ -39,11 +39,19 @@ test('older preferences migrate per detective without persisting unrelated field
   t.after(() => Object.assign(storage, original));
   const first = await loadPreferences('first');
   assert.deepEqual(first, {
-    showShift: true, desk: true, sunday: false, moodTray: false, tapGame: true,
+    showShift: true, desk: false, sunday: false, moodTray: false, tapGame: true,
+    jailBackground: false, academyBackground: false, backgroundHintDismissed: false,
     name: 'Inspector', season: 'Off', visitors: true, still: true, suggestions: false, humor: 'Moderate', guidance: 'Balanced',
     effects: 60, musicVolume: 35, radio: 'Off',
   });
-  savePreferences('first', { ...first, sunday: true, showShift: false, guidance: 'Quick', humor: 'Off', season: 'Christmas', visitors: false });
+  saved.set('habit-police:preferences:holiday', JSON.stringify({ desk: false, season: 'Christmas' }));
+  assert.equal((await loadPreferences('holiday')).desk, true);
+  savePreferences('first', { ...first, sunday: true, showShift: false, guidance: 'Quick', humor: 'Off', season: 'Christmas', visitors: false, jailBackground: true, backgroundHintDismissed: true });
+  const updated = await loadPreferences('first');
+  assert.equal(updated.desk, false);
+  assert.equal(updated.jailBackground, true);
+  assert.equal(updated.academyBackground, false);
+  assert.equal(updated.backgroundHintDismissed, true);
   assert.equal((await loadPreferences('first')).sunday, true);
   assert.equal((await loadPreferences('first')).showShift, false);
   assert.equal((await loadPreferences('first')).season, 'Christmas');

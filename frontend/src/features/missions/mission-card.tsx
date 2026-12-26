@@ -566,7 +566,7 @@ export function MissionLibrary({
             style={[
               center,
               {
-                flex: 1,
+                flex: label === 'Upcoming' ? 1.2 : 1,
                 borderBottomWidth: 2,
                 borderColor: page === i ? colors.blue : colors.line,
               },

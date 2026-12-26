@@ -2,6 +2,7 @@ import { DailyOptions } from './daily-options';
 import { SeasonScene, themes } from '@/components/art/season-scene';
 import { currentSeason, seasons } from '@/services/preferences';
 import { Slider } from '@expo/ui/community/slider';
+import { Image } from 'expo-image';
 import { useState } from 'react';
 import { router } from 'expo-router';
 import { Switch, TextInput, View } from 'react-native';
@@ -9,6 +10,7 @@ import { Officer } from '@/components/art/officer';
 import { Icon } from '@/components/art/symbols';
 import {
   ConfirmDialog,
+  departmentArt,
   Button,
   Segments,
   Label,
@@ -319,7 +321,7 @@ export function Settings() {
   const [reset, confirm] = useState<'preferences' | 'draft'>();
   const [seasonOpen, showSeasons] = useState(false);
   const season = currentSeason(preferences.season);
-  const plain = season === 'Off' && !preferences.desk;
+  const plain = !preferences.desk;
   const [tint, , title] = themes[season];
   const [advanced, setAdvanced] = useState(false);
   const card = {
@@ -339,9 +341,27 @@ export function Settings() {
             Make HQ yours
           </Label>
           <Label color={colors.muted} size={14}>
-            Choose how Bean talks to you. These settings also guide live chats.
+            Choose your backgrounds, sounds and how Bean talks to you.
           </Label>
         </View>
+      </View>
+      <View style={card}>
+        <Label weight="heavy" color={colors.blue}>Backgrounds</Label>
+        {([
+          ['desk', 'HQ', themes[season][1]?.() ?? require('@/assets/images/seasons/office.webp')],
+          ['jailBackground', 'Jail', departmentArt.jail.square],
+          ['academyBackground', 'Academy', departmentArt.academy.square],
+        ] as const).map(([key, label, image]) => (
+          <View key={key} style={[row, { gap: 12 }]}>
+            <Image source={image} contentFit="cover" style={{ width: 64, height: 46, borderRadius: 10 }} />
+            <Label weight="bold" style={{ flex: 1 }}>{label}</Label>
+            <Switch
+              accessibilityLabel={label + ' background'}
+              value={preferences[key]}
+              onValueChange={(value) => prefer({ [key]: value, backgroundHintDismissed: true })}
+            />
+          </View>
+        ))}
       </View>
       <View style={card}>
         <Label weight="heavy" color={colors.blue}>Bean & visitors · Humor</Label>
@@ -412,7 +432,7 @@ export function Settings() {
             <Label weight="heavy">Seasonal touches</Label>
             <Label size={14} weight="bold" color={tint}>
               {preferences.season === 'Automatic' ? 'Automatic · ' : ''}
-              {plain ? 'Plain HQ' : season === 'Off' ? 'Classic HQ' : season}
+              {season === 'Off' ? 'Classic HQ' : season}
             </Label>
           </View>
           <Icon name={seasonOpen ? 'up' : 'down'} size={18} color={colors.blue} />
@@ -424,18 +444,16 @@ export function Settings() {
               <Officer size={114} season={season} motion={motion} happy />
             </View>
             <Label weight="heavy" color={tint} style={{ textAlign: 'center' }}>
-              {plain ? 'Plain navy' : title}
+              {plain ? 'Uniform only · HQ background off' : title}
             </Label>
-            {season === 'Off' && (
-              <View style={row}>
-                <Label style={{ flex: 1 }}>Show the detective’s office</Label>
+              <View style={[row, { minHeight: 44 }]}>
+                <Label style={{ flex: 1 }}>Show scenery</Label>
                 <Switch
-                  accessibilityLabel="Classic desk backdrop"
+                  accessibilityLabel="Show scenery"
                   value={preferences.desk}
-                  onValueChange={(desk) => prefer({ desk })}
+                  onValueChange={(desk) => prefer({ desk, backgroundHintDismissed: true })}
                 />
               </View>
-            )}
             <View style={[row, { flexWrap: 'wrap', gap: 7 }]}>
               {seasons.map((choice) => {
                 const selected = preferences.season === choice;

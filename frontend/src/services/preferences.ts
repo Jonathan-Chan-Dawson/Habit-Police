@@ -43,7 +43,10 @@ const schema = z.object({
   season: z.enum(seasons).catch('Off'),
   visitors: z.boolean().catch(true),
   still: z.boolean().catch(false),
-  desk: z.boolean().catch(true),
+  desk: z.boolean().catch(false),
+  jailBackground: z.boolean().catch(false),
+  academyBackground: z.boolean().catch(false),
+  backgroundHintDismissed: z.boolean().catch(false),
   showShift: z.boolean().catch(true),
   sunday: z.boolean().catch(false),
   moodTray: z.boolean().catch(false),
@@ -69,7 +72,12 @@ const key = (owner: string) => 'habit-police:preferences:' + owner;
 export async function loadPreferences(owner: string): Promise<Preferences> {
   try {
     const saved = await AsyncStorage.getItem(key(owner));
-    return saved ? schema.parse(JSON.parse(saved)) : defaults;
+    if (!saved) return defaults;
+    const raw = JSON.parse(saved);
+    const prefs = schema.parse(raw);
+    // Before the department switches, holiday art ignored the classic desk switch.
+    if (!('jailBackground' in raw) && prefs.season !== 'Off') prefs.desk = true;
+    return prefs;
   } catch {
     // Blocked or damaged storage must never stop the app from opening.
     return defaults;

@@ -813,7 +813,7 @@ export default function Headquarters() {
   return (
     <Screen
       backdrop={
-        (preferences.desk || backdrop !== 'Off') && !focused && panel !== 'Discovery' && !visit?.open &&
+        preferences.desk && !focused && panel !== 'Discovery' && !visit?.open &&
         !reply?.flagged && (mood === undefined || mood >= 2) && (
           <SeasonScene
             season={backdrop}

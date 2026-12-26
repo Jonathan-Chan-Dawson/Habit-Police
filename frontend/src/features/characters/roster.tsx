@@ -80,7 +80,7 @@ function DemoRankLabel({ member }: { member: Extract<Recruit, { source: 'demo' }
   const { level, best } = useDemoProgress(member.id, member);
   return (
     <Label color={palette.academy.accent} size={12} weight="heavy">
-      BADGE · {demoRank(best).toUpperCase()} · LV {level}
+      {demoRank(best).toUpperCase()} · LEVEL{'\u00a0'}{level}
     </Label>
   );
 }
@@ -603,7 +603,7 @@ export function CharacterProfile() {
               <DemoRankLabel member={m} />
             ) : (
               <Label color={theme.accent} size={12} weight="heavy">
-                BADGE · {m.rank.toUpperCase()} · AC-{m.id.slice(-6).toUpperCase()}
+                {m.rank.toUpperCase()} · AC-{m.id.slice(-6).toUpperCase()}
               </Label>
             )}
             <Label weight="heavy" size={21}>
