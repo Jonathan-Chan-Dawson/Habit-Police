@@ -10,7 +10,7 @@ import { colors, palette } from '@/constants/precinct';
 import type { Member, Recruit } from '@/services/precinct';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { HabitBadge, habitIndex } from './habits';
 import { AddHabit } from './add-habit';
 
@@ -211,6 +211,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
   useJailMissionRevision();
   useDemoRevision();
   const jail = kind === 'jail';
+  const narrow = useWindowDimensions().width < 360;
   const [filter, select] = useState('All');
   const [managing, manage] = useState(false);
   const [target, confirm] = useState<Member>();
@@ -320,7 +321,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
     <View
       style={{
         overflow: 'hidden',
-        backgroundColor: jail ? '#31364a' : '#214d45',
+        backgroundColor: jail ? '#20273ca3' : '#0d352ec2',
         borderRadius: 20,
         borderWidth: 1,
         borderColor: jail ? '#505771' : '#48786a',
@@ -330,7 +331,20 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
         justifyContent: 'center',
       }}
     >
-      {jail ? <EvidenceBoard /> : <AcademyHall />}
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          right: 0,
+          bottom: 0,
+          width: 172,
+          height: 128,
+          transformOrigin: 'right bottom',
+          transform: [{ scale: narrow ? 0.8 : 1 }],
+        }}
+      >
+        {jail ? <EvidenceBoard /> : <AcademyHall />}
+      </View>
       <View style={{ width: '56%', gap: 2, alignItems: 'flex-start' }}>
         <Label
           size={11}
@@ -346,7 +360,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
               ? 'YOUR SQUAD'
               : 'DEMO SQUAD'}
         </Label>
-        <Label weight="heavy" size={24}>
+        <Label weight="heavy" size={narrow ? 21 : 24}>
           {members.length}{' '}
           {jail
             ? members.length === 1
@@ -401,7 +415,11 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
         </View>
         {!!department.length && (
           <Button
-            style={[center, { paddingHorizontal: 8 }]}
+            style={[center, {
+              paddingHorizontal: narrow ? 6 : 10,
+              borderRadius: 14,
+              backgroundColor: palette[kind].panel,
+            }]}
             onPress={() => {
               manage(!managing);
               select('All');

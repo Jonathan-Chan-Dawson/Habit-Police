@@ -1,5 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { type ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
+import { Image } from 'expo-image';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import {
   useWindowDimensions,
   KeyboardAvoidingView,
@@ -7,6 +9,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   View,
   type PressableProps,
@@ -130,6 +133,42 @@ export function ConfirmDialog({
     </Modal>
   );
 }
+// Keep the architecture at the edges on phones. A full-height cover crop
+// would leave only the empty center of the courtyard or corridor visible.
+function DepartmentScene({ area, profile }: { area: Exclude<Area, 'hq'>; profile: boolean }) {
+  const { width, height } = useWindowDimensions();
+  const id = 'department' + useId().replace(/[^a-zA-Z0-9]/g, '');
+  const portrait = height > width;
+  const bg = palette[area].bg;
+  return (
+    <View
+      pointerEvents="none"
+      accessible={false}
+      style={[StyleSheet.absoluteFill, portrait && { height: width, bottom: undefined }]}
+    >
+      <Image
+        source={area === 'jail'
+          ? require('@/assets/images/departments/jail.webp')
+          : require('@/assets/images/departments/academy.webp')}
+        contentFit="cover"
+        contentPosition="center"
+        style={[StyleSheet.absoluteFill, { opacity: profile ? 0.23 : area === 'jail' ? 0.72 : 0.59 }]}
+      />
+      <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id={id} x1="0%" y1="0%" x2="0%" y2="100%">
+            <Stop offset={0} stopColor={bg} stopOpacity={0.84} />
+            <Stop offset={0.24} stopColor={bg} stopOpacity={0.04} />
+            <Stop offset={0.6} stopColor={bg} stopOpacity={portrait ? 0.48 : 0.12} />
+            <Stop offset={1} stopColor={bg} stopOpacity={portrait ? 1 : 0.72} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
+
 export function Screen({
   title,
   area = 'hq',
@@ -162,7 +201,9 @@ export function Screen({
       edges={back ? ['top', 'bottom', 'left', 'right'] : ['top', 'left', 'right']}
       style={{ flex: 1, backgroundColor: theme.bg }}
     >
-      {!error && !!data && backdrop}
+      {!error && !!data && (backdrop ?? (
+        area !== 'hq' && <DepartmentScene area={area} profile={back} />
+      ))}
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[column, { flex: 1 }]}
@@ -320,7 +361,14 @@ export function Segments<T extends string>({
 }) {
   const theme = palette[area];
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: '#0003', padding: 4, borderRadius: 16 }}>
+    <View
+      style={{
+        flexDirection: 'row',
+        backgroundColor: area === 'hq' ? '#0003' : '#08151da6',
+        padding: 4,
+        borderRadius: 16,
+      }}
+    >
       {items.map((item) => (
         <Button
           key={item}
