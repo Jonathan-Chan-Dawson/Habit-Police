@@ -133,23 +133,32 @@ export function ConfirmDialog({
     </Modal>
   );
 }
-// Keep the architecture at the edges on phones. A full-height cover crop
-// would leave only the empty center of the courtyard or corridor visible.
+
+// Tall artwork keeps the corridor and courtyard edges in frame on phones.
+const departmentArt = {
+  jail: {
+    tall: require('@/assets/images/departments/jail-mobile.webp'),
+    square: require('@/assets/images/departments/jail.webp'),
+  },
+  academy: {
+    tall: require('@/assets/images/departments/academy-mobile.webp'),
+    square: require('@/assets/images/departments/academy.webp'),
+  },
+};
+
 function DepartmentScene({ area, profile }: { area: Exclude<Area, 'hq'>; profile: boolean }) {
   const { width, height } = useWindowDimensions();
   const id = 'department' + useId().replace(/[^a-zA-Z0-9]/g, '');
-  const portrait = height > width;
+  const portrait = height > width * 1.3;
   const bg = palette[area].bg;
   return (
     <View
       pointerEvents="none"
       accessible={false}
-      style={[StyleSheet.absoluteFill, portrait && { height: width, bottom: undefined }]}
+      style={StyleSheet.absoluteFill}
     >
       <Image
-        source={area === 'jail'
-          ? require('@/assets/images/departments/jail.webp')
-          : require('@/assets/images/departments/academy.webp')}
+        source={departmentArt[area][portrait ? 'tall' : 'square']}
         contentFit="cover"
         contentPosition="center"
         style={[StyleSheet.absoluteFill, { opacity: profile ? 0.23 : area === 'jail' ? 0.72 : 0.59 }]}
@@ -159,8 +168,8 @@ function DepartmentScene({ area, profile }: { area: Exclude<Area, 'hq'>; profile
           <LinearGradient id={id} x1="0%" y1="0%" x2="0%" y2="100%">
             <Stop offset={0} stopColor={bg} stopOpacity={0.84} />
             <Stop offset={0.24} stopColor={bg} stopOpacity={0.04} />
-            <Stop offset={0.6} stopColor={bg} stopOpacity={portrait ? 0.48 : 0.12} />
-            <Stop offset={1} stopColor={bg} stopOpacity={portrait ? 1 : 0.72} />
+            <Stop offset={0.6} stopColor={bg} stopOpacity={portrait ? 0.24 : 0.12} />
+            <Stop offset={1} stopColor={bg} stopOpacity={portrait ? 0.35 : 0.72} />
           </LinearGradient>
         </Defs>
         <Rect width="100%" height="100%" fill={`url(#${id})`} />
