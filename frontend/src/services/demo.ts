@@ -1,3 +1,5 @@
+import { localDay } from './attempt.ts';
+import {observations,sensitive,support} from './guidance.ts';
 import type { Lead, Mission, Dossier, PrecinctService, Snapshot, Suspect } from './precinct';
 
 // Reserved for discovery. Never include undiscovered characters in the visible roster.
@@ -54,6 +56,26 @@ const seed: Snapshot = {
       tip: 'Keep a scrap of paper nearby to park a stray idea.',
     },
     {
+      id: 'midnight',
+      portrait: 'mugshot-cat',
+      kind: 'jail',
+      name: 'The Midnight Prowler',
+      habit: 'Staying up late',
+      stage: 'Investigating',
+      quote: 'The night shift needs me.',
+      tip: 'Set a wind-down alarm and dim the lights when it rings.',
+    },
+    {
+      id: 'cart',
+      portrait: 'mugshot-rabbit',
+      kind: 'jail',
+      name: 'The Cart Hopper',
+      habit: 'Impulse buying',
+      stage: 'Closed',
+      quote: 'The cart said one more item for free shipping!',
+      tip: 'Park the item on a wish list until tomorrow.',
+    },
+    {
       id: 'focus',
       portrait: 'focus',
       kind: 'academy',
@@ -104,6 +126,32 @@ const seed: Snapshot = {
       quote: 'Every step counts.',
       ability: 'Warm Up',
       tip: 'Take a short walk while your tea brews.',
+    },
+    {
+      id: 'tidy',
+      portrait: 'academy-raccoon',
+      kind: 'academy',
+      name: 'Cadet Tidy',
+      habit: 'Clearing the desk',
+      source: 'demo',
+      level: 1,
+      xp: 8,
+      quote: 'Every pen accounted for.',
+      ability: 'Clean Sweep',
+      tip: 'Return three things to their homes after work.',
+    },
+    {
+      id: 'fresh',
+      portrait: 'academy-sloth',
+      kind: 'academy',
+      name: 'Chief Evergreen',
+      habit: 'Morning walks',
+      source: 'demo',
+      level: 8,
+      xp: 84,
+      quote: 'Slow patrol. Sharp eyes.',
+      ability: 'Foot Patrol',
+      tip: 'Put your shoes by the door before bed. Walk one block after breakfast.',
     },
   ],
 };
@@ -172,11 +220,11 @@ export function createDemo(): PrecinctService {
         const i = missions.findIndex((m) => m.id === id);
         if (i < 0) throw Error('Unknown mission');
         if (missions[i].active) {
-          missions[i] = { ...missions[i], active: false, result };
+          missions[i] = { ...missions[i], active: false, result, finishedOn: localDay(new Date()) };
           history.unshift({
             id,
             memberId: 'scroll',
-            mission: true,
+            mission: true,missionId:id,
             at: new Date().toISOString(),
             summary:
               'Mission done · ' +
@@ -209,15 +257,15 @@ export function createDemo(): PrecinctService {
     },
     async submit({ text, mood }, previous) {
       const id = String(++nextId);
-      const reply =
-        mood <= 1
+      const flagged=sensitive(text);const reply = flagged?support:
+        mood !== null && mood <= 1
           ? 'Thanks for checking in. Take things at your own pace today.'
-          : mood >= 4
+          : mood !== null && mood >= 4
             ? 'Glad to hear from you, Detective. I’ve saved your note.'
             : 'Got it, Detective. Your note is in the session log.';
-      const report = { id, text, mood, reply, flagged: false, createdAt: new Date().toISOString() };
-      const match = /scroll(?:ing)?|social media/i.test(text);
-      if (match) evidence.unshift({ id, quote: text, day: report.createdAt.slice(0, 10) });
+      const report = { id, text, mood, reply, flagged, createdAt: new Date().toISOString() };
+      const match=observations(text).includes('Scrolling');
+      if (match) evidence.unshift({ id, reportId:id,quote: text,day:new Date().toLocaleDateString('sv-SE'),at:report.createdAt });
       const habit = { key: 'scroll', kind: 'bad' as const, label: scrollfather.habit };
       const leads: Lead[] =
         match && !opened
@@ -242,7 +290,7 @@ export function createDemo(): PrecinctService {
           id,
           reply: report.reply,
           type: match ? 'evidence_added' : 'reply_only',
-          flagged: false,
+          flagged,
           habits: match ? [{ ...habit, leadId: 'scroll', quote: text, confidence: 1 }] : [],
           leads,
           updates: [],

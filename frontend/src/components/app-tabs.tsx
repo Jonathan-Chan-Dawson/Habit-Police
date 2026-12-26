@@ -1,8 +1,11 @@
 import { NativeTabs } from 'expo-router/native-tabs';
+import { useSession } from '@/features/session';
 import { colors, palette } from '@/constants/precinct';
 export default function AppTabs() {
+  const { cue } = useSession();
   return (
     <NativeTabs
+      screenListeners={{ tabPress: () => cue('tick') }}
       backBehavior="initialRoute"
       backgroundColor={palette.hq.bg}
       tintColor={colors.blue}

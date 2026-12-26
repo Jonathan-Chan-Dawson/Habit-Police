@@ -115,3 +115,14 @@ def test_users_cannot_start_each_others_missions(world, make_user):
     mission = world.promoted(BAD)["missions"][0]
     world.user_id = make_user()
     assert world.client.post(f"/missions/{mission['id']}/start").status_code == 404
+
+
+def test_assigned_timer_can_pause_without_abandoning_the_case(world):
+    mission = world.promoted(BAD)["missions"][0]
+    url = f"/missions/{mission['id']}"
+    assert world.client.post(url + "/control/pause").status_code == 409
+    world.client.post(url + "/start")
+    assert world.client.post(url + "/control/pause").json()["paused_at"]
+    assert world.client.post(url + "/control/resume").json()["paused_at"] is None
+    assert world.client.post(url + "/control/cancel").status_code == 409
+    assert world.finish(mission)["next_mission"]

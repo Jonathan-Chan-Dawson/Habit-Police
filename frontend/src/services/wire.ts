@@ -14,6 +14,38 @@ import type {
 } from './precinct';
 
 // Only this boundary knows the server's field names. Unrecognized extra fields are safe to ignore.
+export const guidanceSchema = z.object({
+  discovery: z
+    .object({
+      kind: z.enum(['suspect', 'recruit']),
+      habit: z.string().trim().min(1).max(40),
+      name: z.string().trim().min(1).max(30),
+      portrait_key: z.enum([
+        'later',
+        'snooze',
+        'cloud',
+        'scroll',
+        'focus',
+        'books',
+        'riff',
+        'strong',
+      ]),
+      quote: z.string().min(1).max(160),
+      frequency: z.string().min(1).max(100),
+    })
+    .nullish(),
+  findings: z
+    .array(z.object({ label: z.string(), quote: z.string().max(160) }))
+    .max(3)
+    .optional(),
+  steps: z.array(z.string().max(180)).max(6).optional(),
+  reply: z.string().trim().min(1).max(700),
+  question: z.string().max(240).optional(),
+  choices: z.array(z.string().max(48)).max(4).optional(),
+  safety_flag: z.boolean().optional(),
+  goal: z.string().max(400),
+  minutes: z.number().int().min(0).max(240),
+});
 const id = z.uuid();
 const day = z.iso.date();
 const timestamp = z.iso.datetime({ offset: true });
@@ -27,14 +59,9 @@ export const inputSchema = z.object({
     .min(1)
     .max(5000)
     .refine((value) => !value.includes('\0')),
-  mood: z.union([
-    z.literal(0),
-    z.literal(1),
-    z.literal(2),
-    z.literal(3),
-    z.literal(4),
-    z.literal(5),
-  ]),
+  mood: z
+    .union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5)])
+    .nullable(),
   timezone: z.string().refine((zone) => {
     try {
       new Intl.DateTimeFormat('en', { timeZone: zone });
@@ -45,11 +72,13 @@ export const inputSchema = z.object({
   }),
 });
 export const reportSchema = z.object({
+  counts_as_day: z.boolean().optional(),
   id,
   text: z.string(),
   mood: inputSchema.shape.mood,
   response_type: responseType,
   ai_reply: z.string(),
+  evidence_leads: z.array(id).optional(),
   report_date: day,
   safety_flag: z.boolean(),
   created_at: timestamp,
@@ -66,8 +95,12 @@ export const characterSchema = z
     status: z.enum(['investigating', 'contained', 'closed', 'jailbreak', 'active']),
     rank: z.enum(['recruit', 'private', 'corporal', 'sergeant']).nullable(),
     streak: count,
+    practice_days: count.optional(),
+    last_seen: day.nullish(),
+    last_practice: z.string().nullish(),
     clean_days: count,
     created_at: timestamp,
+    archived: z.boolean().optional(),
     portrait_key: z.string().optional(),
   })
   .refine((c) =>
@@ -80,8 +113,8 @@ export const leadSchema = z.object({
   kind,
   evidence_count: count,
   distinct_days: count,
-  first_seen: day,
-  last_seen: day,
+  first_seen: day.nullable(),
+  last_seen: day.nullable(),
   status: z.enum(['tracking', 'ready', 'promoted', 'dismissed']),
 });
 const updateSchema = z.object({
@@ -90,11 +123,26 @@ const updateSchema = z.object({
 });
 export const missionSchema = z.object({
   id,
-  character_id: id,
+  character_id: id.nullable(),
+  plan: z
+    .object({
+      name: z.string(),
+      purpose: z.enum(['Personal', 'Training', 'Countermeasure']),
+      effort: z.enum(['Easy', 'Standard', 'Stretch']),
+      steps: z.array(z.string()),
+      people: z.array(id),
+      when: z.string(),
+      zone: z.string(),
+      resource: z.string(),
+    })
+    .nullish(),
+  paused_at: timestamp.nullish(),
+  cancelled: z.boolean().optional(),
   text: z.string(),
   status: z.enum(['open', 'done']),
   result: z.enum(['worked', 'partly', 'didnt']).nullable(),
-  minutes: z.number().int().positive(),
+  minutes: z.number().int().min(0).max(240),
+  finished_on: day.nullish(),
   started_at: timestamp.nullable(),
   created_at: timestamp,
 });
@@ -146,10 +194,20 @@ export const answerSchema = z.object({
 export const detailSchema = z.object({
   character: characterSchema,
   triggers: z.array(z.string()),
-  evidence: z.array(z.object({ id, quote: z.string(), report_date: day })),
+  evidence: z.array(
+    z.object({
+      id,
+      report_id: id.optional(),
+      quote: z.string(),
+      report_date: day,
+      created_at: timestamp.optional(),
+      timezone: z.string().optional(),
+    }),
+  ),
   missions: z.array(missionSchema),
 });
 export const eventSchema = z.object({
+  gameplay_day: day.nullish(),
   id,
   character_id: id,
   character_name: z.string(),
@@ -203,15 +261,25 @@ function portrait(c: ApiCharacter): Portrait {
 export function mapMember(c: ApiCharacter): Member {
   const common = {
     id: c.id,
+    lastSeen: c.last_seen,
     leadId: c.lead_id,
     name: c.name,
     habit: c.title,
+    archived: c.archived,
     portrait: portrait(c),
     quote: c.description,
     tip: '',
   };
   if (c.kind === 'recruit' && c.rank)
-    return { ...common, kind: 'academy', source: 'server', rank: ranks[c.rank], streak: c.streak };
+    return {
+      ...common,
+      kind: 'academy',
+      source: 'server',
+      rank: ranks[c.rank],
+      streak: c.streak,
+      practiceDays: c.practice_days,
+      lastPractice: c.last_practice ?? undefined,
+    };
   if (c.kind === 'suspect' && c.status !== 'active')
     return { ...common, kind: 'jail', stage: stages[c.status], cleanDays: c.clean_days };
   throw new Error('Invalid character state');
@@ -219,10 +287,14 @@ export function mapMember(c: ApiCharacter): Member {
 export function mapMission(m: ApiMission): Mission {
   return {
     id: m.id,
-    memberId: m.character_id,
+    memberId: m.character_id ?? '',
+    ...(m.plan && { plan: m.plan }),
+    ...(m.paused_at && { pausedAt: m.paused_at }),
+    ...(m.cancelled && { cancelled: true }),
     title: m.text,
     active: m.status === 'open',
     minutes: m.minutes,
+    ...(m.finished_on && { finishedOn: m.finished_on }),
     ...(m.started_at && { startedAt: m.started_at }),
     ...(m.result && { result: m.result }),
   };
@@ -231,6 +303,7 @@ export function mapLead(l: ApiLead): Lead {
   return {
     id: l.id,
     key: l.habit_key,
+    tracking: l.status === 'tracking',
     label: l.label,
     kind: l.kind,
     days: l.distinct_days,
@@ -250,7 +323,16 @@ export function mapDetail(raw: unknown): Dossier & { member: Member } {
   return {
     member: mapMember(d.character),
     triggers: d.triggers,
-    evidence: d.evidence.map((e) => ({ id: e.id, quote: e.quote, day: e.report_date })).reverse(),
+    evidence: d.evidence
+      .map((e) => ({
+        id: e.id,
+        reportId: e.report_id,
+        quote: e.quote,
+        day: e.report_date,
+        at: e.created_at,
+        zone: e.timezone,
+      }))
+      .reverse(),
     missions: d.missions.map(mapMission).reverse(),
   };
 }
@@ -262,11 +344,15 @@ export function mapEvent(e: ApiCaseEvent): CaseEvent {
     closed: 'Case closed',
     jailbreak: 'Jailbreak!',
     rank_up: 'Promoted',
-    mission_done: 'Mission done' + (e.result ? ', ' + outcomes[e.result] : ''),
+    mission_done: e.result ? 'Mission done, ' + outcomes[e.result] : 'Mission done · Unrated',
   };
   return {
     id: e.id,
+    ...(e.event === 'jailbreak' ? { stage: 'Jailbreak' as const } : {}),
     at: e.created_at,
+    ...(e.gameplay_day ? {day:e.gameplay_day}:{}),
+    missionId: e.mission_id ?? undefined,
+    reportId: e.report_id ?? undefined,
     mission: e.event === 'mission_done',
     memberId: e.character_id,
     summary: summaries[e.event],
@@ -276,7 +362,10 @@ export function mapReport(r: ApiReport): Report {
   return {
     id: r.id,
     text: r.text,
+    evidenceLeads: r.evidence_leads,
+    counted: r.counts_as_day,
     createdAt: r.created_at,
+    day: r.report_date,
     mood: r.mood,
     reply: r.ai_reply,
     flagged: r.safety_flag,

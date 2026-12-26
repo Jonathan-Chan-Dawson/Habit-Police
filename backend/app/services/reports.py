@@ -10,6 +10,7 @@ from psycopg import Connection
 
 from app import rules
 from app.ai.client import HabitAI
+from app.ai.evidence import current_observations, explicit_pattern, find_quote, mentions_history
 from app.ai.models import DetectedHabit, MissionOutcome, ReportAnalysis, clean_question
 from app.config import Settings
 from app.db import lock_user, transaction
@@ -44,6 +45,12 @@ def submit_report(
             return saved, True
         payload = _ai_payload(conn, user_id, body, today)
     analysis = ai.analyze_report(payload)
+    if mentions_history(body.text):
+        analysis.habits = current_observations(body.text, analysis.habits)
+        # Mission outcomes lack source quotes. Require an explicit review instead.
+        analysis.mission_results = []
+        if not analysis.habits:
+            analysis.is_report = False
 
     with transaction() as conn:
         lock_user(conn, user_id)
@@ -58,6 +65,62 @@ def submit_report(
         return result, False
 
 
+def log_observation(
+    user_id: UUID,
+    character_id: UUID,
+    today: date,
+    settings: Settings,
+    *,
+    incident: bool,
+    key: str | None = None,
+) -> dict:
+    """A deliberate check-in targets one owned lead without model interpretation."""
+    kind = "suspect" if incident else "recruit"
+    with transaction() as conn:
+        lock_user(conn, user_id)
+        member = next(
+            (
+                c
+                for c in characters.list_for_user(conn, user_id, kind)
+                if c["id"] == character_id and not c["archived"]
+            ),
+            None,
+        )
+        if not member:
+            raise HTTPException(404, "Character not found")
+        label = member["title"]
+        prefix = "Jail sighting" if incident else "Academy practice"
+        body = ReportCreate(text=f"{prefix}: {label}")
+        # A lost acknowledgment may be retried after midnight. Replay before checking the date.
+        operation = f"check:{character_id}:{key}" if key else None
+        saved = _saved(conn, user_id, body, operation)
+        if saved is not None:
+            return saved
+        # A worked training mission can already have earned XP. An actual
+        # observation is still valid. next_streak and practice_dates deduplicate it.
+        if member["last_seen"] and member["last_seen"] >= today:
+            raise HTTPException(409, "Already recorded today")
+        habit = DetectedHabit(
+            habit_key=member["habit_key"],
+            kind="bad" if incident else "good",
+            quote=label,
+            label=label,
+            matches_existing_id=str(member["lead_id"]),
+            confidence=1,
+        )
+        analysis = ReportAnalysis(
+            habits=[habit],
+            reply="Sighting filed. A fresh start is always available."
+            if incident
+            else "Practice logged. Badge polished.",
+            safety_flag=False,
+            response_type="evidence_added",
+        )
+        result = _save_analyzed(conn, user_id, body, analysis, today, settings, operation)
+        reports.save_result(conn, result["report_id"], result)
+        return result
+
+
 def count_report(user_id: UUID, report_id: UUID, ai: HabitAI, settings: Settings) -> dict:
     """The user says a message was a report after all. Read it again and count it for its day."""
     with transaction() as conn:
@@ -69,6 +132,9 @@ def count_report(user_id: UUID, report_id: UUID, ai: HabitAI, settings: Settings
     analysis = ai.analyze_report(payload)
     # The user has the last word, whatever the AI answers.
     analysis.is_report = True
+    if mentions_history(body.text):
+        analysis.habits = current_observations(body.text, analysis.habits)
+        analysis.mission_results = []
 
     with transaction() as conn:
         lock_user(conn, user_id)
@@ -131,6 +197,7 @@ def _ai_payload(
         "open_missions": [
             {"id": m["id"], "character_id": m["character_id"], "text": m["text"]}
             for m in missions.list_for_user(conn, user_id, "open")
+            if m["plan"] is None
         ],
         "recent_reports": reports.recent_for_ai(conn, user_id, exclude=confirmed),
     }
@@ -196,17 +263,30 @@ def _save_analyzed(
     for lead, habit, quote in found.values():
         leads.add_evidence(conn, lead["id"], report["id"], quote)
         refreshed, days = refresh_lead(conn, lead["id"], settings.ready_threshold_days)
+        if (
+            refreshed["status"] == "tracking"
+            and not lead["dismissed_at"]
+            and explicit_pattern(body.text, habit, quote, len(found) == 1)
+        ):
+            refreshed = leads.set_status(conn, lead["id"], "ready")
         days_by_lead[lead["id"]] = {
             "distinct_days": refreshed["distinct_days"],
-            "days_left": max(0, settings.ready_threshold_days - days),
+            "days_left": 0
+            if refreshed["status"] == "ready"
+            else max(0, settings.ready_threshold_days - days),
         }
         if refreshed["status"] == "ready" and lead["status"] != "ready":
             title = "Suspect found!" if habit.kind == "bad" else "Recruit found!"
             newly_ready.append({**refreshed, "announcement": title})
 
     updates = []
-    for character in cast:
+    # A question must not alter streaks, even after a practice gap.
+    for character in cast if counted else ():
         seen = character["lead_id"] in found
+        # Silence about a suspect is neither a setback nor a successful check-in.
+        # A reported mission result is processed separately below.
+        if character["kind"] == "suspect" and not seen:
+            continue
         update = progress.advance(
             conn,
             user_id,
@@ -277,9 +357,13 @@ def _resolve_habits(
         quote = find_quote(text, habit.quote)
         if habit.confidence < settings.min_confidence or not key or quote is None:
             continue
-        lead = by_id.get((habit.matches_existing_id or "").strip().lower())
-        if lead is None or lead["kind"] != habit.kind:
-            lead = by_key.get((key, habit.kind))
+        # A model can repeat the first ID for two different actions. An exact known
+        # key wins over that ID. Keep ID matching for paraphrases of a known habit.
+        lead = by_key.get((key, habit.kind))
+        if lead is None:
+            matched = by_id.get((habit.matches_existing_id or "").strip().lower())
+            if matched and matched["kind"] == habit.kind:
+                lead = matched
         if lead is None:
             lead = leads.insert(
                 conn, user_id, habit_key=key, label=habit.label, kind=habit.kind, day=today
@@ -315,7 +399,8 @@ def _finish_missions(
     done, updates = [], []
     for outcome in outcomes:
         mission = open_missions.pop(outcome.mission_id.strip().lower(), None)
-        if mission is None:
+        # Custom missions require explicit feedback, never inferred credit.
+        if mission is None or mission["plan"] is not None:
             continue
         finished, changed = mission_service.finish(
             conn, user_id, mission, outcome.result, today, settings, report_id
@@ -340,18 +425,3 @@ def _result(report: dict, habits: list, newly_ready: list, updates: list, done: 
 
 def normalize_key(key: str) -> str:
     return re.sub(r"[\W_]+", "_", key.casefold()).strip("_")
-
-
-def find_quote(text: str, quote: str) -> str | None:
-    """Return the report's own words matching `quote`, or None if the AI made them up.
-
-    Differences in case, spacing and curly quotes are tolerated.
-    """
-    words = quote.strip(' \t\r\n"“”.…').split()
-    if not words:
-        return None
-    pattern = r"\s+".join(re.escape(word) for word in words)
-    pattern = re.sub("['‘’]", "['‘’]", pattern)
-    pattern = re.sub('["“”]', '["“”]', pattern)
-    match = re.search(pattern, text, re.IGNORECASE)
-    return match.group(0) if match else None

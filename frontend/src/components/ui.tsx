@@ -1,11 +1,15 @@
-import { router } from 'expo-router';
-import { type ReactNode } from 'react';
+import { router, useLocalSearchParams } from 'expo-router';
+import { type ReactNode, useId } from 'react';
+import { Image } from 'expo-image';
+import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import {
   useWindowDimensions,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   View,
   type PressableProps,
@@ -35,12 +39,16 @@ export function Label({
 }
 export function Button({
   style,
+  onPress,
+  silent = false,
   ...props
-}: Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle> }) {
+}: Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle>; silent?: boolean }) {
+  const { withClick } = useSession();
   return (
     <Pressable
       accessibilityRole="button"
       {...props}
+      onPress={silent || !onPress ? onPress : (event) => withClick(() => onPress(event))}
       style={({ pressed }) => [
         { minHeight: 44, justifyContent: 'center' },
         style,
@@ -49,23 +57,150 @@ export function Button({
     />
   );
 }
+export function ConfirmDialog({
+  title,
+  detail,
+  action,
+  cancel = 'Cancel',
+  icon = 'trash',
+  onCancel,
+  onConfirm,
+  disabled = false,
+}: {
+  title: string;
+  detail: string;
+  action: string;
+  cancel?: string;
+  icon?: 'check' | 'trash' | 'close' | 'settings' | 'history';
+  onCancel: () => void;
+  onConfirm: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Modal transparent onRequestClose={onCancel}>
+      <View style={[center, { flex: 1, backgroundColor: '#060d1bc9', padding: 20 }]}>
+        <Pressable
+          accessible={false}
+          focusable={false}
+          style={{ position: 'absolute', inset: 0 }}
+          onPress={onCancel}
+        />
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          style={{
+            flexGrow: 0,
+            width: '100%',
+            maxWidth: 370,
+            borderRadius: 22,
+            backgroundColor: '#22334f',
+            borderWidth: 1,
+            borderColor: '#405371',
+          }}
+          contentContainerStyle={{ padding: 20, gap: 14 }}
+        >
+          <Label accessibilityRole="header" size={20} weight="heavy">
+            {title}
+          </Label>
+          <Label color={colors.muted}>{detail}</Label>
+          <Button
+            style={[center, { backgroundColor: colors.blue, borderRadius: 14 }]}
+            onPress={onCancel}
+          >
+            <Label color={colors.ink} weight="heavy">
+              {cancel}
+            </Label>
+          </Button>
+          <Button
+            disabled={disabled}
+            style={[
+              row,
+              center,
+              {
+                backgroundColor: icon === 'check' ? '#76e2bc24' : '#ff76651c',
+                borderRadius: 14,
+                opacity: disabled ? 0.5 : 1,
+              },
+            ]}
+            onPress={onConfirm}
+          >
+            <Icon name={icon} size={19} color={icon === 'check' ? '#76e2bc' : '#ffaaa6'} />
+            <Label color={icon === 'check' ? '#76e2bc' : '#ffaaa6'} weight="heavy">
+              {action}
+            </Label>
+          </Button>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+// Tall artwork keeps the corridor and courtyard edges in frame on phones.
+export const departmentArt = {
+  jail: {
+    tall: require('@/assets/images/departments/jail-mobile.webp'),
+    square: require('@/assets/images/departments/jail.webp'),
+  },
+  academy: {
+    tall: require('@/assets/images/departments/academy-mobile.webp'),
+    square: require('@/assets/images/departments/academy.webp'),
+  },
+};
+
+function DepartmentScene({ area, profile }: { area: Exclude<Area, 'hq'>; profile: boolean }) {
+  const { width, height } = useWindowDimensions();
+  const id = 'department' + useId().replace(/[^a-zA-Z0-9]/g, '');
+  const portrait = height > width * 1.3;
+  const bg = palette[area].bg;
+  return (
+    <View
+      pointerEvents="none"
+      accessible={false}
+      style={StyleSheet.absoluteFill}
+    >
+      <Image
+        source={departmentArt[area][portrait ? 'tall' : 'square']}
+        contentFit="cover"
+        contentPosition="center"
+        style={[StyleSheet.absoluteFill, { opacity: profile ? 0.23 : area === 'jail' ? 0.72 : 0.59 }]}
+      />
+      <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+        <Defs>
+          <LinearGradient id={id} x1="0%" y1="0%" x2="0%" y2="100%">
+            <Stop offset={0} stopColor={bg} stopOpacity={0.84} />
+            <Stop offset={0.24} stopColor={bg} stopOpacity={0.04} />
+            <Stop offset={0.6} stopColor={bg} stopOpacity={portrait ? 0.24 : 0.12} />
+            <Stop offset={1} stopColor={bg} stopOpacity={portrait ? 0.35 : 0.72} />
+          </LinearGradient>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
+
 export function Screen({
   title,
   area = 'hq',
   back = false,
   scrollRef,
+  backdrop,
   children,
   ...scroll
 }: {
   title: string;
   area?: Area;
   back?: boolean;
+  backdrop?: ReactNode;
   scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>;
   children: ReactNode;
 } & ScrollViewProps) {
-  const { missionCount, setPanel, error, data, reload, motion } = useSession();
+  const { fromHistory } = useLocalSearchParams();
+  const { missionCount, setPanel, playtest, testDays, error, data, reload, motion, cue, preferences } =
+    useSession();
   const { width, fontScale } = useWindowDimensions();
+  // Static web previews have no viewport yet. Keep the loading header identical on first paint.
   const showLabel =
+    !!data &&
     Math.min(width, column.maxWidth) >=
       (title.length > 12 ? 450 : missionCount ? 410 : 384) * Math.max(1, fontScale) &&
     missionCount < 100;
@@ -75,6 +210,9 @@ export function Screen({
       edges={back ? ['top', 'bottom', 'left', 'right'] : ['top', 'left', 'right']}
       style={{ flex: 1, backgroundColor: theme.bg }}
     >
+      {!error && !!data && (backdrop ?? (
+        area !== 'hq' && preferences[`${area}Background`] && <DepartmentScene area={area} profile={back} />
+      ))}
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[column, { flex: 1 }]}
@@ -82,13 +220,29 @@ export function Screen({
         <View style={[row, { paddingHorizontal: 10, paddingVertical: 9 }]}>
           <Button
             accessibilityLabel={back ? 'Back' : 'Open menu'}
-            onPress={() =>
-              back ? (router.canGoBack() ? router.back() : router.replace('/')) : setPanel('Menu')
-            }
+            onPress={() => {
+              cue(back ? 'exit' : 'header');
+              if (!back) return setPanel('Menu');
+              if (router.canGoBack()) router.back();
+              else router.replace('/');
+              if (fromHistory === '1') setPanel('Case History');
+            }}
             style={[center, { width: 44 }]}
           >
             <Icon name={back ? 'back' : 'menu'} size={25} />
           </Button>
+          {playtest && back && (
+            <Button
+              accessibilityLabel="Dev tools"
+              style={[center, { width: 44 }]}
+              onPress={() => {
+                cue('header');
+                setPanel('Dev tools');
+              }}
+            >
+              <Icon name="calendar" size={20} color={testDays ? colors.gold : colors.blue} />
+            </Button>
+          )}
           <Label
             accessibilityRole="header"
             size={22}
@@ -96,7 +250,7 @@ export function Screen({
             style={{
               textAlign: 'center',
               flex: 1,
-              marginLeft: showLabel ? (missionCount ? 70 : 56) : 0,
+              marginLeft: showLabel && !(playtest && back) ? (missionCount ? 70 : 56) : 0,
             }}
           >
             {title}
@@ -110,7 +264,10 @@ export function Screen({
             ]}
             disabled={!data}
             accessibilityLabel={`Dispatch, ${missionCount} open mission${missionCount === 1 ? '' : 's'}`}
-            onPress={() => setPanel('Missions')}
+            onPress={() => {
+              cue('header');
+              setPanel('Missions');
+            }}
           >
             <Icon name="missions" size={showLabel ? 18 : 24} color={theme.accent} />
             {showLabel && (
@@ -199,23 +356,33 @@ export function Screen({
 }
 
 export function Segments<T extends string>({
+  silent = false,
   items,
   current,
   onChange,
   area = 'hq',
 }: {
   items: readonly T[];
+  silent?: boolean;
   current: T;
   onChange: (value: T) => void;
   area?: Area;
 }) {
   const theme = palette[area];
   return (
-    <View style={{ flexDirection: 'row', backgroundColor: '#0003', padding: 4, borderRadius: 16 }}>
+    <View
+      style={{
+        flexDirection: 'row',
+        backgroundColor: area === 'hq' ? '#0003' : '#08151da6',
+        padding: 4,
+        borderRadius: 16,
+      }}
+    >
       {items.map((item) => (
         <Button
           key={item}
           accessibilityState={{ selected: item === current }}
+          silent={silent}
           onPress={() => onChange(item)}
           style={[
             center,
@@ -252,9 +419,12 @@ export function ListLink({
   return (
     <Button
       onPress={onPress}
-      style={[row, { minHeight: 58, borderBottomWidth: 1, borderColor: colors.line }]}
+      style={[row, { minHeight: 58, gap: 12, marginVertical: 3, paddingHorizontal: 12,
+        borderRadius: 15, backgroundColor: '#243650' }]}
     >
-      {icon}
+      <View style={[center, { backgroundColor: colors.ink, borderRadius: 11, width: 36, height: 36 }]}>
+        {icon}
+      </View>
       <Label weight="bold" style={{ flex: 1 }}>
         {title}
       </Label>

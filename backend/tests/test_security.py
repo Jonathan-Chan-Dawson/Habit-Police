@@ -115,3 +115,51 @@ def test_row_level_security(world, conn, make_user):
         with pytest.raises(psycopg.errors.InsufficientPrivilege), conn.transaction():
             conn.execute("set local role authenticated")
             conn.execute(f"delete from {table}")
+
+
+def test_two_authenticated_shifts_survive_reconnect(world, database_url, make_user):
+    """Exercise the consumer API with local signed sessions and a real database."""
+    from app import db
+
+    del app.dependency_overrides[auth.current_user_id]
+    app.dependency_overrides[get_settings] = lambda: Settings(
+        _env_file=None, dev_mode=False, supabase_url=URL, supabase_jwt_secret=SECRET
+    )
+    owner = {"Authorization": "Bearer " + token(sub=str(world.user_id))}
+    other = {"Authorization": "Bearer " + token(sub=str(make_user()))}
+    client = world.client
+    client.headers.update(owner)
+    recruit = client.post("/characters", json={"kind": "recruit", "habit": "Reading"}).json()
+    suspect = client.post("/characters", json={"kind": "suspect", "habit": "Scrolling"}).json()
+    practice = "/reports/practice/" + recruit["id"]
+    incident = "/reports/incident/" + suspect["id"]
+    for action in [practice, incident]:
+        assert client.post(action).status_code == 200
+        assert client.post(action, headers=other).status_code == 404
+    mission = client.post(
+        "/missions",
+        headers={"Idempotency-Key": "two-sessions"},
+        json={
+            "text": "Read a page",
+            "minutes": 2,
+            "plan": {"people": [recruit["id"]]},
+            "start": True,
+        },
+    ).json()
+    world.finish(mission)
+    path = "/characters/" + recruit["id"]
+    assert client.post(path + "/archive").json()["archived"]
+    db.close_pool()
+    db.open_pool(database_url)
+    fresh = TestClient(app, headers=other)
+    for route in ("/reports", "/missions", "/jail", "/academy", "/events"):
+        assert fresh.get(route).json() == []
+    fresh.headers.update(owner)
+    assert fresh.get("/academy").json()[0]["archived"]
+    restored = fresh.post(path + "/restore").json()
+    assert not restored["archived"]
+    assert restored["practice_days"] == 1
+    assert restored["last_seen"] == restored["last_practice"] == "2026-12-01"
+    assert fresh.get(path).json()["practice_days"] == 1
+    assert len(fresh.get("/reports").json()) == 2
+    assert fresh.get("/missions").json()[0]["result"] == "worked"

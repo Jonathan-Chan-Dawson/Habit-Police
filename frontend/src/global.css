@@ -7,3 +7,34 @@
   --font-rounded: 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Meiryo, 'MS PGothic', sans-serif;
   --font-serif: Georgia, 'Times New Roman', serif;
 }
+
+/* HQ exchanges scroll outside dialogs. Respect individually hidden scrollbars. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #6484ae transparent;
+}
+textarea { color-scheme: dark; }
+/* Keep keyboard focus on the whole paper field instead of boxing in wrapped lines. */
+#mission-objective:focus-within { box-shadow: inset 0 0 0 3px #b76316; }
+#mission-objective:focus-within textarea { outline: none; }
+[role="button"]:focus-visible, [role="checkbox"]:focus-visible, [role="tab"]:focus-visible, [role="radio"]:focus-visible {
+  outline: 2px solid #ffcc65;
+  outline-offset: -2px;
+}
+
+/* The two-line wordmark stays selectable and scales with the illustrated stage. */
+#title-habit, #title-police {
+  overflow: visible;
+  paint-order: stroke fill;
+  -webkit-text-stroke: .105em #081937;
+  text-shadow: 0 .065em #3764ac, 0 .105em #071735, 0 .14em .15em #061039;
+  pointer-events: none;
+}
+#title-police { text-shadow: 0 .065em #d46616, 0 .105em #071735, 0 .14em .15em #061039; }
+@media (prefers-reduced-motion: no-preference) {
+  #precinct-bean { animation: precinct-arrive .55s ease-out; }
+  @keyframes precinct-arrive {
+    from { transform: translateY(18px) scale(.88); }
+    65% { transform: translateY(-4px) scale(1.025); }
+  }
+}

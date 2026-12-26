@@ -1,181 +1,140 @@
-import { ComposerPanel } from './composer';
-import { AnswerCard } from './conversation';
-import { CasePortrait } from './cases/identity';
+import { useEffect, useState } from 'react';
+import { SoundControls } from './settings/personal';
+import { DepartmentPreview } from './hq/headquarters';
+import { ContextPicker, ComposerPanel } from './hq/composer';
+import { Dispatch, DispatchTabs } from './dispatch/dispatch';
 import { router } from 'expo-router';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import {
+  useWindowDimensions,
+  KeyboardAvoidingView,
+  Platform,
+  Modal,
+  Pressable,
+  ScrollView,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/art/symbols';
-import { Reply, ReportHistory } from './reports';
-import { Button, Label, ListLink, Segments, row, center } from '@/components/ui';
-import { colors, column } from '@/constants/precinct';
-import { sections, useSession } from './session';
-import { VisitorAccess } from './visitor-access';
-import { useActiveJailMissions } from './jail/mission-state';
-import { LeadCard, Reveal } from './cases/lead-card';
-import { MissionCard, MissionOutcome, resultLabel } from './cases/mission-card';
+import { SeasonScene } from '@/components/art/season-scene';
 
-function Dispatch() {
-  const jailMissions = useActiveJailMissions();
-  const { panel, setPanel, data, active, connected, caseLog, outcome } = useSession();
-  const done = data?.missions.filter((m) => !m.active && m.id !== outcome?.id) ?? [];
-  if (!data) return <Label>Reconnect to load reports.</Label>;
-  if (!panel) return null;
-  return (
-    <View style={{ gap: 16 }}>
-      {panel === 'Missions' && <MissionOutcome />}
-      {panel === 'Missions' &&
-        data.leads.map((lead) => (
-          <LeadCard key={lead.id} lead={lead} onOpen={() => setPanel(undefined)} />
-        ))}
-      {panel === 'Missions' &&
-        (active.length || (!connected && jailMissions.length) ? (
-          <View style={{ gap: 12 }}>
-            {[...active]
-              .sort(
-                (a, b) =>
-                  Number(b.memberId === outcome?.memberId) -
-                    Number(a.memberId === outcome?.memberId) ||
-                  Number(!!b.startedAt) - Number(!!a.startedAt),
-              )
-              .map((m) => (
-                <MissionCard key={m.id} mission={m} />
-              ))}
-            {!connected &&
-              jailMissions.map((m) => {
-                const suspect = data.members.find((member) => member.id === m.caseId);
-                return (
-                  <ListLink
-                    key={m.id}
-                    title={`${m.title} · ${suspect?.name ?? 'Jail case'}`}
-                    icon={<Icon name="jail" color={colors.gold} />}
-                    onPress={() => {
-                      setPanel(undefined);
-                      router.push({
-                        pathname: '/character',
-                        params: { id: m.caseId, tab: 'missions' },
-                      });
-                    }}
-                  />
-                );
-              })}
-          </View>
-        ) : data.leads.length || done.length || outcome ? null : (
-          <View style={[center, { gap: 8, paddingVertical: 30 }]}>
-            <Icon name="missions" size={54} color={colors.blue} />
-            <Label size={20} weight="heavy">
-              No active missions
-            </Label>
-            <Label color={colors.muted} style={{ textAlign: 'center' }}>
-              {connected
-                ? 'Review discoveries from your HQ reports to unlock missions.'
-                : 'Try “I kept scrolling” at HQ or visit Missions in a Jail case.'}
-            </Label>
-          </View>
-        ))}
-      {panel === 'Missions' && !!done.length && (
-        <View style={{ gap: 6 }}>
-          <Label weight="heavy" size={18}>
-            Completed missions
-          </Label>
-          {done.map((m) => (
-            <Button
-              key={m.id}
-              style={{
-                paddingVertical: 10,
-                gap: 4,
-                borderBottomWidth: 1,
-                borderColor: colors.line,
-              }}
-              onPress={() => {
-                setPanel(undefined);
-                router.push({
-                  pathname: '/character',
-                  params: { id: m.memberId, tab: 'missions' },
-                });
-              }}
-            >
-              <Label
-                weight="heavy"
-                color={m.result === 'worked' ? '#76e2bc' : colors.gold}
-                size={13}
-              >
-                {data.members.find((c) => c.id === m.memberId)?.name} · {resultLabel(m.result)}
-              </Label>
-              <Label>{m.title}</Label>
-            </Button>
-          ))}
-        </View>
-      )}
-      {panel === 'Police Report' && <ReportHistory />}
-      {panel === 'Case History' && (
-        <>
-          <Label color={colors.muted} size={14}>
-            {connected ? 'Case log · Latest events' : 'Demo case log'}
-          </Label>
-          {caseLog.map((event) => {
-            const m = data.members.find((item) => item.id === event.memberId);
-            if (!m) return null;
-            return (
-              <Button
-                key={event.id}
-                style={[row, { gap: 14 }]}
-                onPress={() => {
-                  setPanel(undefined);
-                  router.push({
-                    pathname: '/character',
-                    params: { id: m.id, tab: event.mission ? 'missions' : 'overview' },
-                  });
-                }}
-              >
-                <View style={{ overflow: 'hidden', borderRadius: 12 }}>
-                  <CasePortrait member={m} size={52} />
-                </View>
-                <View style={{ flex: 1, gap: 3 }}>
-                  <Label weight="heavy">{m.name}</Label>
-                  <Label color={colors.muted} size={14}>
-                    {event.summary}
-                    {event.at
-                      ? ' · ' +
-                        new Date(event.at).toLocaleDateString(undefined, {
-                          month: 'short',
-                          day: 'numeric',
-                        })
-                      : ''}
-                  </Label>
-                </View>
-                <Icon name="right" size={15} color={colors.gold} />
-              </Button>
-            );
-          })}
-          {!caseLog.length && <Label>No cases yet.</Label>}
-        </>
-      )}
-    </View>
-  );
-}
+import { Button, Label, ListLink, row, center } from '@/components/ui';
+import { colors, column } from '@/constants/precinct';
+import { useSession } from './session';
+import { VisitorAccess } from './settings/visitor-access';
+import { MissionCard } from './missions/mission-card';
+import { MissionEditor } from './missions/mission-editor';
+
 export function Panels() {
-  const { panel, setPanel, motion, visitorAvailable, reveal } = useSession();
+  const {
+    panel: currentPanel,
+    detective,
+    modeLabel,
+    preferences,
+    preferencesReady,
+    prefer,
+    choosingStyle: picker,
+    setChoosingStyle,
+    cue,
+    setPanel,
+    picking,
+    setPicking,
+    editor,
+    setEditor,
+    setDiscard,
+    motion,
+    visitorAvailable,
+    playtest,
+    setTestDays,
+    selected,
+  } = useSession();
+  // Keep the local-only component out of release bundles.
+  const tools =
+    __DEV__ && process.env.EXPO_PUBLIC_PLAYTEST === '1' && playtest
+      ? // eslint-disable-next-line @typescript-eslint/no-require-imports
+        (require('./settings/dev-tools') as typeof import('./settings/dev-tools'))
+      : null;
+  const DevTools = tools?.DevTools;
+  // Restore the server's test day even when the first screen after reload is Academy.
+  useEffect(() => tools?.syncClock({ offset: 0 }, setTestDays), [tools, setTestDays]);
   const { bottom, top } = useSafeAreaInsets();
-  const close = () => setPanel(undefined);
-  if (!panel) return null;
-  const composer =
-    panel === 'Ask Bean' ||
-    panel === 'Reference' ||
-    panel === 'Add reference' ||
-    panel === 'Review send';
-  const menu = panel === 'Menu',
-    reaction = panel === 'Reaction' || panel === 'Discovery' || panel === 'Answer';
+  const panel = picker ? 'Chat style' : currentPanel;
+  const [immersive, focus] = useState(false);
+  const [sound, showSound] = useState(false);
+  const mission = panel === 'Mission';
+  // Keep the detective’s preferred view when reopening a running mission.
+  const fullscreen = mission && immersive;
+  const editing = panel === 'Mission editor';
+  function close() {
+    cue('exit');
+    if (mission && sound) return showSound(false);
+    if (picker) return setChoosingStyle(false);
+    if (!editing) return setPanel(undefined);
+    if (picking) return setPicking(false);
+    if (
+      editor &&
+      !editor.id &&
+      !editor.objective.trim() &&
+      !editor.people.length &&
+      !editor.steps.length &&
+      !editor.name &&
+      !editor.resource &&
+      !editor.when &&
+      !editor.minutes &&
+      editor.effort === 'Standard' &&
+      editor.purpose === 'Personal'
+    ) {
+      setEditor(undefined);
+      setPanel('Missions');
+      return;
+    }
+    setDiscard(true);
+  }
+  const { width, height } = useWindowDimensions();
+  const gutter = width < 370 ? 6 : 12;
+
+  if (
+    !panel ||
+    panel === 'Discovery' ||
+    panel === 'Officer Hotline' ||
+    panel === 'Conversation' ||
+    panel === 'Bean chat' ||
+    panel === 'Reaction'
+  )
+    return null;
+  const composer = picker || panel === 'Review send';
+  const menu = panel === 'Menu';
+  const dispatch = panel === 'Missions' || panel === 'Case History' || panel === 'Police Report';
+  const title =
+    mission && sound
+      ? 'Sound & music'
+      : editing && picking
+        ? 'Choose your team'
+        : dispatch
+          ? 'Dispatch'
+          : panel === 'Review send'
+            ? 'Review report'
+            : panel === 'Context'
+              ? 'Attach context'
+              : panel;
+  const full = dispatch || panel === 'Context';
+  // Keep the mission flow anchored as people switch between the list, editor and timer.
+  const sheet = width < 600 && !fullscreen && (dispatch || mission || editing);
   return (
     <Modal transparent animationType={motion ? 'fade' : 'none'} onRequestClose={close}>
-      <View
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{
           flex: 1,
-          justifyContent: 'flex-end',
-          paddingTop: top + 20,
-          backgroundColor: '#070d19ae',
+          justifyContent: sheet ? 'flex-end' : 'center',
+          paddingTop: fullscreen ? 0 : top + 12,
+          paddingBottom: fullscreen || sheet ? 0 : bottom + 12,
+          paddingHorizontal: fullscreen || sheet ? 0 : gutter,
+          backgroundColor: '#060d1bc9',
         }}
       >
         <Pressable
+          accessible={false}
+          focusable={false}
           accessibilityLabel="Dismiss"
           onPress={close}
           style={{ position: 'absolute', inset: 0 }}
@@ -185,81 +144,243 @@ export function Panels() {
             column,
             {
               backgroundColor: '#1d2c44',
-              borderTopLeftRadius: 26,
-              borderTopRightRadius: 26,
+              borderWidth: 1,
+              borderColor: '#344962',
+              maxWidth: sheet ? '100%' : picker ? 410 : full || mission || editing ? 590 : 440,
+              borderRadius: 24,
+              ...(sheet && {
+                borderBottomLeftRadius: 0,
+                borderBottomRightRadius: 0,
+                borderBottomWidth: 0,
+              }),
+              height: full
+                ? sheet
+                  ? Math.min(height * 0.9, height - top - 12)
+                  : Math.min(730, height * 0.9, height - top - bottom - 24)
+                : undefined,
               maxHeight: '100%',
-              padding: 20,
-              paddingBottom: bottom + 22,
+              paddingHorizontal: width < 370 ? 10 : width < 480 ? 14 : 18,
+              paddingTop: 10,
+              paddingBottom: fullscreen || sheet ? bottom + 14 : 14,
+              ...(fullscreen
+                ? {
+                    height: '100%',
+                    maxWidth: '100%',
+                    paddingTop: top + 12,
+                    borderRadius: 0,
+                    borderTopLeftRadius: 0,
+                    borderTopRightRadius: 0,
+                    backgroundColor: '#152338',
+                  }
+                : {}),
             },
           ]}
         >
-          <View style={[row, { justifyContent: 'space-between', marginBottom: 12 }]}>
-            <Label weight="heavy" size={21}>
-              {menu
-                ? 'Menu'
-                : reaction
-                  ? 'Officer Bean'
-                  : composer || panel === 'Demo & AI'
-                    ? panel
-                    : 'Dispatch'}
-            </Label>
-            <Button style={[center, { width: 44 }]} onPress={close} accessibilityLabel="Close">
-              <Icon name="close" />
+          <View
+            style={[
+              row,
+              {
+                justifyContent: 'space-between',
+                marginBottom: picker || dispatch ? 6 : 12,
+                paddingLeft: picker ? 8 : 0,
+              },
+            ]}
+          >
+            <View style={[row, { flex: 1 }]}>
+              <Icon
+                name={
+                  panel === 'Dev tools'
+                    ? 'calendar'
+                    : dispatch || editing || panel === 'Mission'
+                      ? 'missions'
+                      : panel === 'Context'
+                        ? 'clip'
+                        : panel === 'Jail'
+                          ? 'jail'
+                          : panel === 'Academy'
+                            ? 'academy'
+                            : menu
+                              ? 'hq'
+                              : panel === 'Demo & AI'
+                                ? 'info'
+                                : 'ask'
+                }
+                color={colors.blue}
+              />
+              <Label weight="heavy" size={21} style={{ flex: 1 }}>
+                {title}
+              </Label>
+            </View>
+
+            {mission && !sound && (
+              <>
+                <Button
+                  accessibilityLabel="Mission sound settings"
+                  onPress={() => showSound(true)}
+                  style={[center, { width: 44 }]}
+                >
+                  <Icon name="sound" color={colors.blue} size={21} />
+                </Button>
+                <Button
+                  accessibilityLabel={fullscreen ? 'Exit full screen' : 'Full screen'}
+                  onPress={() => focus(!immersive)}
+                  style={[center, { width: 44 }]}
+                >
+                  <Icon name={fullscreen ? 'shrink' : 'enlarge'} color={colors.blue} size={20} />
+                </Button>
+              </>
+            )}
+            <Button
+              style={[center, { width: 44, backgroundColor: '#ff73851c', borderRadius: 22 }]}
+              onPress={close}
+              accessibilityLabel="Close"
+              accessibilityHint={
+                sound
+                  ? 'Return to mission'
+                  : panel === 'Mission'
+                    ? 'Close the workspace without stopping the mission'
+                    : undefined
+              }
+            >
+              <Icon name="close" color="#ff9aa9" />
             </Button>
           </View>
-          {!composer && !menu && !reaction && panel !== 'Demo & AI' && (
+          {dispatch && (
             <View style={{ marginBottom: 12 }}>
-              <Segments items={sections} current={panel} onChange={setPanel} />
+              <DispatchTabs />
             </View>
           )}
-          <ScrollView key={panel} keyboardShouldPersistTaps="handled">
-            {composer ? (
-              <ComposerPanel />
-            ) : menu ? (
-              <>
-                {visitorAvailable && (
+          {panel === 'Context' || (editing && picking) ? (
+            <ContextPicker />
+          ) : editing ? (
+            <MissionEditor />
+          ) : (
+            <ScrollView
+              key={panel}
+              showsVerticalScrollIndicator={!dispatch}
+              keyboardShouldPersistTaps="handled"
+            >
+              {panel === 'Mission' ? (
+                <View style={{ gap: 10, width: '100%', maxWidth: 550, alignSelf: 'center' }}>
+                  {sound && (
+                    <>
+                      <SoundControls />
+                      <Button
+                        style={[center, { backgroundColor: '#2b4161', borderRadius: 15 }]}
+                        onPress={() => showSound(false)}
+                      >
+                        <Label color={colors.blue} weight="heavy">
+                          Back to mission
+                        </Label>
+                      </Button>
+                    </>
+                  )}
+                  <View style={{ display: sound ? 'none' : 'flex', gap: 6 }}>
+                    {selected ? (
+                      <MissionCard
+                        key={selected.id}
+                        mission={selected}
+                        workspace
+                        fullscreen={fullscreen}
+                      />
+                    ) : (
+                      <Label>Mission unavailable</Label>
+                    )}
+                    <Button style={[row, center]} onPress={() => setPanel('Missions')}>
+                      <Icon name="missions" color={colors.blue} size={18} />
+                      <Label color={colors.blue} weight="bold">
+                        All missions
+                      </Label>
+                    </Button>
+                  </View>
+                </View>
+              ) : panel === 'Jail' || panel === 'Academy' ? (
+                <DepartmentPreview kind={panel === 'Jail' ? 'jail' : 'academy'} />
+              ) : composer ? (
+                <ComposerPanel />
+              ) : DevTools && panel === 'Dev tools' ? (
+                <DevTools />
+              ) : menu ? (
+                <>
+                  <Button
+                    accessibilityLabel="Profile"
+                    onPress={() => {
+                      close();
+                      router.push('/profile');
+                    }}
+                    style={[row, { backgroundColor: '#ffedce', padding: 14, borderRadius: 16, gap: 12, marginBottom: 8 }]}
+                  >
+                    <View style={[center, { backgroundColor: colors.ink, width: 54, height: 54, borderRadius: 27 }]}>
+                      <Icon name="hq" size={34} color={colors.gold} />
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Label color="#804516" size={12} weight="heavy">{width < 370 ? 'Profile' : 'Profile · ' + modeLabel}</Label>
+                      <Label color={colors.ink} size={19} weight="heavy">{detective}</Label>
+                    </View>
+                    <Icon name="right" size={18} color={colors.ink} />
+                  </Button>
+                  {DevTools && (
+                    <ListLink
+                      icon={<Icon name="calendar" color={colors.gold} />}
+                      title="Dev tools"
+                      onPress={() => setPanel('Dev tools')}
+                    />
+                  )}
+                  {visitorAvailable && (
+                    <ListLink
+                      icon={<Icon name="info" color={colors.blue} />}
+                      title="Demo & AI"
+                      onPress={() => setPanel('Demo & AI')}
+                    />
+                  )}
                   <ListLink
-                    icon={<Icon name="info" color={colors.blue} />}
-                    title="Demo & AI"
-                    onPress={() => setPanel('Demo & AI')}
+                    icon={<Icon name="missions" color={colors.blue} />}
+                    title="Dispatch"
+                    onPress={() => setPanel('Missions')}
                   />
-                )}
-                <ListLink
-                  icon={<Icon name="profile" color={colors.gold} />}
-                  title="Profile"
-                  onPress={() => {
-                    close();
-                    router.push('/profile');
-                  }}
-                />
-                <ListLink
-                  icon={<Icon name="missions" color={colors.blue} />}
-                  title="Dispatch"
-                  onPress={() => setPanel('Missions')}
-                />
-                <ListLink
-                  icon={<Icon name="settings" />}
-                  title="Settings"
-                  onPress={() => {
-                    close();
-                    router.push('/settings');
-                  }}
-                />
-              </>
-            ) : panel === 'Demo & AI' ? (
-              <VisitorAccess />
-            ) : panel === 'Discovery' && reveal ? (
-              <Reveal member={reveal} onOpen={close} />
-            ) : panel === 'Answer' ? (
-              <AnswerCard />
-            ) : reaction ? (
-              <Reply />
-            ) : (
-              <Dispatch />
-            )}
-          </ScrollView>
+                  <ListLink
+                    icon={<Icon name="settings" />}
+                    title="Settings"
+                    onPress={() => {
+                      close();
+                      router.push('/settings');
+                    }}
+                  />
+                  {preferencesReady && !preferences.backgroundHintDismissed && (
+                    <View style={[row, { overflow: 'hidden', borderRadius: 16, marginTop: 8, backgroundColor: '#101c30' }]}>
+                      <SeasonScene season="Off" height={88} motion={false} />
+                      <View style={{ position: 'absolute', inset: 0, backgroundColor: '#08152999' }} />
+                      <Button
+                        accessibilityLabel="Try the new backgrounds"
+                        style={{ flex: 1, padding: 12, gap: 3 }}
+                        onPress={() => {
+                          prefer({ backgroundHintDismissed: true });
+                          close();
+                          router.push('/settings');
+                        }}
+                      >
+                        <Label color={colors.gold} size={12} weight="heavy">HQ · JAIL · ACADEMY</Label>
+                        <Label weight="heavy">Try the new backgrounds ›</Label>
+                      </Button>
+                      <Button
+                        accessibilityLabel="Dismiss background tip"
+                        style={[center, { width: 44 }]}
+                        onPress={() => prefer({ backgroundHintDismissed: true })}
+                      >
+                        <Icon name="close" size={18} />
+                      </Button>
+                    </View>
+                  )}
+                </>
+              ) : panel === 'Demo & AI' ? (
+                <VisitorAccess />
+              ) : (
+                <Dispatch />
+              )}
+            </ScrollView>
+          )}
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 }

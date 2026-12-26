@@ -30,3 +30,18 @@ def test_stats_reflect_reports_characters_and_missions(world):
     assert body["missions_worked"] == 1
     assert body["missions_didnt"] == 1
     assert body["mission_success_rate"] == 0.5
+
+
+def test_questions_cancellations_and_skips_are_not_negative_feedback(world):
+    world.report(text="How do I begin?", is_report=False)
+    for action in ("skip", "cancel"):
+        plan = world.client.post(
+            "/missions",
+            json={"text": action, "minutes": 0, "plan": {}, "start": True},
+            headers={"Idempotency-Key": action},
+        ).json()
+        assert world.client.post(f"/missions/{plan['id']}/control/{action}").status_code == 200
+    body = world.client.get("/stats").json()
+    assert body["total_reports"] == 0
+    assert body["missions_done"] == 1
+    assert body["mission_success_rate"] is None

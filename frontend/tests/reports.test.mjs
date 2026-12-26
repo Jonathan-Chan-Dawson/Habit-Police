@@ -1,12 +1,29 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { reportLabel } from '../src/services/precinct.ts';
 import { connectedService, Unconfirmed, explain } from '../src/services/connected.ts';
 import { ApiError, NetworkError } from '../src/services/api.ts';
+import { pickScene, rememberOpening, nextOpening } from '../src/features/hq/opening.ts';
 import { demo } from '../src/services/demo.ts';
 import { userToken } from '../src/services/auth.ts';
-import { mapResult } from '../src/services/wire.ts';
+import { leadSchema, mapResult } from '../src/services/wire.ts';
 import storage from '@react-native-async-storage/async-storage';
-import { defaults, loadPreferences, savePreferences } from '../src/services/preferences.ts';
+import { currentSeason, defaults, loadPreferences, savePreferences, readChat, writeChat } from '../src/services/preferences.ts';
+
+test('chat snapshots exclude attachments, stay scoped and can be deleted', async (t) => {
+  const saved = new Map();
+  const original = { getItem: storage.getItem, setItem: storage.setItem, removeItem: storage.removeItem };
+  storage.getItem = async key => saved.get(key);
+  storage.setItem = async (key, value) => saved.set(key, value);
+  storage.removeItem = async key => saved.delete(key);
+  t.after(() => Object.assign(storage, original));
+  const turn = { note: 'hello', answer: { reply: 'Hi!', minutes: 0, goal: '' } };
+  await writeChat('first', [{...turn, context:['private']}]);
+  assert.deepEqual(await readChat('first'), [turn]);
+  assert.equal(await readChat('second'), undefined);
+  await writeChat('first');
+  assert.equal(await readChat('first'), undefined);
+});
 
 test('older preferences migrate per detective without persisting unrelated fields', async (t) => {
   const saved = new Map([
@@ -22,13 +39,40 @@ test('older preferences migrate per detective without persisting unrelated field
   t.after(() => Object.assign(storage, original));
   const first = await loadPreferences('first');
   assert.deepEqual(first, {
-    name: 'Inspector', still: true, suggestions: false, humor: 'Moderate', guidance: 'Balanced',
+    showShift: true, desk: false, sunday: false, moodTray: false, tapGame: true,
+    jailBackground: false, academyBackground: false, backgroundHintDismissed: false,
+    name: 'Inspector', season: 'Off', visitors: true, still: true, suggestions: false, humor: 'Moderate', guidance: 'Balanced',
+    timerAlarm: true, effects: 60, musicVolume: 35, radio: 'Off',
   });
-  savePreferences('first', { ...first, guidance: 'Quick', humor: 'Off' });
+  saved.set('habit-police:preferences:holiday', JSON.stringify({ desk: false, season: 'Christmas' }));
+  assert.equal((await loadPreferences('holiday')).desk, true);
+  savePreferences('first', { ...first, sunday: true, showShift: false, guidance: 'Quick', humor: 'Off', season: 'Christmas', visitors: false, jailBackground: true, backgroundHintDismissed: true });
+  const updated = await loadPreferences('first');
+  assert.equal(updated.desk, false);
+  assert.equal(updated.jailBackground, true);
+  assert.equal(updated.academyBackground, false);
+  assert.equal(updated.backgroundHintDismissed, true);
+  assert.equal((await loadPreferences('first')).sunday, true);
+  assert.equal((await loadPreferences('first')).showShift, false);
+  assert.equal((await loadPreferences('first')).season, 'Christmas');
+  assert.equal((await loadPreferences('first')).visitors, false);
   assert.equal((await loadPreferences('first')).guidance, 'Quick');
   assert.equal((await loadPreferences('first')).humor, 'Off');
   assert.deepEqual(await loadPreferences('second'), defaults);
+  saved.set('habit-police:preferences:legacy', JSON.stringify({ effects: 'Off', musicVolume: 'Full' }));
+  const legacy = await loadPreferences('legacy');
+  assert.equal(legacy.effects, 0);
+  assert.equal(legacy.musicVolume, 100);
+  savePreferences('legacy', { ...legacy, effects: 72, musicVolume: 0 });
+  assert.equal((await loadPreferences('legacy')).effects, 72);
+  assert.equal((await loadPreferences('legacy')).musicVolume, 0);
   assert.deepEqual(await loadPreferences('guest'), defaults);
+  assert.equal(defaults.radio, 'Off');
+  assert.equal(defaults.effects, 60);
+  savePreferences('guest', { ...defaults, radio: 'Mix' });
+  assert.equal((await loadPreferences('guest')).radio, 'Mix');
+  savePreferences('guest', { ...defaults, radio: 'Off' });
+  assert.equal((await loadPreferences('guest')).radio, 'Off');
 });
 
 const id = '00000000-0000-4000-8000-000000000101';
@@ -151,6 +195,12 @@ test('wire fields stay out of the view and rank survives a broken streak', async
   assert.equal(receipt.response.updates[0].member.id, memberId);
   assert.equal(receipt.reports[0].createdAt, stamp);
   assert.equal(receipt.reports[0].mood, 0);
+});
+test('an unrated report stays unrated after the history refresh', async () => {
+  const { service, writes } = fixture(() => Response.json(result), () => [{ ...row, mood: null }]);
+  const receipt = await service.submit({ ...input, mood: null }, []);
+  assert.equal(writes[0].mood, null);
+  assert.equal(receipt.reports[0].mood, null);
 });
 test('ready lead preserves ID and distinct days independently from evidence count', () => {
   const response = mapResult({
@@ -275,7 +325,7 @@ test('missions, case history and portraits come from the server', async () => {
     { id: missionId, memberId, title: mission.text, active: true, minutes: 5 },
   ]);
   assert.deepEqual(snapshot.history, [
-    { id: event.id, memberId, at: event.created_at, mission: false, summary: 'Promoted' },
+    { id: event.id, reportId: event.report_id, missionId: undefined, memberId, at: event.created_at, mission: false, summary: 'Promoted' },
   ]);
   const receipt = await service.submit(input, []);
   assert.equal(receipt.missions.length, 1);
@@ -320,4 +370,119 @@ test('demo keeps synthetic notes isolated and resets on reload', async () => {
   const receipt = await demo.submit({ ...input, mood: 5 }, []);
   assert.equal(receipt.reports[0].mood, 5);
   assert.equal((await demo.load()).reports.length, 0);
+});
+
+test('draft context keeps order and scopes duplicate IDs by source', async () => {
+  const { addReference, referenceKey } = await import('../src/services/precinct.ts');
+  const rows = ['suspect', 'recruit', 'report', 'mission'].map(kind => ({
+    kind, id: 'shared-id', title: kind, preview: 'local only',
+  }));
+  const items = [...rows, rows[0], rows[1]].reduce(addReference, []);
+  assert.deepEqual(items, rows);
+  assert.equal(new Set(items.map(referenceKey)).size, 4);
+});
+
+test('a roster member created from chat has no sighting dates before their first report', () => {
+  const lead = leadSchema.parse({
+    id: 'e39eb783-2dad-4ad9-b865-1a5ea97295a0',
+    kind: 'good',
+    status: 'promoted',
+    habit_key: 'reading',
+    label: 'Reading',
+    evidence_count: 0,
+    distinct_days: 0,
+    first_seen: null,
+    last_seen: null,
+  });
+  assert.equal(lead.last_seen, null);
+});
+
+test('welcome art gives new detectives the chase, protects a breakout and retires stale callbacks', async (t) => {
+  const saved = new Map();
+  const original = { getItem: storage.getItem, setItem: storage.setItem, removeItem: storage.removeItem };
+  storage.getItem = async key => saved.get(key);
+  storage.setItem = async (key, value) => saved.set(key, value);
+  storage.removeItem = async key => saved.delete(key);
+  t.after(() => Object.assign(storage, original));
+  const update = event => [{ event, member: { portrait: 'later', name: 'Private' } }];
+  await rememberOpening('a', update('jailbreak'));
+  await rememberOpening('a', [], 'dawn', 'mission');
+  assert.equal(await nextOpening('a','Christmas'), 'donut');
+  assert.equal(await nextOpening('b','Off'), 'donut');
+  assert.equal(await nextOpening('a','Off'), 'breakout');
+  assert.equal(saved.has('habit-police:opening:a'), false);
+  await rememberOpening('a', update('jailbreak'));
+  await rememberOpening('a', update('contained'));
+  assert.equal(await nextOpening('a','Off'), 'capture');
+  await rememberOpening('a', update('rank_up'));
+  assert.equal(await nextOpening('a','Off'), 'academy');
+  await rememberOpening('a', update('closed'));
+  assert.equal(await nextOpening('a','Off'), 'parade');
+  await rememberOpening('a', [], 'dawn', 'mission');
+  assert.equal(await nextOpening('a','Off'), 'dawn');
+  saved.set('habit-police:opening:a', JSON.stringify({scene:'parade', priority:1, at:Date.now()}));
+  assert.notEqual(await nextOpening('a','Off'), 'parade');
+  saved.set('habit-police:opening:a', JSON.stringify({scene:'breakout', at:0}));
+  assert.notEqual(await nextOpening('a','Off'), 'breakout');
+  assert.ok(!JSON.stringify([...saved]).includes('Private'));
+  for (const last of ['donut','snooze','laundry','winter','night','dawn','ufo','reverse']) {
+    for (const roll of [0.01,0.08,0.3,0.75]) {
+      assert.notEqual(pickScene(last, undefined, 'Christmas', 21, roll), last);
+    }
+  }
+  assert.ok(['ufo','reverse'].includes(pickScene('donut',undefined,'Off',12,0.069)));
+  assert.equal(pickScene('donut',undefined,'Off',7,0.07),'dawn');
+  assert.equal(pickScene(undefined, undefined, 'Halloween', 20, 0.2), 'donut');
+  assert.equal(pickScene('donut', undefined, 'Halloween', 20, 0.2), 'halloween');
+  assert.notEqual(pickScene('halloween', undefined, 'Halloween', 20, 0.2), 'halloween');
+  assert.equal(pickScene('donut', {scene:'breakout',priority:3}, 'Halloween', 20, 0.2), 'breakout');
+});
+
+test('history distinguishes Academy check-ins from written notes with the same prefix', () => {
+  const record = {
+    text: 'Academy practice: Reading',
+    reply: 'Practice logged. Badge polished.',
+    createdAt: '2026-12-25T18:00:00Z',
+    flagged: false,
+  };
+  assert.match(reportLabel(record), /^Practice log · /);
+  assert.doesNotMatch(reportLabel({ ...record, reply: 'Nice work.' }), /Practice log/);
+  assert.doesNotMatch(reportLabel({ ...record, flagged: true }), /Practice log/);
+});
+
+
+test('interrupted practice and incident writes reuse their key, conflicts never retry', async () => {
+  for (const incident of [false, true]) {
+    const keys = [];
+    const service = connectedService({
+      ...local,
+      transport: async (url, request) => {
+        if (request.method !== 'POST') return Response.json([]);
+        assert.ok(url.includes(incident ? '/incident/' : '/practice/'));
+        keys.push(request.headers.get('Idempotency-Key'));
+        if (keys.length === 1) throw new Error('lost acknowledgment');
+        if (keys.length === 2) return Response.json(result);
+        return new Response(null, { status: 409 });
+      },
+    });
+    await service.cases.practice(memberId, [], incident);
+    assert.ok(keys[0]);
+    assert.equal(keys[0], keys[1]);
+    await assert.rejects(service.cases.practice(memberId, [], incident), { status: 409 });
+    assert.equal(keys.length, 3);
+    assert.notEqual(keys[0], keys[2]);
+  }
+});
+
+test('holiday choices override the local calendar, including New Year across December', () => {
+  for (const [month, day, expected] of [
+    [12, 17, 'Off'], [12, 18, 'Christmas'], [12, 26, 'Christmas'], [12, 27, 'Off'],
+    [12, 30, 'New Year'], [1, 4, 'New Year'], [1, 5, 'Off'],
+    [2, 14, 'Valentine'], [10, 31, 'Halloween'],
+  ]) {
+    const date = new Date(2026, month - 1, day);
+    assert.equal(currentSeason('Automatic', date), expected);
+    assert.equal(currentSeason('Off', date), 'Off');
+    assert.equal(currentSeason('Christmas', date), 'Christmas');
+  }
 });

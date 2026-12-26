@@ -4,21 +4,15 @@ Habit Police is a playful, serious-minded companion for noticing recurring
 behavior patterns, changing unwanted habits, and practicing positive ones
 through personalized missions and experiments.
 
-The backend accepts a short daily report with a mood score. An AI finds the habits in
-it, and each report adds evidence. After evidence on 3 different days, a bad
-habit becomes a suspect (Jail) or a good habit becomes a recruit (Academy), if
-the user chooses to open the case.
+## Try the demo
 
-## Status
+Open HQ and choose **Smart Bean → File a report**. Type “I kept scrolling instead of studying” and send. Mood is optional. Open the suggested case, inspect its evidence, then try a mission and rate the result in Dispatch. This example uses scripted data. Reloading clears demo activity.
 
-This is an early hackathon build, not a finished product.
+For a connected investigation, start with **Smart Bean**. Tell Bean what interrupted a study session, correct one detail and ask for a two-minute plan. Chat alone does not file a report. Review the proposed action before starting it.
 
-- **Backend:** the first full flow works, from report to evidence to "Suspect
-  found!" to character and first mission.
-- **Frontend** opens in offline demo mode by default. At HQ, write a note,
-  pick a mood from 0 to 5 and send it. Open **Police Report** to see the reply.
-  Demo reports reset on reload. [Connect FastAPI](frontend/README.md#connecting-hq-to-fastapi)
-  for server analysis, persistent reports and live rosters.
+- [Setup, two-minute walkthrough and release checks](frontend/README.md#v3-review-candidate)
+- [Connect FastAPI](frontend/README.md#connecting-hq-to-fastapi) for server analysis, persistent reports and live rosters. Bean normally needs evidence on three distinct days. A clear recurring pattern in a report or your explicit confirmation can unlock an invitation on day one. Only observed days count. Opening a case or recruiting a character requires confirmation.
+- [Testing and submission board](https://trello.com/b/IEJ9l8pY/testing-submission-stretch)
 
 ## Repository layout
 
@@ -36,7 +30,7 @@ Paths in this section and the next are relative to `frontend/`.
   stack. `src/app/(tabs)/` keeps Jail, HQ and Academy at `/jail`, `/` and
   `/academy`. HQ opens first. The menu links to `/profile` and `/settings`.
 - `/character?id=later` and `/character?id=focus` show example profiles.
-- The web-only public landing page is at `/welcome`; its call to action opens HQ.
+- Opening `/` shows the illustrated intro once per launch, then opens HQ automatically. `/welcome` replays it.
 - The app uses Expo Router NativeTabs on iOS/Android and Expo Router Tabs on web.
 - `src/components/` contains reusable interface pieces shared by routes.
 - `src/constants/` and `src/hooks/` contain shared theme values and hooks.

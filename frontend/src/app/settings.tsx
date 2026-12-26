@@ -1,1 +1,1 @@
-export { Settings as default } from '@/features/personal';
+export { Settings as default } from '@/features/settings/personal';

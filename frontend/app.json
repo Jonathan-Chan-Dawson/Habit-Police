@@ -29,7 +29,8 @@
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 180
         }
-      ]
+      ],
+      ["expo-audio", { "microphonePermission": false, "recordAudioAndroid": false, "enableBackgroundPlayback": false }]
     ],
     "experiments": {
       "typedRoutes": true,

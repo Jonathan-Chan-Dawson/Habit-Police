@@ -1,38 +1,46 @@
 import { useWindowDimensions } from 'react-native';
-import { Tabs, usePathname } from 'expo-router';
+import { Tabs } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, column, palette, typeface } from '@/constants/precinct';
 import { Icon } from './art/symbols';
+import { useSession } from '@/features/session';
 export default function AppTabs() {
+  const { cue } = useSession();
   const { width } = useWindowDimensions();
-  const path = usePathname();
-  const theme = palette[path === '/academy' ? 'academy' : path === '/jail' ? 'jail' : 'hq'];
   const { bottom } = useSafeAreaInsets();
   return (
     <Tabs
+      screenListeners={{ tabPress: () => cue('tick') }}
       backBehavior="initialRoute"
-      screenOptions={{
-        headerShown: false,
-        tabBarLabelPosition: 'below-icon',
-        tabBarActiveTintColor: theme.accent,
-        tabBarInactiveTintColor: colors.muted,
-        tabBarActiveBackgroundColor: theme.panel,
-        tabBarItemStyle: {
-          overflow: 'hidden',
-          borderRadius: 16,
-          marginHorizontal: 5,
-          paddingVertical: 2,
-        },
-        tabBarLabelStyle: { fontFamily: typeface.bold, fontSize: 13 },
-        tabBarStyle: {
-          height: 82 + bottom,
-          paddingTop: 9,
-          paddingHorizontal: Math.max(12, (width - column.maxWidth) / 2 + 12),
-          paddingBottom: 9 + bottom,
-          backgroundColor: theme.bg,
-          borderTopColor: colors.line,
-          boxShadow: 'none',
-        },
+      screenOptions={({ route }) => {
+        const theme =
+          palette[route.name === 'jail' ? 'jail' : route.name === 'academy' ? 'academy' : 'hq'];
+        // Three small screens share the same loaded session. Mount once and retain scroll state.
+        return {
+          lazy: false,
+          animation: 'none',
+          headerShown: false,
+          tabBarLabelPosition: 'below-icon',
+          tabBarActiveTintColor: theme.accent,
+          tabBarInactiveTintColor: colors.muted,
+          tabBarActiveBackgroundColor: theme.panel,
+          tabBarItemStyle: {
+            overflow: 'hidden',
+            borderRadius: 16,
+            marginHorizontal: 5,
+            paddingVertical: 2,
+          },
+          tabBarLabelStyle: { fontFamily: typeface.bold, fontSize: 13 },
+          tabBarStyle: {
+            height: 76 + bottom,
+            paddingTop: 6,
+            paddingHorizontal: Math.max(12, (width - column.maxWidth) / 2 + 12),
+            paddingBottom: 6 + bottom,
+            backgroundColor: theme.bg,
+            borderTopColor: colors.line,
+            boxShadow: 'none',
+          },
+        };
       }}
     >
       <Tabs.Screen

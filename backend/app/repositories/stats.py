@@ -15,7 +15,7 @@ def summary_for_user(conn: Connection, user_id: UUID, now: datetime) -> dict:
           round(avg(mood) filter (where created_at >= %(since)s), 2)::float
             as avg_mood_last_7_days
         from reports
-        where user_id = %(user)s
+        where user_id = %(user)s and counts_as_day and not safety_flag
         """,
         {"user": user_id, "since": since},
     ).fetchone()
@@ -62,7 +62,7 @@ def summary_for_user(conn: Connection, user_id: UUID, now: datetime) -> dict:
           count(*) filter (where status = 'done' and result = 'partly')::int as missions_partly,
           count(*) filter (where status = 'done' and result = 'didnt')::int as missions_didnt
         from missions
-        where user_id = %(user)s
+        where user_id = %(user)s and not cancelled
         """,
         {"user": user_id},
     ).fetchone()
@@ -74,10 +74,11 @@ def summary_for_user(conn: Connection, user_id: UUID, now: datetime) -> dict:
         else None
     )
 
-    missions_done = mission_row["missions_done"]
-    mission_success_rate = (
-        round(mission_row["missions_worked"] / missions_done, 2) if missions_done > 0 else None
+    # A skipped rating completes an attempt without voting against the strategy.
+    rated = sum(
+        mission_row[key] for key in ("missions_worked", "missions_partly", "missions_didnt")
     )
+    mission_success_rate = round(mission_row["missions_worked"] / rated, 2) if rated > 0 else None
 
     return {
         **report_row,

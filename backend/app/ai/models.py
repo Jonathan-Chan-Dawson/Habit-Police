@@ -8,6 +8,9 @@ Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class DetectedHabit(BaseModel):
+    recurrence_quote: str = Field(
+        default="", description="Exact phrase showing this action repeats"
+    )
     habit_key: str = Field(description="Normalized snake_case key, like late_night_scrolling")
     label: Text = Field(description="Short plain name, like Late-night scrolling")
     kind: Literal["bad", "good"]
@@ -23,8 +26,36 @@ class MissionOutcome(BaseModel):
     result: Literal["worked", "partly", "didnt"]
 
 
+class Finding(BaseModel):
+    label: Literal["Situation", "Behavior", "Consequence"]
+    quote: Text = Field(max_length=160)
+
+
+class Discovery(BaseModel):
+    """A read-only invitation. Only the user can submit a character."""
+
+    kind: Literal["suspect", "recruit"]
+    habit: Text = Field(max_length=40)
+    name: Text = Field(max_length=30)
+    portrait_key: Literal["later", "snooze", "cloud", "scroll", "focus", "books", "riff", "strong"]
+    quote: Text = Field(max_length=160, description="Exact user words describing their action")
+    frequency: Text = Field(max_length=100, description="Exact user words showing repetition")
+
+
+class Guidance(BaseModel):
+    safety_flag: bool = False
+    discovery: Discovery | None = None
+    findings: list[Finding] = Field(default_factory=list, max_length=3)
+    steps: list[Annotated[str, Field(max_length=180)]] = Field(default_factory=list, max_length=6)
+    question: str = Field(default="", max_length=240)
+    choices: list[Annotated[str, Field(max_length=48)]] = Field(default_factory=list, max_length=4)
+    reply: Text = Field(max_length=700)
+    goal: str = Field(max_length=400)
+    minutes: int = Field(ge=0, le=240)
+
+
 class ReportAnalysis(BaseModel):
-    habits: list[DetectedHabit]
+    habits: list[DetectedHabit] = Field(description="All distinct actions, one exact quote each")
     response_type: Literal["reply_only", "evidence_added", "mission_update"]
     reply: str = Field(description="One or two friendly lines to the user")
     safety_flag: bool

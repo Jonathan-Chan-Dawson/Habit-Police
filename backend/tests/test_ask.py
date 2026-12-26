@@ -63,6 +63,9 @@ def test_a_question_is_not_a_clean_day_and_finishes_no_mission(world):
     assert (character["clean_days"], character["status"]) == (0, "investigating")
     assert [m["id"] for m in world.client.get("/missions?status=open").json()] == [mission["id"]]
     world.report(text="A calm day")
+    # An unrelated report cannot establish progress on this specific suspect.
+    assert world.client.get("/jail").json()[0]["clean_days"] == 0
+    world.finish(mission)
     assert world.client.get("/jail").json()[0]["clean_days"] == 1
 
 

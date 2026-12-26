@@ -11,7 +11,7 @@ def insert(
     user_id: UUID,
     *,
     text: str,
-    mood: int,
+    mood: int | None,
     response_type: str,
     ai_reply: str,
     report_date: date,
@@ -79,8 +79,13 @@ def save_result(conn: Connection, report_id: UUID, result: dict) -> None:
 def list_for_user(conn: Connection, user_id: UUID, limit: int, offset: int) -> list[dict]:
     return conn.execute(
         """
-        select * from reports where user_id = %s
-        order by created_at desc, id limit %s offset %s
+        select r.*, array(
+            select distinct e.lead_id from evidence e
+            join leads l on l.id = e.lead_id and l.user_id = r.user_id
+            where e.report_id = r.id and r.counts_as_day and not r.safety_flag
+        ) as evidence_leads
+        from reports r where r.user_id = %s
+        order by r.created_at desc, r.id limit %s offset %s
         """,
         (user_id, limit, offset),
     ).fetchall()
@@ -100,21 +105,18 @@ def recent_for_ai(
 
 
 def count_clean_days(
-    conn: Connection, user_id: UUID, character_id: UUID, since: datetime, last_seen: date
+    conn: Connection, user_id: UUID, character_id: UUID, last_seen: date, today: date, previous: int
 ) -> int:
-    """Days with a report or a mission that worked since the case opened, after the habit was
-    last seen. A day with both still counts once.
-    """
-    return conn.execute(
+    """Called under the user lock immediately after saving a successful mission."""
+    row = conn.execute(
         """
-        select count(*) as days from (
-          select report_date from reports
-          where user_id = %(user)s and not safety_flag and counts_as_day
-            and created_at > %(since)s and report_date > %(last_seen)s
-          union
-          select finished_on from missions
-          where character_id = %(character)s and result = 'worked' and finished_on > %(last_seen)s
-        ) clean
+        select count(distinct finished_on) as days,
+               count(*) filter (where finished_on = %s) as today_count
+        from missions
+        where user_id = %s and character_id = %s and result = 'worked' and finished_on > %s
         """,
-        {"user": user_id, "character": character_id, "since": since, "last_seen": last_seen},
-    ).fetchone()["days"]
+        (today, user_id, character_id, last_seen),
+    ).fetchone()
+    # Pre-V3 totals can include report days. Keep earned credit until a new sighting,
+    # adding at most one day even when two different missions succeed on the same date.
+    return max(row["days"], previous + int(row["today_count"] == 1))

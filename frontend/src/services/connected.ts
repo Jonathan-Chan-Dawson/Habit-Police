@@ -1,8 +1,10 @@
+import { z } from 'zod';
 import { ApiError, createApi, NetworkError, type Options } from './api.ts';
 import {
   characterSchema,
   eventSchema,
   inputSchema,
+  guidanceSchema,
   mapAnswer,
   leadSchema,
   mapDetail,
@@ -19,6 +21,21 @@ import {
 } from './wire.ts';
 import type { PendingWrite, PrecinctService, Receipt, Snapshot } from './precinct';
 
+// Both endpoints order by timestamp and ID. A concurrent insert can repeat the
+// boundary row on the next page, so count offsets in raw rows and deduplicate by ID.
+export async function readHistory<T extends { id: string }>(
+  page: (offset: number) => Promise<T[]>,
+): Promise<T[]> {
+  const rows = new Map<string, T>();
+  for (let offset = 0; ; offset += 50) {
+    const batch = await page(offset);
+    const before = rows.size;
+    for (const item of batch) rows.set(item.id, item);
+    if (batch.length < 50) return [...rows.values()];
+    if (before === rows.size) throw new Error('History page did not advance');
+  }
+}
+
 export class Unconfirmed extends Error {
   readonly pending: PendingWrite;
   constructor(pending: PendingWrite, reason: string) {
@@ -28,10 +45,13 @@ export class Unconfirmed extends Error {
 }
 
 export function explain(error: unknown, action: 'report' | 'case' | 'ask' | 'accept' = 'report') {
+  if (action === 'case' && error instanceof NetworkError && error.uncertain)
+    return 'Couldn’t confirm the save. Check your records after reconnecting before trying again.';
   if (error instanceof ApiError && error.status === 429)
     return 'Bean is swamped right now. Nothing was saved. Try again in a minute.';
   if (action === 'ask' && error instanceof ApiError) {
-    if (error.status === 404) return 'That reference is no longer on file. Remove it and try again.';
+    if (error.status === 404)
+      return 'That reference is no longer on file. Remove it and try again.';
     if (error.status === 422) return 'HQ could not read that. Try again.';
   }
   if (action === 'accept' && error instanceof ApiError && error.status === 409)
@@ -74,10 +94,9 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
   }
   const api = createApi(options);
   async function history() {
-    return reportSchema
-      .array()
-      .parse(await api.reports())
-      .map(mapReport);
+    return readHistory(async (offset) =>
+      reportSchema.array().parse(await api.reports(offset)).map(mapReport),
+    );
   }
   async function roster() {
     const [suspects, recruits] = await Promise.all([api.jail(), api.academy()]);
@@ -94,15 +113,15 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
       .map(mapMission);
   }
   async function timeline() {
-    return eventSchema
-      .array()
-      .parse(await api.events())
-      .map(mapEvent);
+    return readHistory(async (offset) =>
+      eventSchema.array().parse(await api.events(offset)).map(mapEvent),
+    );
   }
   async function leads() {
     return leadSchema
       .array()
-      .parse(await api.readyLeads())
+      .parse(await api.leads())
+      .filter((l) => l.status === 'ready' || (l.status === 'tracking' && l.evidence_count > 0))
       .map(mapLead);
   }
   // A failed read after a saved write must not lose the write, so these fall back to undefined.
@@ -132,7 +151,7 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
     const { input, knownIds, key } = pending;
     let { response } = pending;
     let reports = await history();
-    const saved = (r: { id: string; text: string; mood: number }) =>
+    const saved = (r: { id: string; text: string; mood: number | null }) =>
       response
         ? r.id === response.id
         : !knownIds.includes(r.id) && r.text === input.text && r.mood === input.mood;
@@ -167,6 +186,9 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
   }
   return {
     mode,
+    async guide(question, signal) {
+      return guidanceSchema.parse(await api.guide(question, signal));
+    },
     async load(): Promise<Snapshot> {
       const health = await api.health();
       if (health?.status !== 'ok') throw new Error('Health check failed');
@@ -210,7 +232,38 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
     ask: async (input) => mapAnswer(await api.ask(input)),
     reconcile,
     cases: {
+      confirmPattern: async (id) => mapLead(leadSchema.parse(await api.confirmPattern(id))),
+      async practice(id, previous, incident) {
+        const key = newKey();
+        const submit = () => api.practice(id, incident, key);
+        const response = mapResult(await submit().catch((error) => {
+          // Never retry a rejected check-in. An interrupted POST can be replayed once.
+          if (error instanceof NetworkError && error.uncertain) return submit();
+          throw error;
+        }));
+        const [reports, rest] = await Promise.all([history().catch(() => previous), extras()]);
+        return { ...rest, reports, response };
+      },
       dossier: async (id) => mapDetail(await api.character(id)),
+      archiveCharacter: async (id, archived) =>
+        mapMember(characterSchema.parse(await api.archiveCharacter(id, archived))),
+      createCharacter: async (body) => mapDetail(await api.createCharacter(body)).member,
+      suggestCharacter: async (body) =>
+        z
+          .object({
+            name: z.string().trim().min(1).max(30),
+            portrait_key: z.enum([
+              'later',
+              'snooze',
+              'scroll',
+              'cloud',
+              'focus',
+              'books',
+              'riff',
+              'strong',
+            ]),
+          })
+          .parse(await api.suggestCharacter(body)),
       async promote(id) {
         const { member, missions: assigned } = mapDetail(await api.promote(id));
         return { ...(await extras()), member, assigned };
@@ -218,6 +271,15 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
       async dismiss(id) {
         await api.dismiss(id);
         return extras();
+      },
+      approve: async (plan, start, key) =>
+        mapMission(missionSchema.parse(await api.approveMission(plan, start, key))),
+      async control(id, action) {
+        const mission = mapMission(missionSchema.parse(await api.controlMission(id, action)));
+        const history = action === 'skip' && mission.memberId
+          ? await timeline().catch(() => undefined)
+          : undefined;
+        return { mission, history };
       },
       start: async (id) => mapMission(missionSchema.parse(await api.startMission(id))),
       async accept({ memberId, title, minutes }) {
@@ -239,7 +301,7 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
   };
 }
 
-function newKey() {
+export function newKey() {
   const random = globalThis.crypto?.randomUUID?.();
   if (random) return random;
   // Hermes may lack randomUUID. The key only has to be unique among one user's reports.

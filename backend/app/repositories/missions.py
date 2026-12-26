@@ -2,6 +2,51 @@ from datetime import date
 from uuid import UUID
 
 from psycopg import Connection
+from psycopg.types.json import Jsonb
+
+from app.schemas import MissionCreate
+
+
+def approved(conn: Connection, user_id: UUID, key: str) -> dict | None:
+    return conn.execute(
+        "select * from missions where user_id = %s and approval_key = %s", (user_id, key)
+    ).fetchone()
+
+
+def create_plan(conn: Connection, user_id: UUID, body: MissionCreate, key: str) -> dict:
+    primary = body.plan.people[0] if body.plan.people else None
+    return conn.execute(
+        """
+        insert into missions (user_id, character_id, text, minutes, plan, approval_key, started_at)
+        values (%s, %s, %s, %s, %s, %s, case when %s then clock_timestamp() end) returning *
+        """,
+        (
+            user_id,
+            primary,
+            body.text,
+            body.minutes,
+            Jsonb(body.plan.model_dump(mode="json")),
+            key,
+            body.start,
+        ),
+    ).fetchone()
+
+
+def control(conn: Connection, mission_id: UUID, action: str, today: date) -> dict:
+    # Resume moves the start by the paused interval so timers survive a reload.
+    return conn.execute(
+        """
+        update missions set
+          started_at = case when %(action)s = 'resume' and paused_at is not null
+            then started_at + (now() - paused_at) else started_at end,
+          paused_at = case when %(action)s = 'pause' then coalesce(paused_at, now()) end,
+          finished_on = case when %(action)s = 'skip' then %(today)s else finished_on end,
+          cancelled = %(action)s = 'cancel',
+          status = case when %(action)s in ('cancel', 'skip') then 'done' else status end
+        where id = %(id)s returning *
+        """,
+        {"id": mission_id, "action": action, "today": today},
+    ).fetchone()
 
 
 def insert(
@@ -66,7 +111,8 @@ def get_for_update(conn: Connection, user_id: UUID, mission_id: UUID) -> dict | 
 
 def get_open(conn: Connection, character_id: UUID) -> dict | None:
     return conn.execute(
-        "select * from missions where character_id = %s and status = 'open'", (character_id,)
+        "select * from missions where character_id = %s and status = 'open' and plan is null",
+        (character_id,),
     ).fetchone()
 
 
@@ -112,7 +158,8 @@ def open_next(conn: Connection, user_id: UUID, character_id: UUID) -> dict | Non
         """
         select text, minutes from (
           select distinct on (text) text, minutes, result, created_at from missions
-          where character_id = %s and status = 'done' order by text, created_at desc
+          where character_id = %s and status = 'done' and plan is null
+          order by text, created_at desc
         ) latest
         order by result = 'didnt', created_at limit 1
         """,
