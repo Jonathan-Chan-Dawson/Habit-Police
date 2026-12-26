@@ -69,12 +69,12 @@ confirmation. Visitor and judge play is local to the session, without account
 sync, server credits or persistent progression. Never log keys, invitations,
 request bodies or provider responses.
 
-The judge invitation is a bearer link for the exact protected V3 preview.
+The judge invitation is a bearer link for the exact protected V4 preview.
 Opening it exchanges the fragment via POST for a signed HttpOnly session cookie.
 AI still requires opt-in. Keep the full link out of source control and public
 screenshots. Ordinary preview links do not open the sponsorship dialog.
 
-Vercel preview variables scoped to `habit-police-v3` only: `JUDGE_XKIRO_KEY`,
+Vercel preview variables scoped to `habit-police-v4` only: `JUDGE_XKIRO_KEY`,
 `JUDGE_SECRET` (random signing secret), `JUDGE_END` (UTC epoch seconds), and
 `BLOB_READ_WRITE_TOKEN` for a dedicated private quota store. The invite
 fragment is `#judge=` followed by the hex HMAC-SHA256 of `invitation` using
