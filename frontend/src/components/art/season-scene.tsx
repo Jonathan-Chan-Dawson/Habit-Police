@@ -1,4 +1,3 @@
-import { Desk } from './desk';
 import { Image } from 'expo-image';
 import { useEffect, useId, useState } from 'react';
 import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
@@ -35,7 +34,7 @@ type SceneProps = {
 };
 
 export function SeasonScene({ season, motion, height, stage }: SceneProps) {
-  const [screenHeight, setHeight] = useState(0);
+  const [bounds, setBounds] = useState({ width: 0, height: 0 });
   const [phase] = useState(() => new Animated.Value(0));
   const [accent, artwork] = themes[season];
   const id = 'shade' + useId().replace(/[^a-zA-Z0-9]/g, '');
@@ -55,7 +54,17 @@ export function SeasonScene({ season, motion, height, stage }: SceneProps) {
     return () => drift.stop();
   }, [phase, moving]);
 
-  const h = stage ? screenHeight || height : height;
+  const h = stage ? bounds.height || height : height;
+  // Use the space above the tab bar so the lamp stays in frame on short phones.
+  const tall = stage && bounds.height > bounds.width * 1.3;
+  let scene = artwork?.();
+  let opacity = stage ? (tall ? 0.6 : 0.65) : 0.78;
+  if (season === 'Off' && (!stage || bounds.width > 0)) {
+    scene = tall
+      ? require('@/assets/images/seasons/office-mobile.webp')
+      : require('@/assets/images/seasons/office.webp');
+    opacity = stage ? (tall ? 0.72 : 0.8) : 0.86;
+  }
   // Follow the actual caption position as the briefing and keyboard resize HQ.
   const caption = stage
     ? Math.max(0.23, Math.min(0.83, (h - stage.viewport + stage.top + stage.size + 32) / h))
@@ -67,22 +76,19 @@ export function SeasonScene({ season, motion, height, stage }: SceneProps) {
     <View
       pointerEvents="none"
       accessible={false}
-      onLayout={stage ? (event) => setHeight(event.nativeEvent.layout.height) : undefined}
+      onLayout={stage ? ({ nativeEvent }) => setBounds(nativeEvent.layout) : undefined}
       style={[
         StyleSheet.absoluteFill,
         { overflow: 'hidden', backgroundColor: '#14233f' },
         !stage && { height, borderRadius: 20 },
       ]}
     >
-      {season === 'Off' && (
-        <Desk height={h} center={stage ? h - stage.viewport + stage.top + stage.size / 2 : undefined} />
-      )}
-      {artwork && (
+      {scene != null && (
         <Image
-          source={artwork()}
+          source={scene}
           contentFit="cover"
           contentPosition="center"
-          style={[StyleSheet.absoluteFill, { opacity: stage ? 0.65 : 0.78 }]}
+          style={[StyleSheet.absoluteFill, { opacity }]}
         />
       )}
       {stage && (
