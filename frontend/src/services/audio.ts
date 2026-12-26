@@ -18,6 +18,7 @@ const cues = {
   return: { source: require('../../assets/audio/cases/jailbreak.wav'), gain: 0.52 },
   lock: { source: require('../../assets/audio/cases/containment-lock.wav'), gain: 0.76 },
   start: { source: require('../../assets/audio/missions/start-resume.wav'), gain: 0.48 },
+  alarm: { source: require('../../assets/audio/missions/timer-alarm.wav'), gain: 0.55 },
   pause: { source: require('../../assets/audio/missions/pause-stop.wav'), gain: 0.42 },
   worked: { source: require('../../assets/audio/missions/success.wav'), gain: 0.46 },
   promotion: { source: require('../../assets/audio/rewards/rank-up.wav'), gain: 0.42 },
@@ -83,14 +84,28 @@ export function usePrecinctAudio(
       if (now - lastReply.current < 8000) return;
       lastReply.current = now;
     }
-    quietUntil.current = now + (click ? 110 : 420);
+    // A tap during the tail of a reward must not stop it. A new level
+    // still takes priority, even when the previous sound is playing.
+    const hold =
+      name === 'badge' || name === 'alarm'
+        ? 1100
+        : name === 'promotion'
+          ? 950
+          : name === 'worked'
+            ? 700
+            : name === 'clue'
+              ? 540
+              : click
+                ? 110
+                : 420;
+    quietUntil.current = now + hold;
     try {
       let player = players.current.get(name);
       if (!player) {
         player = createAudioPlayer(soundFor(name).source);
         players.current.set(name, player);
       } else void player.seekTo(0).catch(() => {});
-      currentCue.current?.pause();
+      if (currentCue.current !== player) currentCue.current?.pause();
       currentCue.current = player;
       player.volume = (soundFor(name).gain * volume) / 100;
       player.play();
@@ -98,7 +113,8 @@ export function usePrecinctAudio(
       const music = playlist.current;
       if (
         music &&
-        (name === 'return' ||
+        (name === 'alarm' ||
+          name === 'return' ||
           name === 'promotion' ||
           name === 'lock' ||
           name === 'badge' ||
@@ -106,9 +122,12 @@ export function usePrecinctAudio(
       ) {
         clearTimeout(restore.current);
         music.volume = radioLevel.current * 0.38;
-        restore.current = setTimeout(() => {
-          if (playlist.current === music) music.volume = radioLevel.current;
-        }, 850);
+        restore.current = setTimeout(
+          () => {
+            if (playlist.current === music) music.volume = radioLevel.current;
+          },
+          Math.max(hold, 850),
+        );
       }
     } catch {
       // Playback is optional. An unavailable output must never block a save.
@@ -135,9 +154,10 @@ export function usePrecinctAudio(
     let music: ReturnType<typeof createAudioPlaylist>;
     try {
       music = createAudioPlaylist({
-        sources: radio === 'Mix'
-          ? rotation.map((_, i) => rotation[(i + first) % rotation.length].source)
-          : [loops[radio].source],
+        sources:
+          radio === 'Mix'
+            ? rotation.map((_, i) => rotation[(i + first) % rotation.length].source)
+            : [loops[radio].source],
         loop: 'all',
       });
     } catch {
@@ -197,5 +217,8 @@ export function usePrecinctAudio(
     action();
     if (before === cueCount.current) cue('tick');
   }
-  return { cue, withClick };
+  const stopAlarmSound = useCallback(() => {
+    players.current.get('alarm')?.pause();
+  }, []);
+  return { cue, withClick, stopAlarmSound };
 }

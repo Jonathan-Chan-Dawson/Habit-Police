@@ -20,7 +20,7 @@ export function getJailCaseStage(caseId: string, current: string) {
   if (current === 'Jailbreak') return current;
   const count = counts.get(caseId);
   if (count === undefined) return current;
-  return count >= 7 ? 'Closed' : count >= 5 ? 'Contained' : current;
+  return count >= 7 ? 'Closed' : count >= 3 ? 'Contained' : current;
 }
 export function ensureJailPortrait(caseId: string, fallback: Portrait) {
   if (!portraits.has(caseId)) portraits.set(caseId,getJailPortrait(caseId,fallback));
@@ -37,7 +37,7 @@ export function completeJailMission(caseId: string, missionId:string, log: Compl
   if (completed.has(id)) return;
   completedEvents = [{ id, missionId, memberId: caseId, mission: true, at: new Date().toISOString(), summary: 'Completed · ' + log.title }, ...completedEvents];
  completed.add(id);
-  counts.set(caseId, (counts.get(caseId) ?? 0) + 1);
+  if (log.better === 'worked') counts.set(caseId, (counts.get(caseId) ?? 0) + 1);
   logs.set(caseId, [log, ...(logs.get(caseId) ?? [])]);
   notify();
 }

@@ -273,6 +273,7 @@ def test_skip_rating_does_not_grant_progress(world, make_user):
     plan = approve(world, [suspect["id"]], "unrated").json()
     path = f"/missions/{plan['id']}/control/skip"
     first = world.client.post(path).json()
+    assert first["finished_on"]
     assert first["status"] == "done" and not first["cancelled"] and first["result"] is None
     assert world.client.post(path).json() == first
     assert world.client.get("/jail").json()[0]["clean_days"] == 0
@@ -312,3 +313,44 @@ def test_academy_quick_practice_and_missions_share_daily_credit(world):
     row = world.client.get("/academy").json()[0]
     assert row["practice_days"] == 4
     assert row["streak"] == 2
+
+
+def test_manual_incident_is_scoped_and_once_per_day(world, make_user):
+    suspect = world.promoted(BAD)
+    path = "/reports/incident/" + suspect["id"]
+    world.next_day()
+    assert world.client.post(path).status_code == 200
+    assert world.client.post(path).status_code == 409
+    assert world.client.post("/reports/practice/" + suspect["id"]).status_code == 404
+    assert world.client.get("/jail").json()[0]["clean_days"] == 0
+    world.user_id = make_user()
+    assert world.client.post(path).status_code == 404
+
+
+def test_training_can_earn_credit_without_logging_actual_habit(world):
+    recruit = world.promoted(GOOD)
+    world.next_day()
+    world.finish(recruit["missions"][0])
+    row = world.client.get("/academy").json()[0]
+    assert row["last_practice"] != row["last_seen"]
+    assert world.client.post("/reports/practice/" + recruit["id"]).status_code == 200
+    after = world.client.get("/academy").json()[0]
+    assert after["last_practice"] == after["last_seen"]
+    assert after["practice_days"] == row["practice_days"]
+    assert after["streak"] == row["streak"]
+
+
+def test_checkin_replay_after_midnight_never_credits_tomorrow(world, make_user):
+    for observation, kind in [(GOOD, "practice"), (BAD, "incident")]:
+        member = world.promoted(observation)
+        path = f"/reports/{kind}/{member['id']}"
+        headers = {"Idempotency-Key": "interrupted-save"}
+        world.next_day()
+        first = world.client.post(path, headers=headers)
+        assert first.status_code == 200
+        assert world.client.post(path).status_code == 409
+        world.next_day()
+        assert world.client.post(path, headers=headers).json() == first.json()
+        assert world.client.post(path).status_code == 200
+        world.user_id = make_user()
+        assert world.client.post(path, headers=headers).status_code == 404

@@ -1,4 +1,4 @@
-"""Temporary V3 preview access. Quotas contain no messages, credentials or raw addresses."""
+"""Temporary V4 preview access. Quotas contain no messages, credentials or raw addresses."""
 
 import hashlib
 import hmac
@@ -14,7 +14,7 @@ MODEL = "qwen/qwen3.7-max:free"
 PROVIDER = "https://api.xkiro.com/v1"
 COOKIE = "__Host-hp-judge"
 SESSION_LIMIT = 20
-LEDGER = "judge-v3.json"
+LEDGER = "judge-v4.json"
 
 
 def signature(value: str) -> str:
@@ -26,7 +26,7 @@ def session(request: Request, *, opening: bool = False) -> str:
     if not (
         host
         and os.getenv("VERCEL_ENV") == "preview"
-        and os.getenv("VERCEL_GIT_COMMIT_REF") == "habit-police-v3"
+        and os.getenv("VERCEL_GIT_COMMIT_REF") == "habit-police-v4"
         and request.headers.get("origin") == "https://" + host
         and request.headers.get("host") == host
         and os.getenv("JUDGE_XKIRO_KEY")

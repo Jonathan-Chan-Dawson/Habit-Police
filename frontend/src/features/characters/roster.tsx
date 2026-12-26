@@ -1,6 +1,7 @@
+import { ProfileHeader, Showcase } from './showcase';
+import { QuickLog } from './quick-log';
 import { linked } from '@/services/attempt';
 import { MissionLibrary } from '../missions/mission-card';
-import { AskAbout } from '@/features/hq/composer';
 import { CasePortrait, EvidenceBoard, Identity } from './identity';
 import { Portrait } from '@/components/art/portrait';
 import { Icon, Insignia } from '@/components/art/symbols';
@@ -9,7 +10,8 @@ import { colors, palette } from '@/constants/precinct';
 import type { Member, Recruit } from '@/services/precinct';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
+import { HabitBadge, habitIndex } from './habits';
 import { AddHabit } from './add-habit';
 
 import {
@@ -48,7 +50,7 @@ function DemoLevel({
     <View style={{ gap: 3, width: '100%' }}>
       <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 3 }]}>
         <View style={[row, { gap: 4 }]}>
-          <InsigniaPatch rank={demoRank(level)} />
+          <InsigniaPatch rank={demoRank(progress.best)} />
           <Label size={13} color={colors.gold} weight="bold">
             Level {level}
           </Label>
@@ -75,11 +77,23 @@ function DemoLevel({
 }
 
 function DemoRankLabel({ member }: { member: Extract<Recruit, { source: 'demo' }> }) {
-  const { level } = useDemoProgress(member.id, member);
+  const { level, best } = useDemoProgress(member.id, member);
   return (
     <Label color={palette.academy.accent} size={12} weight="heavy">
-      {demoRank(level).toUpperCase()} · LV {level}
+      {demoRank(best).toUpperCase()} · LEVEL{'\u00a0'}{level}
     </Label>
+  );
+}
+
+function Activity({ habit }: { habit: string }) {
+  const index = habitIndex(habit);
+  return (
+    <View style={[row, { gap: 5 }]}>
+      {index >= 0 && <HabitBadge index={index} size={18} />}
+      <Label color="#c9e1da" size={14} style={{ flexShrink: 1 }}>
+        {habit}
+      </Label>
+    </View>
   );
 }
 
@@ -88,24 +102,12 @@ function Progress({ member: m }: { member: Recruit }) {
   return <DemoLevel member={m} />;
 }
 export function MemberLink({ member: m }: { member: Member }) {
-  const { pins, setPins, cue, busy, caseFailure, logPractice, testDays } = useSession();
-  const [checking, check] = useState(false);
-  const day = new Date();
-  day.setDate(day.getDate() + testDays);
-  const practiced =
-    m.kind === 'academy' &&
-    m.source === 'server' &&
-    m.lastPractice ===
-      [
-        day.getFullYear(),
-        String(day.getMonth() + 1).padStart(2, '0'),
-        String(day.getDate()).padStart(2, '0'),
-      ].join('-');
+  const { pins, setPins, cue } = useSession();
   const pinned = pins.includes(m.id);
   const pin = (
     <Button
-      accessibilityLabel={pinned ? 'Remove ' + m.name + ' from Watchlist' : 'Watch ' + m.name}
-      accessibilityHint="Keep at the top for this session"
+      accessibilityLabel={pinned ? 'Remove ' + m.name + ' from Today’s Shift' : 'Show ' + m.name + ' in Today’s Shift'}
+      accessibilityHint={pinned ? "Keep the habit in the roster" : "Pin to the top on scheduled days"}
       accessibilityState={{ selected: pinned }}
       style={[
         center,
@@ -136,17 +138,34 @@ export function MemberLink({ member: m }: { member: Member }) {
   }
   if (m.kind === 'jail')
     return (
-      <View style={pinned && { borderRadius: 20, borderColor: colors.gold, borderWidth: 1 }}>
+      <View
+        style={{
+          borderRadius: 19,
+          overflow: 'hidden',
+          borderColor: pinned ? colors.gold : m.stage === 'Jailbreak' ? '#f45e4a' : '#c99857',
+          borderWidth: pinned || m.stage === 'Jailbreak' ? 2 : 1,
+          backgroundColor: '#302b30',
+        }}
+      >
         <Button onPress={openFile}>
-          <Identity member={m} compact roster />
+          <Identity member={m} compact roster embedded />
         </Button>
         {pin}
+        <QuickLog member={m} integrated />
       </View>
     );
   const theme = palette[m.kind];
 
   return (
-    <View>
+    <View
+      style={{
+        borderRadius: 19,
+        overflow: 'hidden',
+        backgroundColor: theme.panel,
+        borderWidth: 1,
+        borderColor: pinned ? colors.gold : '#396358',
+      }}
+    >
       <Button
         onPress={openFile}
         style={[
@@ -154,10 +173,7 @@ export function MemberLink({ member: m }: { member: Member }) {
           {
             paddingHorizontal: 10,
             paddingVertical: 8,
-            borderRadius: 20,
-            backgroundColor: theme.panel,
-            borderWidth: 1,
-            borderColor: pinned ? colors.gold : '#396358',
+
             gap: 12,
           },
         ]}
@@ -180,43 +196,13 @@ export function MemberLink({ member: m }: { member: Member }) {
           <Label weight="heavy" size={18} style={{ paddingRight: 30 }}>
             {m.name}
           </Label>
-          <Label color={colors.muted} size={14}>
-            {m.habit}
-          </Label>
+          <Activity habit={m.habit} />
           <Progress member={m} />
         </View>
       </Button>
       {pin}
 
-      {m.source === 'server' && !m.archived && (
-        <>
-          <Button
-            disabled={practiced || !!busy}
-            style={[row, center, { backgroundColor: '#183c39', borderRadius: 14 }]}
-            onPress={() => check(true)}
-          >
-            <Icon name={practiced ? 'check' : 'missions'} color={theme.accent} size={16} />
-            <Label weight="heavy" size={14} color={theme.accent}>
-              {practiced ? 'Practiced today' : 'Log practice · +25 XP'}
-            </Label>
-          </Button>
-          {caseFailure?.id === m.id && <Label color={colors.gold}>{caseFailure.text}</Label>}
-          {checking && (
-            <ConfirmDialog
-              title={'Practiced ' + m.habit + '?'}
-              detail="Files one practice report for today. The same day only counts once."
-              action="Log practice"
-              icon="check"
-              cancel="Not yet"
-              onCancel={() => check(false)}
-              onConfirm={async () => {
-                check(false);
-                await logPractice(m.id);
-              }}
-            />
-          )}
-        </>
-      )}
+      <QuickLog member={m} integrated />
     </View>
   );
 }
@@ -225,6 +211,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
   useJailMissionRevision();
   useDemoRevision();
   const jail = kind === 'jail';
+  const narrow = useWindowDimensions().width < 360;
   const [filter, select] = useState('All');
   const [managing, manage] = useState(false);
   const [target, confirm] = useState<Member>();
@@ -327,63 +314,100 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
             : m.streak > 0
           : filter === (currentLevel(m.id, m.level) >= 4 ? 'Level 4+' : 'Level 1–3')),
   );
+  const lineup = [...visible].sort(
+    (a, b) => Number(pins.includes(b.id)) - Number(pins.includes(a.id)),
+  );
+  const banner = (
+    <View
+      style={{
+        overflow: 'hidden',
+        backgroundColor: jail ? '#20273ca3' : '#0d352ec2',
+        borderRadius: 20,
+        borderWidth: 1,
+        borderColor: jail ? '#505771' : '#48786a',
+        paddingHorizontal: 15,
+        paddingVertical: 11,
+        minHeight: 130,
+        justifyContent: 'center',
+      }}
+    >
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          right: 0,
+          bottom: 0,
+          width: 172,
+          height: 128,
+          transformOrigin: 'right bottom',
+          transform: [{ scale: narrow ? 0.8 : 1 }],
+        }}
+      >
+        {jail ? <EvidenceBoard /> : <AcademyHall />}
+      </View>
+      <View style={{ width: '56%', gap: 2, alignItems: 'flex-start' }}>
+        <Label
+          size={11}
+          weight="heavy"
+          color={jail ? colors.gold : '#a0ebd2'}
+          style={{ letterSpacing: 1.5 }}
+        >
+          {jail
+            ? connected
+              ? 'CASE FILES'
+              : 'DEMO CASES'
+            : connected
+              ? 'YOUR SQUAD'
+              : 'DEMO SQUAD'}
+        </Label>
+        <Label weight="heavy" size={narrow ? 21 : 24}>
+          {members.length}{' '}
+          {jail
+            ? members.length === 1
+              ? 'suspect'
+              : 'suspects'
+            : members.length === 1
+              ? 'recruit'
+              : 'recruits'}
+        </Label>
+        <Label size={13} color={jail ? colors.muted : '#bfdfd4'}>
+          {jail
+            ? members.filter((m) => ['Investigating', 'Jailbreak'].includes(stageOf(m))).length +
+              ' at large'
+            : members.filter((m) => active.some((mission) => linked(mission, m.id))).length +
+              ' on assignment'}
+        </Label>
+        {!!lineup.length && (
+          <View
+            style={[
+              row,
+              {
+                gap: 3,
+                marginTop: 5,
+                backgroundColor: '#0b17267d',
+                paddingVertical: 4,
+                paddingHorizontal: 9,
+                borderRadius: 12,
+              },
+            ]}
+          >
+            <Label size={13} weight="heavy" color={palette[kind].accent}>
+              {jail ? 'Inspect cells' : 'Visit grounds'}
+            </Label>
+            <Icon name="right" size={14} color={palette[kind].accent} />
+          </View>
+        )}
+      </View>
+    </View>
+  );
   return (
     <Screen title={title} area={kind} contentContainerStyle={{ gap: 11 }}>
-      {!jail ? (
-        <View
-          style={{
-            backgroundColor: '#214d45',
-            borderColor: '#48786a',
-            borderWidth: 1,
-            borderRadius: 20,
-            padding: 15,
-            gap: 5,
-            minHeight: 130,
-            overflow: 'hidden',
-            justifyContent: 'center',
-          }}
-        >
-          <AcademyHall />
-          <View style={{ width: '54%', gap: 4, alignItems: 'flex-start' }}>
-            <Label size={11} weight="heavy" color="#a0ebd2" style={{ letterSpacing: 1.6 }}>
-              {connected ? 'YOUR SQUAD' : 'DEMO SQUAD'}
-            </Label>
-            <Label weight="heavy" size={26}>
-              {members.length} {members.length === 1 ? 'recruit' : 'recruits'}
-            </Label>
-            <Label size={13} color="#bfdfd4">
-              {members.filter((m) => active.some((mission) => linked(mission, m.id))).length} on
-              assignment
-            </Label>
-          </View>
-        </View>
+      {members.length ? (
+        <Showcase member={lineup[0] ?? members[0]} lineup={lineup}>
+          {banner}
+        </Showcase>
       ) : (
-        <View
-          style={{
-            overflow: 'hidden',
-            backgroundColor: '#31364a',
-            borderRadius: 20,
-            borderWidth: 1,
-            borderColor: '#505771',
-            padding: 16,
-            minHeight: 110,
-            justifyContent: 'center',
-          }}
-        >
-          <EvidenceBoard />
-          <View style={{ width: '55%', gap: 4 }}>
-            <Label weight="heavy" size={11} color={colors.gold} style={{ letterSpacing: 1.4 }}>
-              {connected ? 'CASE FILES' : 'DEMO CASES'}
-            </Label>
-            <Label weight="heavy" size={24}>
-              {members.length} {members.length === 1 ? 'suspect' : 'suspects'}
-            </Label>
-            <Label size={13} color={colors.muted}>
-              {members.filter((m) => ['Investigating', 'Jailbreak'].includes(stageOf(m))).length} at
-              large
-            </Label>
-          </View>
-        </View>
+        banner
       )}
       <View style={row}>
         <View style={{ flex: 1 }}>
@@ -391,7 +415,11 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
         </View>
         {!!department.length && (
           <Button
-            style={[center, { paddingHorizontal: 8 }]}
+            style={[center, {
+              paddingHorizontal: narrow ? 6 : 10,
+              borderRadius: 14,
+              backgroundColor: palette[kind].panel,
+            }]}
             onPress={() => {
               manage(!managing);
               select('All');
@@ -561,30 +589,31 @@ export function CharacterProfile() {
   const academyPortrait = selectedPortrait ?? m.portrait;
   return (
     <Screen title="Recruit profile" area="academy" back stickyHeaderIndices={[1]}>
-      <View style={[row, { padding: 12, backgroundColor: theme.panel, borderRadius: 20 }]}>
-        <Button
-          accessibilityLabel="Choose recruit portrait"
-          disabled={connected}
-          onPress={() => setShowPortraitChoices((v) => !v)}
-        >
-          <Portrait face={academyPortrait} size={90} />
-        </Button>
-        <View style={{ flex: 1, gap: 4 }}>
-          {m.source === 'demo' ? (
-            <DemoRankLabel member={m} />
-          ) : (
-            <Label color={theme.accent} size={12} weight="heavy">
-              {m.rank.toUpperCase()} · AC-{m.id.slice(-6).toUpperCase()}
+      <ProfileHeader member={m} tab={section}>
+        <View style={[row, { padding: 14 }]}>
+          <Button
+            accessibilityLabel="Choose recruit portrait"
+            disabled={connected}
+            onPress={() => setShowPortraitChoices((v) => !v)}
+          >
+            <Portrait face={academyPortrait} size={90} />
+          </Button>
+          <View style={{ flex: 1, gap: 4 }}>
+            {m.source === 'demo' ? (
+              <DemoRankLabel member={m} />
+            ) : (
+              <Label color={theme.accent} size={12} weight="heavy">
+                {m.rank.toUpperCase()} · AC-{m.id.slice(-6).toUpperCase()}
+              </Label>
+            )}
+            <Label weight="heavy" size={21}>
+              {m.name}
             </Label>
-          )}
-          <Label weight="heavy" size={21}>
-            {m.name}
-          </Label>
-          <Label color={colors.muted}>{m.habit}</Label>
-          {m.source === 'demo' ? <DemoLevel member={m} streakOnly /> : <Streak days={m.streak} />}
-          <AskAbout member={m} tab={section} compact />
+            <Activity habit={m.habit} />
+            {m.source === 'demo' ? <DemoLevel member={m} streakOnly /> : <Streak days={m.streak} />}
+          </View>
         </View>
-      </View>
+      </ProfileHeader>
       <View style={{ backgroundColor: theme.bg }}>
         <Segments
           area="academy"
@@ -629,12 +658,28 @@ export function CharacterProfile() {
       ) : null}
       {section === 'Overview' ? (
         <>
-          <Label size={21} weight="heavy" color={theme.accent}>
-            {m.source === 'demo' ? m.ability : 'Field skill'}
-          </Label>
-          <Label size={17} style={{ lineHeight: 25 }}>
-            {m.tip || m.habit}
-          </Label>
+          <View
+            style={{
+              backgroundColor: theme.panel,
+              borderRadius: 18,
+              overflow: 'hidden',
+              borderColor: '#396358',
+              borderWidth: 1,
+            }}
+          >
+            <View style={{ padding: 16, gap: 8 }}>
+              <View style={row}>
+                <Icon name="target" size={21} color={theme.accent} />
+                <Label size={21} weight="heavy" style={{ flex: 1 }} color={theme.accent}>
+                  {m.source === 'demo' ? m.ability : 'Field skill'}
+                </Label>
+              </View>
+              <Label size={17} style={{ lineHeight: 25 }}>
+                {m.tip || m.habit}
+              </Label>
+            </View>
+            <QuickLog member={m} integrated />
+          </View>
           <Button
             style={[center, { backgroundColor: theme.accent, borderRadius: 15, minHeight: 50 }]}
             onPress={() => {
@@ -643,7 +688,7 @@ export function CharacterProfile() {
             }}
           >
             <Label weight="heavy" color={colors.ink}>
-              Deploy · View training
+              View training missions
             </Label>
           </Button>
           <Label color={colors.muted}>“{m.quote}”</Label>
@@ -662,9 +707,7 @@ export function CharacterProfile() {
             Practice record · AC-{m.id.slice(-6).toUpperCase()}
           </Label>
           <Progress member={m} />
-          <Label color={colors.muted}>
-            Demo · Log practice in Training once a day. XP lasts for this session.
-          </Label>
+          <Label color={colors.muted}>Demo · Practice once a day. XP lasts for this session.</Label>
         </>
       )}
     </Screen>

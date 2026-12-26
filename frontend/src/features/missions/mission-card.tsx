@@ -1,7 +1,16 @@
+import { AddHabit } from '../characters/add-habit';
+import { QuickLog } from '../characters/quick-log';
 import Svg, { Circle } from 'react-native-svg';
 import { suggestion } from '@/services/guidance';
 import { Action, wrap, fieldStyle, StepList } from './mission-editor';
-import { available, linked, planFor, operationName } from '@/services/attempt';
+import {
+  missionDue,
+  shiftGroup,
+  available,
+  linked,
+  planFor,
+  operationName,
+} from '@/services/attempt';
 import { memberRef } from '../hq/composer';
 import { Icon } from '@/components/art/symbols';
 import { Officer } from '@/components/art/officer';
@@ -211,15 +220,17 @@ export const resultLabel = (value?: MissionResult) =>
 function Timer({
   mission: m,
   fullscreen,
+  compact = false,
   paused,
   clash,
 }: {
   mission: Mission;
   fullscreen: boolean;
+  compact?: boolean;
   paused: boolean;
   clash: boolean;
 }) {
-  const diameter = fullscreen ? 212 : 164;
+  const diameter = compact ? 66 : fullscreen ? 212 : 164;
   const { offsets, setOffsets } = useSession();
   const [now, setNow] = useState(Date.now);
   const offset = offsets[m.id] ?? 0;
@@ -239,50 +250,58 @@ function Timer({
     const id = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(id);
   }, [running, m.startedAt]);
+  const dial = (
+    <View style={[center, { width: diameter, height: diameter }]}>
+      <View style={{ position: 'absolute' }}>
+        <Svg width={diameter} height={diameter} viewBox="0 0 124 124">
+          <Circle cx={62} cy={62} r={56} stroke="#263650" strokeWidth={7} fill="none" />
+          <Circle
+            cx={62}
+            cy={62}
+            r={56}
+            stroke={running ? '#73e1c3' : colors.gold}
+            strokeWidth={7}
+            strokeLinecap="round"
+            fill="none"
+            transform="rotate(-90 62 62)"
+            strokeDasharray={[352, 352]}
+            strokeDashoffset={352 * (1 - left / Math.max(1, m.minutes * 60 + offset))}
+          />
+        </Svg>
+      </View>
+      {!compact && (
+        <>
+          <Icon
+            name={running ? 'lock' : paused ? 'pause' : 'check'}
+            color={running ? '#73e1c3' : colors.gold}
+            size={fullscreen ? 24 : 17}
+          />
+          <Label
+            weight="heavy"
+            size={11}
+            style={{ letterSpacing: 1 }}
+            color={running ? '#73e1c3' : colors.gold}
+          >
+            {!left ? 'TIME’S UP' : paused ? 'PAUSED' : 'LOCKED IN'}
+          </Label>
+        </>
+      )}
+      <Label
+        accessibilityRole="timer"
+        weight="heavy"
+        adjustsFontSizeToFit
+        numberOfLines={1}
+        size={compact ? 17 : left >= 6000 ? 33 : fullscreen ? 53 : 42}
+        style={{ fontVariant: ['tabular-nums'] }}
+      >
+        {clock(left)}
+      </Label>
+    </View>
+  );
+  if (compact) return dial;
   return (
     <View style={[center, { gap: 6, padding: 8, borderRadius: 20, backgroundColor: colors.ink }]}>
-      <View style={[center, { width: diameter, height: diameter }]}>
-        <View style={{ position: 'absolute' }}>
-          <Svg width={diameter} height={diameter} viewBox="0 0 124 124">
-            <Circle cx={62} cy={62} r={56} stroke="#263650" strokeWidth={7} fill="none" />
-            <Circle
-              cx={62}
-              cy={62}
-              r={56}
-              stroke={running ? '#73e1c3' : colors.gold}
-              strokeWidth={7}
-              strokeLinecap="round"
-              fill="none"
-              transform="rotate(-90 62 62)"
-              strokeDasharray={[352, 352]}
-              strokeDashoffset={352 * (1 - left / Math.max(1, m.minutes * 60 + offset))}
-            />
-          </Svg>
-        </View>
-        <Icon
-          name={running ? 'lock' : paused ? 'pause' : 'check'}
-          color={running ? '#73e1c3' : colors.gold}
-          size={fullscreen ? 24 : 17}
-        />
-        <Label
-          weight="heavy"
-          size={11}
-          style={{ letterSpacing: 1 }}
-          color={running ? '#73e1c3' : colors.gold}
-        >
-          {!left ? 'TIME’S UP' : paused ? 'PAUSED' : 'LOCKED IN'}
-        </Label>
-        <Label
-          accessibilityRole="timer"
-          weight="heavy"
-          adjustsFontSizeToFit
-          numberOfLines={1}
-          size={left >= 6000 ? 33 : fullscreen ? 53 : 42}
-          style={{ fontVariant: ['tabular-nums'] }}
-        >
-          {clock(left)}
-        </Label>
-      </View>
+      {dial}
       <View
         style={[
           row,
@@ -388,6 +407,86 @@ export function replayPlan(m: Mission, roster: Member[], steps: string[] = []): 
   };
 }
 
+function ShiftPicker({ empty, collapsed = false }: { empty: boolean; collapsed?: boolean }) {
+  const [expanded, setExpanded] = useState(false);
+  const { roster, pins, setPins, cue } = useSession();
+  const [picking, show] = useState(false);
+  const [chosen, choose] = useState<string[]>([]);
+  const options = roster.filter((m) => !m.archived && !pins.includes(m.id));
+  if (collapsed && !expanded) {
+    return (
+      <Button onPress={() => setExpanded(true)} accessibilityState={{ expanded: false }}
+        style={[row, center, { gap: 6 }]}>
+        <Icon name="plus" color={colors.blue} size={17} />
+        <Label weight="bold" color={colors.blue}>Add another habit</Label>
+      </Button>
+    );
+  }
+  return (
+    <View style={{ backgroundColor: '#253955', borderRadius: 18, padding: 16, gap: 8 }}>
+      {empty && <Label color={colors.gold} weight="heavy" size={13}>TODAY’S SHIFT</Label>}
+      <View style={row}>
+        <Label weight="heavy" size={19} style={{ flex: 1 }}>
+          {picking ? 'Choose your habits' : 'Add a habit to your shift'}
+        </Label>
+        {collapsed && !picking && (
+          <Button accessibilityLabel="Hide habit choices" onPress={() => setExpanded(false)}
+            style={[center, { width: 44 }]}>
+            <Icon name="up" color={colors.blue} size={18} />
+          </Button>
+        )}
+      </View>
+      {picking ? (
+        <>
+          <Label color={colors.muted} size={14}>
+            Selected habits will appear on their scheduled days. Use the eye on a roster card to remove them.
+          </Label>
+          {options.map((m) => {
+            const selected = chosen.includes(m.id);
+            return (
+              <Button key={m.id} accessibilityRole="checkbox" accessibilityState={{ checked: selected }}
+                accessibilityLabel={m.habit + ' · ' + m.name}
+                onPress={() => choose((old) => selected ? old.filter((id) => id !== m.id) : [...old, m.id])}
+                style={[row, { padding: 8, borderRadius: 13, gap: 10, backgroundColor: selected ? '#17504a' : '#192941' }]}>
+                <CasePortrait member={m} size={38} />
+                <View style={{ flex: 1 }}>
+                  <Label weight="bold">{m.habit}</Label>
+                  <Label size={13} color={colors.muted}>{m.name}</Label>
+                </View>
+                <Icon name={selected ? 'check' : 'plus'} color={selected ? '#89edd0' : colors.muted} size={19} />
+              </Button>
+            );
+          })}
+          <Button disabled={!chosen.length} onPress={() => {
+            setPins((old) => Array.from(new Set([...old, ...chosen])));
+            cue('watch');
+            show(false);
+            choose([]);
+          }} style={[center, { borderRadius: 13, backgroundColor: chosen.length ? colors.gold : colors.line }]}>
+            <Label weight="heavy" color={colors.ink}>Add to Shift{chosen.length ? ' · ' + chosen.length : ''}</Label>
+          </Button>
+          <Button onPress={() => { choose([]); show(false); }} style={center}><Label>Cancel</Label></Button>
+        </>
+      ) : (
+        <>
+          {!!options.length && (
+            <Button onPress={() => show(true)} style={[center, { borderRadius: 13, backgroundColor: '#183c39' }]}>
+              <Label weight="heavy" color="#83e5ce">Choose from my department</Label>
+            </Button>
+          )}
+          <View style={[row, { alignItems: 'stretch', gap: 10, flexWrap: 'wrap' }]}>
+            <AddHabit kind="academy" compact />
+            <AddHabit kind="jail" compact />
+          </View>
+          {empty && <Label color={colors.muted} size={14}>
+            For a one-time task, tap + New above.
+          </Label>}
+        </>
+      )}
+    </View>
+  );
+}
+
 export function MissionLibrary({
   member,
   suggestion,
@@ -397,17 +496,22 @@ export function MissionLibrary({
   member?: Member;
   suggestion?: Plan;
 }) {
-  const { missions, editPlan, roster, featured, connected } = useSession();
+  const { shift, openMission, setPanel, missions, editPlan, roster, featured, connected } =
+    useSession();
   const escaped = roster.find(
     (m): m is Suspect =>
       m.kind === 'jail' && m.stage === 'Jailbreak' && (!member || m.id === member.id),
   );
-  const [past, toggle] = useState(false);
+  const [page, toggle] = useState(0);
+  const past = page === (member ? 1 : 2);
+  const upcoming = !member && page === 1;
+  const today = !member && page === 0;
   const list = missions.filter((m) => !member || linked(m, member.id));
   const open = list
-    .filter((m) => m.active)
+    .filter((m) => m.active && (member || (shiftGroup(m, shift.today) === 'upcoming') === upcoming))
     .sort(
       (a, b) =>
+        (upcoming ? missionDue(a) - missionDue(b) : 0) ||
         Number(b === featured) - Number(a === featured) ||
         Number(!!b.startedAt && !b.pausedAt && !b.local?.pausedAt) -
           Number(!!a.startedAt && !a.pausedAt && !a.local?.pausedAt) ||
@@ -438,34 +542,39 @@ export function MissionLibrary({
       : undefined;
   const people = member ? [memberRef(member)] : [];
   const showRecovery =
-    escaped && !past && !open.some((m) => m.local?.plan.recovery && m.memberId === escaped.id);
+    escaped &&
+    !past &&
+    !upcoming &&
+    !list.some((m) => m.active && m.local?.plan.recovery && m.memberId === escaped.id);
   const recoveryMission =
     showRecovery && !member && connected
       ? unique.find((m) => available(m) && !m.local && m.memberId === escaped.id)
       : undefined;
+  const pending = shift.watched.filter((m) => !shift.recorded.includes(m));
+  const checkIns = [...pending, ...shift.recorded];
   const remaining = shown.filter((m) => m !== priority && m !== recoveryMission);
   return (
     <View style={{ gap: 10 }}>
       {member && <MissionOutcome memberId={member.id} />}
       {priority && <MissionCard key={priority.id} mission={priority} showMember={false} />}
       <View style={[row, { gap: 6 }]}>
-        {(['Open', 'History'] as const).map((label, i) => (
+        {(member ? ['Open', 'History'] : ['Today', 'Upcoming', 'History']).map((label, i) => (
           <Button
             key={label}
-            accessibilityState={{ selected: past === !!i }}
-            onPress={() => toggle(!!i)}
+            accessibilityState={{ selected: page === i }}
+            onPress={() => toggle(i)}
             style={[
               center,
               {
-                flex: 1,
-                backgroundColor: past === !!i ? '#ffffff15' : 'transparent',
-                borderRadius: 13,
+                flex: label === 'Upcoming' ? 1.2 : 1,
+                borderBottomWidth: 2,
+                borderColor: page === i ? colors.blue : colors.line,
               },
             ]}
           >
-            <Label size={14} weight="heavy" color={past === !!i ? colors.blue : colors.muted}>
+            <Label size={14} weight="heavy" color={page === i ? colors.blue : colors.muted}>
               {label}
-              {!i ? ' · ' + unique.length : ''}
+              {member && !i ? ' · ' + unique.length : ''}
             </Label>
           </Button>
         ))}
@@ -489,11 +598,34 @@ export function MissionLibrary({
           </Label>
         </Button>
       </View>
+      {today && (checkIns.length > 0 || open.length > 0 || shift.completed.length > 0) && (
+        <View
+          style={[row, { flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 4, gap: 5 }]}
+        >
+          <Label weight="heavy" size={19}>
+            Today’s shift
+          </Label>
+          <Label weight="bold" size={14} color={colors.muted}>
+            {shift.summary}
+          </Label>
+        </View>
+      )}
+      {today && featured && remaining.includes(featured) && (
+        <MissionCard mission={featured} spotlight />
+      )}
+      {today && !checkIns.length && (
+        <ShiftPicker empty={!shift.completed.length && !open.length} />
+      )}
+      {upcoming && !open.length && (
+        <Label color={colors.muted}>No later assignments. Choose New to schedule one.</Label>
+      )}
       {showRecovery && escaped && (
         <Recovery suspect={escaped} compact={!!member} dispatchMission={recoveryMission} />
       )}
 
-      {!escaped &&
+      {member &&
+        !upcoming &&
+        !escaped &&
         !(member?.kind === 'jail' && member.stage === 'Closed') &&
         !past &&
         !open.length && (
@@ -504,22 +636,14 @@ export function MissionLibrary({
               RECOMMENDED
             </Label>
             <Label weight="bold" size={18}>
-              {suggestion?.objective ??
-                (member
-                  ? 'Pick one small step for ' + member.habit
-                  : 'Write down one thing you can start today.')}
+              {suggestion?.objective ?? 'Pick one small step for ' + member.habit}
             </Label>
             <Action
               title="Review plan"
               onPress={() =>
                 editPlan(
                   suggestion ?? {
-                    ...planFor(
-                      member
-                        ? 'Try one small step toward ' + member.habit
-                        : 'Write down one thing you can start today.',
-                      people,
-                    ),
+                    ...planFor('Try one small step toward ' + member.habit, people),
                     minutes: 2,
                   },
                 )
@@ -530,10 +654,58 @@ export function MissionLibrary({
       {past && !sampleHistory && !shown.length && (
         <Label color={colors.muted}>No attempts filed yet.</Label>
       )}
-      {remaining.map((m) => (
-        <MissionCard key={m.id} mission={m} showMember={!member} />
-      ))}
+      {remaining
+        .filter((m) => !today || m !== featured)
+        .map((m) => (
+          <MissionCard key={m.id} mission={m} showMember={!member} />
+        ))}
 
+      {/* Keep check-ins in one keyed list so a promotion stays visible as its row moves. */}
+      {today &&
+        checkIns.map((m, i) => {
+          const logged = i >= pending.length;
+          return (
+            <View key={m.id} style={{ gap: 8 }}>
+              {(i === 0 || i === pending.length) && (
+                <View style={[row, { gap: 7, marginTop: 5 }]}>
+                  <Icon
+                    name={logged ? 'check' : 'missions'}
+                    size={18}
+                    color={logged ? '#83e5ce' : colors.gold}
+                  />
+                  <Label size={16} weight="heavy">
+                    {logged ? 'Logged today' : 'Check in'}
+                  </Label>
+                  <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
+                </View>
+              )}
+              <QuickLog key="entry" member={m}>
+                <Button
+                  accessibilityLabel={'Open ' + m.name}
+                  style={[center, { width: 46, borderRadius: 12, overflow: 'hidden' }]}
+                  onPress={() => {
+                    setPanel(undefined);
+                    router.push({ pathname: '/character', params: { id: m.id } });
+                  }}
+                >
+                  <CasePortrait member={m} size={46} />
+                </Button>
+              </QuickLog>
+            </View>
+          );
+        })}
+      {today && checkIns.length > 0 && <ShiftPicker empty={false} collapsed />}
+      {today && shift.completed.length > 0 && (
+        <Label color="#83e5ce" weight="heavy">
+          Finished today · {shift.completed.length}
+        </Label>
+      )}
+      {today &&
+        shift.completed.map((m) => (
+          <Button key={m.id} onPress={() => openMission(m.id)}>
+            <Label color="#83e5ce">✓ {m.title}</Label>
+          </Button>
+        ))}
       {past && sampleHistory}
       {!past && unique.length < open.length && (
         <Action
@@ -552,11 +724,13 @@ export function MissionCard({
   mission: m,
   showMember = true,
   workspace = false,
+  spotlight = false,
   fullscreen = false,
 }: {
   mission: Mission;
   showMember?: boolean;
   workspace?: boolean;
+  spotlight?: boolean;
   fullscreen?: boolean;
 }) {
   const {
@@ -657,6 +831,126 @@ export function MissionCard({
       ? details.name
       : '';
   const started = !!m.startedAt && !paused && !expired;
+  const highlighted = featured?.id === m.id && started && m.active;
+  // The whole dispatch brief opens the same attempt, including paused and expired timers.
+  if (spotlight) {
+    const next = steps.find((_, i) => !checked.includes(i));
+    const tint = marker.color;
+    return (
+      <Button
+        accessibilityLabel={'Open mission: ' + m.title}
+        onPress={() => openMission(m.id)}
+        style={{
+          borderWidth: 1,
+          borderColor: tint + '77',
+          backgroundColor: started ? '#183c46' : '#343447',
+          borderRadius: 20,
+          overflow: 'hidden',
+        }}
+      >
+        <View style={[row, { padding: 14, gap: 12 }]}>
+          <View style={{ flex: 1, gap: 8 }}>
+            <View style={[row, { gap: 6 }]}>
+              <Icon
+                name={paused ? 'pause' : expired ? 'history' : 'target'}
+                color={tint}
+                size={16}
+              />
+              <Label
+                size={12}
+                color={tint}
+                weight="heavy"
+                style={{ letterSpacing: 1, flexShrink: 1 }}
+              >
+                {status.toUpperCase()}
+              </Label>
+            </View>
+            <Label weight="heavy" size={20} numberOfLines={3}>
+              {m.title}
+            </Label>
+          </View>
+          {!!m.minutes && !!m.startedAt && (
+            <Timer
+              key={m.startedAt}
+              mission={m}
+              compact
+              fullscreen={false}
+              paused={paused}
+              clash={clash}
+            />
+          )}
+        </View>
+        {!!steps.length && (
+          <View style={{ marginHorizontal: 14, marginBottom: 13, gap: 3 }}>
+            <View style={[row, { gap: 7 }]}>
+              {steps.length <= 6 && (
+                <View style={[row, { gap: 3 }]}>
+                  {steps.map((_, i) => (
+                    <View
+                      key={i}
+                      style={{
+                        width: 9,
+                        height: 9,
+                        borderRadius: 3,
+                        borderWidth: 1,
+                        borderColor: tint + '99',
+                        backgroundColor: checked.includes(i) ? tint : 'transparent',
+                      }}
+                    />
+                  ))}
+                </View>
+              )}
+              <Label size={13} color={tint} weight="bold">
+                {checked.length} of {steps.length} steps done
+              </Label>
+            </View>
+            {!!next && next.trim() !== m.title.trim() && (
+              <Label size={15} numberOfLines={2}>
+                Next · {next}
+              </Label>
+            )}
+          </View>
+        )}
+        <View
+          style={[
+            row,
+            {
+              paddingHorizontal: 14,
+              paddingVertical: 10,
+              backgroundColor: '#0b172947',
+              flexWrap: 'wrap',
+            },
+          ]}
+        >
+          {members[0] && (
+            <View style={{ borderRadius: 10, overflow: 'hidden' }}>
+              <CasePortrait member={members[0]} size={36} />
+            </View>
+          )}
+          <Label size={14} weight="bold" color={colors.paper} numberOfLines={2} style={{ flex: 1 }}>
+            {title || members[0]?.name || 'Personal mission'}
+          </Label>
+          <View
+            style={[
+              row,
+              {
+                gap: 4,
+                paddingHorizontal: 11,
+                paddingVertical: 8,
+                borderRadius: 12,
+                backgroundColor: tint,
+              },
+            ]}
+          >
+            <Label size={14} weight="heavy" color={colors.ink}>
+              {expired ? 'Review mission' : paused ? 'Open mission' : 'Continue'}
+            </Label>
+            <Icon name="right" size={15} color={colors.ink} />
+          </View>
+        </View>
+      </Button>
+    );
+  }
   if (!workspace)
     return (
       <Button
@@ -668,15 +962,16 @@ export function MissionCard({
             padding: 12,
             gap: 10,
             borderRadius: 16,
-            backgroundColor: featured?.id === m.id && started && m.active ? '#203e4a' : theme.panel,
+            backgroundColor: highlighted ? '#203e4a' : theme.panel,
             borderWidth: 1,
-            borderColor:
-              featured?.id === m.id && started && m.active ? marker.color + '99' : colors.line,
+            borderColor: highlighted ? marker.color + '99' : colors.line,
           },
         ]}
       >
         {members[0] ? (
-          <CasePortrait member={members[0]} size={44} />
+          <View style={{ borderRadius: 13, overflow: 'hidden' }}>
+            <CasePortrait member={members[0]} size={highlighted ? 54 : 44} />
+          </View>
         ) : (
           <View
             style={[
@@ -688,23 +983,21 @@ export function MissionCard({
           </View>
         )}
         <View style={{ flex: 1, gap: 4 }}>
-          <Label weight="heavy" size={11} color={marker.color}>
-            {recovery && !started ? 'RECOVERY' : status.toUpperCase()}
-            {m.minutes && !expired ? '  ·  ' + duration : ''}
-            {m.active && steps.length
-              ? '  ·  ' + checked.length + '/' + steps.length + ' steps'
-              : ''}
-          </Label>
+          <View style={[row, { gap: 6, flexWrap: 'wrap', justifyContent: 'space-between' }]}>
+            <Label weight="heavy" size={12} color={marker.color}>
+              {recovery && !started ? 'RECOVERY' : status.toUpperCase()}
+              {m.minutes && !expired ? '  ·  ' + duration : ''}
+              {m.active && steps.length
+                ? '  ·  ' + checked.length + '/' + steps.length + ' steps'
+                : ''}
+            </Label>
+          </View>
           {!!title && (
             <Label weight="bold" size={14} color={colors.muted}>
               {title}
             </Label>
           )}
-          <Label
-            weight="heavy"
-            size={featured?.id === m.id && started && m.active ? 18 : 16}
-            numberOfLines={started ? 4 : 3}
-          >
+          <Label weight="heavy" size={highlighted ? 18 : 16} numberOfLines={started ? 4 : 3}>
             {m.title}
           </Label>
           {scheduled && details && (
@@ -896,7 +1189,13 @@ export function MissionCard({
                     { flex: 1.35, minHeight: 50, borderRadius: 15, backgroundColor: '#73e1c3' },
                   ]}
                   disabled={blocked}
-                  onPress={() => setPhase('help')}
+                  onPress={() =>
+                    details && !details.people.length
+                      ? plan
+                        ? changeLocal(m, { action: 'finish' })
+                        : controlMission(m.id, 'skip')
+                      : setPhase('help')
+                  }
                 >
                   <Icon name="check" size={21} color={colors.ink} />
                   <Label weight="heavy" color={colors.ink}>
@@ -1482,7 +1781,7 @@ export function Recovery({
               {suspect.cleanDays
                 ? 'RECOVERY · ' +
                   suspect.cleanDays +
-                  (suspect.cleanDays === 1 ? ' CLEAN DAY' : ' CLEAN DAYS')
+                  (suspect.cleanDays === 1 ? ' MISSION CREDIT' : ' MISSION CREDITS')
                 : 'JAILBREAK'}
             </Label>
             <Label size={17} weight="heavy">
@@ -1521,7 +1820,7 @@ export function Recovery({
         {compact && !!suspect.cleanDays && (
           <Label style={{ paddingLeft: 10 }} color={colors.gold} size={14}>
             {suspect.cleanDays}
-            {suspect.cleanDays === 1 ? ' clean day' : ' clean days'}
+            {suspect.cleanDays === 1 ? ' mission credit' : ' mission credits'}
           </Label>
         )}
         {response && !connected ? (

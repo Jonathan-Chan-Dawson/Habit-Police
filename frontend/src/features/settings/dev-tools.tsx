@@ -224,7 +224,7 @@ export function DevTools() {
                   ? m.stage +
                     ' · ' +
                     (m.cleanDays ?? 0) +
-                    (m.cleanDays === 1 ? ' clean day' : ' clean days')
+                    (m.cleanDays === 1 ? ' mission credit' : ' mission credits')
                   : m.source === 'server'
                     ? m.rank + ' · Streak ' + m.streak
                     : m.habit}

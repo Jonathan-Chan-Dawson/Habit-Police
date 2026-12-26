@@ -144,18 +144,21 @@ export function EventBean({ event }: { event: keyof typeof titles }) {
         : event === 'rank_up'
           ? 'gold'
           : 'wink';
+  const high = preferences.humor === 'High';
   const playful = preferences.humor !== 'Off';
   const lines = {
-    wanted: playful
-      ? 'Mugshot ready. Let’s find the first clue.'
-      : 'New case opened. Watch for the first clue.',
-    arrival: playful
-      ? 'Backup has arrived! I saved them a locker.'
-      : 'Your new recruit is ready to train.',
-    rank_up: 'That badge was earned, Detective!',
-    jailbreak: 'They’re back. Your earlier wins are safe.',
-    contained: 'Back under control. Keep that strategy handy.',
-    closed: 'Case closed. Outstanding work, Detective.',
+    wanted: high
+      ? 'New suspect! I’ll draw the sketch. You watch for triggers.'
+      : playful ? 'Case opened. What usually sets this habit off?' : 'New habit to reduce. Watch for triggers.',
+    arrival: high
+      ? 'New recruit! I found a tiny uniform. Ready for practice?'
+      : playful ? 'Your recruit is here. Let’s log a first practice.' : 'Habit added. Log practice in the Academy.',
+    rank_up: high
+      ? 'Promotion earned! I’ve told the entire break room.'
+      : playful ? 'Your recruit moved up a rank. Nice work, Detective!' : 'Practice paid off. Your recruit earned a promotion.',
+    jailbreak: 'This habit came back. The case is open again. Your earlier wins still count.',
+    contained: 'You’ve got this habit under control. Keep using what worked.',
+    closed: playful ? 'Case closed, Detective. Remember what helped.' : 'Case closed. Your progress is saved in this session.',
   };
   return (
     <View style={[row, { width: '100%', marginBottom: 4 }]}>

@@ -10,6 +10,8 @@ from app.schemas import BeanQuestion, RecruitPortrait, SuspectPortrait
 
 def guidance(ai: HabitAI, body: BeanQuestion) -> Guidance:
     answer = ai.ask(body.model_dump(exclude_unset=True))
+    if answer.safety_flag:
+        return Guidance(safety_flag=True, reply=answer.reply, goal="", minutes=0)
     # UI shortcuts are requests, never observations about the user's behavior.
     skip = body.text.startswith("Skip this question")
     notes = [
@@ -105,3 +107,21 @@ def find_quote(text: str, quote: str) -> str | None:
     pattern = re.sub('["“”]', '["“”]', pattern)
     match = re.search(pattern, text, re.IGNORECASE)
     return match.group(0) if match else None
+
+
+_PAST = re.compile(
+    r"\b(yesterday|last (?:week|month|year)|used to|back then|in the past|"
+    r"(?:days?|weeks?|months?|years?) ago|earlier report)\b",
+    re.I,
+)
+
+
+def current_observations(text: str, habits: list[DetectedHabit]) -> list[DetectedHabit]:
+    """Reject clear historical clauses even when the model calls them new evidence."""
+    clauses = re.split(r"[.!?;\n]|\bbut\b", text, flags=re.I)
+    current = [part for part in clauses if part.strip() and not _PAST.search(part)]
+    return [habit for habit in habits if any(find_quote(part, habit.quote) for part in current)]
+
+
+def mentions_history(text: str) -> bool:
+    return bool(_PAST.search(text))

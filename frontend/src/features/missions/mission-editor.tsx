@@ -766,7 +766,7 @@ export function MissionEditor() {
                 : p.people.length > 1
                   ? 'Only the primary earns credit. Tap a teammate to switch.'
                   : p.people[0].kind === 'suspect'
-                    ? 'Clean days start after the last sighting.'
+                    ? 'Mission credits start after the last sighting.'
                     : '“It worked” counts as practice once a day.'}
           </Label>
         )}

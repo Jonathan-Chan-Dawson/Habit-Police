@@ -43,6 +43,7 @@ class Discovery(BaseModel):
 
 
 class Guidance(BaseModel):
+    safety_flag: bool = False
     discovery: Discovery | None = None
     findings: list[Finding] = Field(default_factory=list, max_length=3)
     steps: list[Annotated[str, Field(max_length=180)]] = Field(default_factory=list, max_length=6)

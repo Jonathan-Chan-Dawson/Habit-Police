@@ -90,3 +90,20 @@ test('approval sends ordered IDs and checklist without chat or display context',
   }});
   await api.approveMission({objective:'Read',minutes:0,people:[{id:'one',preview:'private'},{id:'two'}],steps:['  Begin ','']},false,'draft-1');
 });
+
+
+import { readHistory } from '../src/services/connected.ts';
+
+test('reports and events include every page and deduplicate overlapping boundaries', async () => {
+  for (const count of [0, 10, 50, 51, 150, 365]) {
+    const rows = Array.from({ length: count }, (_, i) => ({ id: String(i) }));
+    assert.deepEqual(await readHistory(async offset => rows.slice(offset, offset + 50)), rows);
+  }
+  const page = Array.from({ length: 50 }, (_, i) => ({ id: String(i) }));
+  assert.equal((await readHistory(async offset => offset ? [page[49], {id:'50'}] : page)).length, 51);
+  await assert.rejects(readHistory(async () => page), /did not advance/);
+  await assert.rejects(readHistory(async offset => {
+    if (offset) throw new Error('disconnected');
+    return page;
+  }), /disconnected/);
+});

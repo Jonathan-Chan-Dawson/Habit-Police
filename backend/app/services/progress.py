@@ -68,4 +68,4 @@ def advance(
     if event is None:
         return None
     events.insert(conn, user_id, character["id"], event, report_id=report_id, mission_id=mission_id)
-    return {"event": event, "character": updated}
+    return {"event": event, "character": characters.get(conn, user_id, character["id"]) or updated}

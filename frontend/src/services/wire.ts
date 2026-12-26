@@ -42,6 +42,7 @@ export const guidanceSchema = z.object({
   reply: z.string().trim().min(1).max(700),
   question: z.string().max(240).optional(),
   choices: z.array(z.string().max(48)).max(4).optional(),
+  safety_flag: z.boolean().optional(),
   goal: z.string().max(400),
   minutes: z.number().int().min(0).max(240),
 });
@@ -95,6 +96,7 @@ export const characterSchema = z
     rank: z.enum(['recruit', 'private', 'corporal', 'sergeant']).nullable(),
     streak: count,
     practice_days: count.optional(),
+    last_seen: day.nullish(),
     last_practice: z.string().nullish(),
     clean_days: count,
     created_at: timestamp,
@@ -140,6 +142,7 @@ export const missionSchema = z.object({
   status: z.enum(['open', 'done']),
   result: z.enum(['worked', 'partly', 'didnt']).nullable(),
   minutes: z.number().int().min(0).max(240),
+  finished_on: day.nullish(),
   started_at: timestamp.nullable(),
   created_at: timestamp,
 });
@@ -258,6 +261,7 @@ function portrait(c: ApiCharacter): Portrait {
 export function mapMember(c: ApiCharacter): Member {
   const common = {
     id: c.id,
+    lastSeen: c.last_seen,
     leadId: c.lead_id,
     name: c.name,
     habit: c.title,
@@ -290,6 +294,7 @@ export function mapMission(m: ApiMission): Mission {
     title: m.text,
     active: m.status === 'open',
     minutes: m.minutes,
+    ...(m.finished_on && { finishedOn: m.finished_on }),
     ...(m.started_at && { startedAt: m.started_at }),
     ...(m.result && { result: m.result }),
   };

@@ -69,9 +69,9 @@ function proof(habit: string, high = false) {
     : 'I have a signed statement. How important is it who signed it?';
 }
 
-function alibi(m: Member) {
+function suspectReply(m: Member) {
   if (m.kind === 'academy') return 'Ready for a little fieldwork. Can I take the next shift?';
-  if (/snooz|sleep/i.test(m.habit)) return 'Five more minutes, Officer. My alibi is still asleep.';
+  if (/snooz|sleep/i.test(m.habit)) return 'Five more minutes, Officer. I’m in the middle of a very important dream.';
   if (/scroll|phone/i.test(m.habit)) return 'I plead the fifth. And maybe one more swipe.';
   if (/daydream/i.test(m.habit)) return 'I was on the moon. Ask Mission Control.';
   if (/procrastin/i.test(m.habit)) return 'My statement is almost ready. Can I file it tomorrow?';
@@ -140,7 +140,7 @@ const callbacks: Record<string, string> = {
   trail: 'You followed my trail last time. I’ve switched shoes.',
   deploy: 'Back from the planning desk. Ready for another brief?',
   clarify: 'You wanted a second look. I saved you a seat.',
-  pass: 'I got the extension. My alibi is now double-spaced.',
+  pass: 'I got the extension. I double-spaced the deadline.',
 };
 type Scene =
   | 'arrival'
@@ -153,10 +153,34 @@ type Scene =
   | 'quiet'
   | 'evidence'
   | 'alternate';
+const actionIcons: Record<string, ComponentProps<typeof Icon>['name']> = {
+  'Ask for proof': 'search',
+  'Give more time': 'history',
+  'Ask Bean': 'ask',
+  'Investigate with Bean': 'search',
+  'Inspect evidence': 'search',
+  'Hide evidence': 'watch',
+  'Plan a mission': 'target',
+  'Explain to Bean': 'ask',
+  Unrelated: 'close',
+  'Review mission': 'target',
+  'Another idea': 'idea',
+  'No timer': 'play',
+  '2-minute sprint': 'history',
+  'Take a bow': 'academy',
+  'Looks right': 'check',
+  'Plan practice': 'academy',
+  'Plan one step': 'target',
+  'Follow trail': 'search',
+  'Peek behind Bean': 'watch',
+  'Ask Bean to simplify': 'ask',
+};
+
 export function useVisitors() {
   const {
     encounters: { book, signal, consume, activity },
     previewEntrance,
+    shift,
     setPreviewEntrance,
     onDuty,
     data,
@@ -269,7 +293,12 @@ export function useVisitors() {
   const record = reports.find((r) => guest.leadId && r.evidenceLeads?.includes(guest.leadId));
   const last = missions.find((m) => m.memberId === guest.id && m.result);
   const strategy = last?.result === 'worked' && !sensitive(last.title) ? last.title : undefined;
-  const win = (reason === 'win' || reason === 'practice') && activity.member === guest.id;
+  // Undo and midnight can invalidate a queued demo commendation.
+  const practiced =
+    reason === 'practice' &&
+    guest.kind === 'academy' &&
+    (guest.source === 'server' || shift.status(guest) === 'Practiced');
+  const win = (reason === 'win' || practiced) && activity.member === guest.id;
   const index = habitIndex(guest.habit);
   const preferred: Entrance[] = [
     'Coffee',
@@ -408,7 +437,7 @@ export function useVisitors() {
     step(to);
   }
   let title = guest.name;
-  let line = playful ? (punchline[entrance] ?? alibi(guest)) : guest.habit;
+  let line = playful ? (punchline[entrance] ?? suspectReply(guest)) : guest.habit;
   let detail = guest.habit;
   let done = 'Later';
   let decision = 'later';
@@ -471,7 +500,7 @@ export function useVisitors() {
             /daydream/i.test(guest.habit)
               ? 'Great. The next flight leaves in five minutes.'
               : 'An extra day? I’ll start tomorrow.',
-            'Excellent. I’ll put off writing my alibi until I’ve finished putting it off.',
+            'Excellent. I’ll explain everything tomorrow. Probably.',
           );
     detail = 'Just for fun · Your case file stays the same.';
     decision = scene;
@@ -566,7 +595,7 @@ export function useVisitors() {
     title = 'BACKUP · ' + helper.name;
     line = say(
       'Try both habits in one mission?',
-      'Two tasks, one patrol?',
+      'Try both habits together or practice just one?',
       'Permission to bring backup? I’ve got a badge and a spare snack.',
     );
     detail = suspect.habit + '  +  ' + helper.habit;
@@ -580,7 +609,7 @@ export function useVisitors() {
     detail = say(
       'Choose a timer or go at your own pace.',
       'Your pace or a two-minute sprint?',
-      'Your pace or a race against my tiny stopwatch?',
+      'Take your time or race my two-minute stopwatch?',
     );
     action('No timer', () => plan());
     action('2-minute sprint', () => plan(objective, true));
@@ -604,12 +633,12 @@ export function useVisitors() {
       lastChoice ??
       say(
         'Can I explain?',
-        alibi(guest),
+        suspectReply(guest),
         entrance === 'Banana'
           ? 'I demand an appeal. Actually, that’s my banana peel.'
-          : alibi(guest),
+          : suspectReply(guest),
       );
-    detail = guest.habit + ' · Do you buy that alibi?';
+    detail = guest.habit + ' · Question the excuse or let it go? No report is filed.';
     action('Ask for proof', () => beat('challenge'));
     action('Give more time', () => beat('pass'));
   } else {
@@ -619,7 +648,7 @@ export function useVisitors() {
         : recruit
           ? say(
               'Would you like to practice?',
-              'Ready for a shift, Detective?',
+              'Want to plan a practice session, Detective?',
               'Reporting for duty. I even polished my shoelaces.',
             )
           : 'What would you like to try?';
@@ -657,6 +686,12 @@ export function useVisitors() {
   const open = !!scene;
   const breakRoom =
     entrance === 'Coffee' || entrance === 'Donut' || (entrance === 'Balloon' && !reward);
+  const choiceColors = [
+    color,
+    breakRoom ? '#ffb7cd' : recruit || entrance === 'Radio' ? '#ffda8a' : '#91dafa',
+    '#97edd6',
+    '#f4b7cc',
+  ];
   const prop = entrance === 'Coffee' ? 'Coffee' : 'Donut';
   return {
     guest,
@@ -665,6 +700,7 @@ export function useVisitors() {
     people,
     hidden,
     accent: color,
+    backdrop: breakRoom ? '#302238' : link ? '#242043' : recruit ? '#112f35' : '#252039',
     entrance,
     reaction: reaction as ComponentProps<typeof Officer>['reaction'],
     trail: scene === 'trail',
@@ -700,11 +736,18 @@ export function useVisitors() {
       <View style={{ alignSelf: 'center', width: '100%', maxWidth: 470, gap: 9 }}>
         <View
           style={{
-            backgroundColor: '#22344e',
+            backgroundColor: breakRoom
+              ? '#483043'
+              : link
+                ? '#383360'
+                : recruit
+                  ? '#1b4547'
+                  : '#38304e',
             borderRadius: 21,
             padding: 15,
             borderWidth: 1,
-            borderColor: color + '45',
+            borderColor: color + '80',
+            borderBottomWidth: 3,
             gap: 7,
             alignItems: 'center',
           }}
@@ -768,26 +811,30 @@ export function useVisitors() {
                 row,
                 {
                   flexGrow: 1,
-                  flexBasis: 150,
+                  flexBasis: 138,
                   minHeight: 48,
                   justifyContent: 'center',
                   paddingHorizontal: 9,
                   paddingVertical: 8,
                   gap: 6,
                   borderRadius: 15,
-                  backgroundColor: i ? '#253c56' : color,
+                  backgroundColor: choiceColors[i % choiceColors.length],
+                  borderBottomWidth: 4,
+                  borderBottomColor: '#0c172b55',
                 },
               ]}
             >
               <Icon
-                name={breakRoom ? (i ? 'heart' : 'mood') : i ? 'right' : 'send'}
+                name={
+                  actionIcons[text] ?? (breakRoom ? (i ? 'heart' : 'mood') : i ? 'right' : 'send')
+                }
                 size={17}
-                color={i ? '#a7ceff' : colors.ink}
+                color={colors.ink}
               />
               <Label
                 style={{ textAlign: 'center', flexShrink: 1 }}
                 size={15}
-                color={i ? '#c1deff' : colors.ink}
+                color={colors.ink}
                 weight="heavy"
               >
                 {text}

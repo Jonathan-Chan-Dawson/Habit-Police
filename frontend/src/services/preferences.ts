@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { z } from 'zod';
+import { journalSchema } from '../features/daily/model.ts';
 import { guidanceSchema } from './wire.ts';
 import type { BeanTurn } from './precinct';
 
@@ -42,9 +43,18 @@ const schema = z.object({
   season: z.enum(seasons).catch('Off'),
   visitors: z.boolean().catch(true),
   still: z.boolean().catch(false),
+  desk: z.boolean().catch(false),
+  jailBackground: z.boolean().catch(false),
+  academyBackground: z.boolean().catch(false),
+  backgroundHintDismissed: z.boolean().catch(false),
+  showShift: z.boolean().catch(true),
+  sunday: z.boolean().catch(false),
+  moodTray: z.boolean().catch(false),
+  tapGame: z.boolean().catch(true),
   humor: z.enum(['Off', 'Moderate', 'High']).catch('Moderate'),
   guidance: z.enum(['Quick', 'Balanced', 'Guided']).catch('Balanced'),
   effects: volume(60),
+  timerAlarm: z.boolean().catch(true),
   musicVolume: volume(35),
   // Older profiles only stored volume. Never assume they opted into playback.
   radio: z.preprocess(
@@ -63,7 +73,12 @@ const key = (owner: string) => 'habit-police:preferences:' + owner;
 export async function loadPreferences(owner: string): Promise<Preferences> {
   try {
     const saved = await AsyncStorage.getItem(key(owner));
-    return saved ? schema.parse(JSON.parse(saved)) : defaults;
+    if (!saved) return defaults;
+    const raw = JSON.parse(saved);
+    const prefs = schema.parse(raw);
+    // Before the department switches, holiday art ignored the classic desk switch.
+    if (!('jailBackground' in raw) && prefs.season !== 'Off') prefs.desk = true;
+    return prefs;
   } catch {
     // Blocked or damaged storage must never stop the app from opening.
     return defaults;
@@ -98,10 +113,15 @@ export function writeChat(owner: string, turns?: BeanTurn[]) {
 
 // Resume UI state only. Server records remain authoritative for start, pause and outcomes.
 const workspace = z.object({
+  journal: journalSchema.optional(),
+  pins:z.array(z.string()).default([]),
+  weekdays:z.record(z.string(),z.array(z.number().int().min(0).max(6))).default({}),
+  notes:z.record(z.string(),z.object({day:z.string(),value:z.enum(['Small step','Avoided','Close call','It happened'])})).default({}),
   steps: z.record(z.string(), z.array(z.string().max(400)).max(40)).default({}),
   checks: z.record(z.string(), z.array(z.number().int().nonnegative())),
   offsets: z.record(z.string(), z.number().int()),
 });
+export type ShiftNote = z.infer<typeof workspace>["notes"][string];
 export async function loadWorkspace(owner: string) {
   const raw = await AsyncStorage.getItem('habit-police:missions:' + owner);
   return raw ? workspace.parse(JSON.parse(raw)) : undefined;

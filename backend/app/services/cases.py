@@ -150,7 +150,7 @@ def _existing(conn: Connection, user_id: UUID, lead_id: UUID) -> dict:
 
 def _detail(conn: Connection, character: dict) -> dict:
     return {
-        **character,
+        **(characters.get(conn, character["user_id"], character["id"]) or character),
         "evidence": leads.list_evidence(conn, character["lead_id"]),
         "missions": missions.list_for_character(conn, character["id"]),
     }

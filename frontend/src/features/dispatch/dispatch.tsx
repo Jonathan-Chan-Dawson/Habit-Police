@@ -97,12 +97,12 @@ export function Dispatch() {
   if (!panel) return null;
   return (
     <View style={{ gap: 16 }}>
-      {panel === 'Missions' && <MissionOutcome />}
+      {panel === 'Missions' && <><MissionOutcome /><MissionLibrary /></>}
       {panel === 'Missions' &&
         data.leads
           .filter((l) => !l.tracking)
           .map((lead) => <LeadCard key={lead.id} lead={lead} onOpen={() => setPanel(undefined)} />)}
-      {panel === 'Missions' && <MissionLibrary />}
+
       {panel === 'Police Report' && <ReportHistory />}
       {panel === 'Case History' && <CaseHistory />}
     </View>
@@ -253,7 +253,7 @@ function CaseHistory() {
       {!!events.length && (
         <Label size={12} color={colors.muted}>
           {connected
-            ? 'Latest 50 events plus session activity'
+            ? 'Saved events and session activity'
             : 'Demo · Session and sample events'}
         </Label>
       )}

@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/art/symbols';
+import { SeasonScene } from '@/components/art/season-scene';
 
 import { Button, Label, ListLink, row, center } from '@/components/ui';
 import { colors, column } from '@/constants/precinct';
@@ -26,6 +27,11 @@ import { MissionEditor } from './missions/mission-editor';
 export function Panels() {
   const {
     panel: currentPanel,
+    detective,
+    modeLabel,
+    preferences,
+    preferencesReady,
+    prefer,
     choosingStyle: picker,
     setChoosingStyle,
     cue,
@@ -296,6 +302,23 @@ export function Panels() {
                 <DevTools />
               ) : menu ? (
                 <>
+                  <Button
+                    accessibilityLabel="Profile"
+                    onPress={() => {
+                      close();
+                      router.push('/profile');
+                    }}
+                    style={[row, { backgroundColor: '#ffedce', padding: 14, borderRadius: 16, gap: 12, marginBottom: 8 }]}
+                  >
+                    <View style={[center, { backgroundColor: colors.ink, width: 54, height: 54, borderRadius: 27 }]}>
+                      <Icon name="hq" size={34} color={colors.gold} />
+                    </View>
+                    <View style={{ flex: 1, gap: 2 }}>
+                      <Label color="#804516" size={12} weight="heavy">{width < 370 ? 'Profile' : 'Profile · ' + modeLabel}</Label>
+                      <Label color={colors.ink} size={19} weight="heavy">{detective}</Label>
+                    </View>
+                    <Icon name="right" size={18} color={colors.ink} />
+                  </Button>
                   {DevTools && (
                     <ListLink
                       icon={<Icon name="calendar" color={colors.gold} />}
@@ -311,14 +334,6 @@ export function Panels() {
                     />
                   )}
                   <ListLink
-                    icon={<Icon name="profile" color={colors.gold} />}
-                    title="Profile"
-                    onPress={() => {
-                      close();
-                      router.push('/profile');
-                    }}
-                  />
-                  <ListLink
                     icon={<Icon name="missions" color={colors.blue} />}
                     title="Dispatch"
                     onPress={() => setPanel('Missions')}
@@ -331,6 +346,31 @@ export function Panels() {
                       router.push('/settings');
                     }}
                   />
+                  {preferencesReady && !preferences.backgroundHintDismissed && (
+                    <View style={[row, { overflow: 'hidden', borderRadius: 16, marginTop: 8, backgroundColor: '#101c30' }]}>
+                      <SeasonScene season="Off" height={88} motion={false} />
+                      <View style={{ position: 'absolute', inset: 0, backgroundColor: '#08152999' }} />
+                      <Button
+                        accessibilityLabel="Try the new backgrounds"
+                        style={{ flex: 1, padding: 12, gap: 3 }}
+                        onPress={() => {
+                          prefer({ backgroundHintDismissed: true });
+                          close();
+                          router.push('/settings');
+                        }}
+                      >
+                        <Label color={colors.gold} size={12} weight="heavy">HQ · JAIL · ACADEMY</Label>
+                        <Label weight="heavy">Try the new backgrounds ›</Label>
+                      </Button>
+                      <Button
+                        accessibilityLabel="Dismiss background tip"
+                        style={[center, { width: 44 }]}
+                        onPress={() => prefer({ backgroundHintDismissed: true })}
+                      >
+                        <Icon name="close" size={18} />
+                      </Button>
+                    </View>
+                  )}
                 </>
               ) : panel === 'Demo & AI' ? (
                 <VisitorAccess />

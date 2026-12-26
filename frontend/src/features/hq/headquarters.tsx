@@ -1,4 +1,9 @@
+import { CalendarLink } from '../daily/calendar';
+import { Today } from '../daily/today';
+import { crownAt, tapStage } from './tap-levels';
+import { Spotlight } from './spotlight';
 import { HiddenClue } from './hidden-clue';
+import { SeasonScene } from '@/components/art/season-scene';
 import { currentSeason } from '@/services/preferences';
 import { Visitor, useVisitors, type Visit } from './visitors';
 import { router, useFocusEffect } from 'expo-router';
@@ -6,7 +11,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated,
   AppState,
-  Easing,
   Keyboard,
   Platform,
   ScrollView,
@@ -79,107 +83,150 @@ export function DepartmentPreview({ kind }: { kind: 'jail' | 'academy' }) {
   );
 }
 
-// The cards summarize the roster. Only a started operation gets its own strip.
-function Briefing({ compact }: { compact: boolean }) {
-  const { running, featured: mission, onDuty, reply, data, setPanel, openMission } = useSession();
+// Keep the assignment strip when there is no room for the roster previews.
+function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean }) {
+  const {
+    shift,
+    running,
+    featured: mission,
+    preferences,
+    pins,
+    onDuty,
+    reply,
+    data,
+    setPanel,
+    openMission,
+  } = useSession();
+  const narrow = useWindowDimensions().width < 365;
   if (reply?.flagged) return null;
 
   return (
     <View style={{ gap: 8 }}>
-      <View style={[row, { gap: 8 }]}>
-        {(['jail', 'academy'] as const).map((kind) => {
-          const jail = kind === 'jail',
-            title = jail ? 'Jail' : 'Academy',
-            color = palette[kind].accent;
-          const members = onDuty.filter((m) => m.kind === kind);
-          const lead = data?.leads.some((l) => l.kind === (jail ? 'bad' : 'good'));
-          const escaped = members.find((m) => m.kind === 'jail' && m.stage === 'Jailbreak');
-          const first = escaped ?? members[0];
-          const investigating = members.filter(
-            (m) => m.kind === 'jail' && m.stage === 'Investigating',
-          ).length;
-          const status = escaped
-            ? 'Jailbreak'
-            : lead
-              ? 'New lead'
-              : !first
-                ? jail
-                  ? 'Open a case'
-                  : 'Enlist a recruit'
-                : jail
-                  ? investigating
-                    ? investigating + ' investigating'
-                    : members.some((m) => m.kind === 'jail' && m.stage === 'Contained')
-                      ? 'Contained'
-                      : 'Cases closed'
-                  : first.kind === 'academy' && first.source === 'server'
-                    ? first.streak
-                      ? first.streak + ' day streak'
-                      : 'Ready to train'
-                    : 'Training roster';
-          return (
-            <Button
-              key={kind}
-              accessibilityLabel={title + ' preview, ' + members.length + ', ' + status}
-              onPress={() => {
-                Keyboard.dismiss();
-                setPanel(title);
-              }}
-              style={{
-                flex: 1,
-                justifyContent: 'space-between',
-                gap: 6,
-                paddingHorizontal: 10,
-                paddingVertical: 9,
-                borderRadius: 18,
-                borderWidth: 1,
-                borderColor: escaped ? '#ff526f' : color + '52',
-                backgroundColor: escaped ? '#542137' : jail ? '#302e37' : '#173638',
-              }}
-            >
-              <View style={[row, { gap: 5 }]}>
-                <Insignia kind={kind} size={25} />
-                <Label weight="heavy" size={15} color={color}>
-                  {compact && escaped ? 'Jailbreak' : title}
-                </Label>
-                <Label weight="bold" size={14}>
-                  {members.length}
-                </Label>
-                <View style={{ flex: 1 }} />
-                <Icon name="down" size={13} color={color} />
-              </View>
-              {!compact && (
-                <View style={[row, { gap: 6 }]}>
-                  <View style={{ flexDirection: 'row' }}>
-                    {(escaped ? [escaped] : members.slice(0, 2)).map((m, i) => (
-                      <View
-                        key={m.id}
-                        style={{
-                          marginLeft: i ? -8 : 0,
-                          overflow: 'hidden',
-                          borderRadius: 14,
-                          borderWidth: 1,
-                          borderColor: color + '66',
-                        }}
-                      >
-                        <CasePortrait member={m} size={25} />
-                      </View>
-                    ))}
-                  </View>
-                  <Label
-                    style={{ flex: 1 }}
-                    size={12}
-                    weight="bold"
-                    color={escaped ? '#ffab92' : colors.paper}
-                  >
-                    {status}
+      {!stripOnly && (
+        <View style={[row, { gap: 8 }]}>
+          {(['jail', 'academy'] as const).map((kind) => {
+            const jail = kind === 'jail',
+              title = jail ? 'Jail' : 'Academy',
+              color = palette[kind].accent;
+            const members = onDuty.filter((m) => m.kind === kind);
+            const lead = data?.leads.some((l) => l.kind === (jail ? 'bad' : 'good'));
+            const escaped = members.find((m) => m.kind === 'jail' && m.stage === 'Jailbreak');
+            const first = escaped ?? members[0];
+            const investigating = members.filter(
+              (m) => m.kind === 'jail' && m.stage === 'Investigating',
+            ).length;
+            const status = escaped
+              ? 'Jailbreak'
+              : lead
+                ? 'New lead'
+                : !first
+                  ? jail
+                    ? 'Open a case'
+                    : 'Enlist a recruit'
+                  : jail
+                    ? investigating
+                      ? investigating + ' investigating'
+                      : members.some((m) => m.kind === 'jail' && m.stage === 'Contained')
+                        ? 'Contained'
+                        : 'Cases closed'
+                    : first.kind === 'academy' && first.source === 'server'
+                      ? first.streak
+                        ? first.streak + ' day streak'
+                        : 'Ready to train'
+                      : 'Training roster';
+            return (
+              <Button
+                key={kind}
+                accessibilityLabel={title + ' preview, ' + members.length + ', ' + status}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setPanel(title);
+                }}
+                style={{
+                  flex: 1,
+                  justifyContent: 'space-between',
+                  gap: 6,
+                  paddingHorizontal: 10,
+                  paddingVertical: 9,
+                  borderRadius: 18,
+                  borderWidth: 1,
+                  borderColor: escaped ? '#ff526f' : color + '52',
+                  backgroundColor: escaped ? '#542137' : jail ? '#302e37' : '#173638',
+                }}
+              >
+                <View style={[row, { gap: 5 }]}>
+                  <Insignia kind={kind} size={25} />
+                  <Label weight="heavy" size={15} color={color}>
+                    {compact && escaped ? 'Jailbreak' : title}
                   </Label>
+                  <Label weight="bold" size={14}>
+                    {members.length}
+                  </Label>
+                  <View style={{ flex: 1 }} />
+                  <Icon name="down" size={13} color={color} />
                 </View>
-              )}
-            </Button>
-          );
-        })}
-      </View>
+                {!compact && (
+                  <View style={[row, { gap: 6 }]}>
+                    <View style={{ flexDirection: 'row' }}>
+                      {(escaped ? [escaped] : members.slice(0, 2)).map((m, i) => (
+                        <View
+                          key={m.id}
+                          style={{
+                            marginLeft: i ? -8 : 0,
+                            overflow: 'hidden',
+                            borderRadius: 14,
+                            borderWidth: 1,
+                            borderColor: color + '66',
+                          }}
+                        >
+                          <CasePortrait member={m} size={25} />
+                        </View>
+                      ))}
+                    </View>
+                    <Label
+                      style={{ flex: 1 }}
+                      size={12}
+                      weight="bold"
+                      color={escaped ? '#ffab92' : colors.paper}
+                    >
+                      {status}
+                    </Label>
+                  </View>
+                )}
+              </Button>
+            );
+          })}
+        </View>
+      )}
+      {!mission && (
+        <View style={[row, { gap: 7 }]}>
+          <Button
+            onPress={() => {
+              Keyboard.dismiss();
+              setPanel('Missions');
+            }}
+            style={[
+              row,
+              { flex: 1, backgroundColor: '#223551', borderRadius: 16, paddingHorizontal: 12, gap: 8 },
+            ]}
+          >
+            <Icon name="target" color={colors.blue} size={18} />
+            <Label weight="heavy" size={15} style={{ flex: 1 }}>
+              Today’s Shift
+            </Label>
+            <Label style={{ flexShrink: 1 }} size={13} color={colors.blue} weight="bold">
+              {shift.due.length ||
+              shift.watched.length ||
+              shift.completed.length ||
+              shift.recorded.length
+                ? shift.summary
+                : narrow ? 'Plan' : 'Plan your day'}
+            </Label>
+            <Icon name="right" color={colors.blue} size={14} />
+          </Button>
+          {preferences.showShift && !pins.length && <CalendarLink compact />}
+        </View>
+      )}
       {mission && (
         <Button
           style={[
@@ -213,80 +260,8 @@ function Briefing({ compact }: { compact: boolean }) {
   );
 }
 
-// Quick greetings first, then leave each bigger reaction on screen for a few taps.
-const tapReactions = [
-  { at: 100, sound: 'badge', face: 'crown', line: 'Case closed. You caught the tap king.' },
-  { at: 90, sound: 'tick', face: 'vip', line: 'Does this crown fit over a hat?' },
-  { at: 75, sound: 'watch', face: 'vip', line: 'Dispatch, I need a red carpet.' },
-  { at: 60, sound: 'tick', face: 'gold', line: 'I can see my face in my badge.' },
-  { at: 50, sound: 'promotion', face: 'gold', line: 'Fifty taps. One very shiny promotion.' },
-  { at: 40, sound: 'pause', face: 'sleepy', line: 'Just resting my… evidence…' },
-  { at: 25, sound: 'radio', face: 'disguise', line: 'Bean? Never heard of him.' },
-  { at: 20, sound: 'watch', face: 'shades', line: 'Undercover mode. You saw nothing.' },
-  { at: 15, sound: 'worked', face: 'stars', line: 'Okay, you’re my favorite detective.' },
-  { at: 10, sound: 'radio', face: 'dizzy', line: 'How many detectives are in here?' },
-  { at: 5, sound: 'clue', face: 'startled', line: 'Easy on the badge!' },
-  { at: 3, sound: 'reply', face: 'laugh', line: 'That tickles, Detective.' },
-  { at: 1, sound: 'bean', face: 'wink', line: 'Fingerprint received, Detective.' },
-] as const;
-
-// A single clock for the whole snowfall. Keep the desk and all controls clear.
-function Snow({ size }: { size: number }) {
-  const [fall] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    const animation = Animated.loop(
-      Animated.timing(fall, {
-        toValue: 1,
-        duration: 10500,
-        easing: Easing.linear,
-        isInteraction: false,
-        useNativeDriver: Platform.OS !== 'web',
-      }),
-    );
-    animation.start();
-    return () => animation.stop();
-  }, [fall]);
-  return (
-    <View
-      pointerEvents="none"
-      accessible={false}
-      style={{ position: 'absolute', width: '100%', height: size, overflow: 'hidden' }}
-    >
-      {[4, 90, 22, 76, 12, 94, 32, 6, 85, 16, 96, 65].map((x, i) => {
-        const t = Animated.modulo(Animated.add(fall, i / 12), 1);
-        const diameter = 3 + (i % 4);
-        return (
-          <Animated.View
-            key={x}
-            style={{
-              position: 'absolute',
-              left: `${x}%`,
-              width: diameter,
-              height: diameter,
-              borderRadius: 5,
-              backgroundColor: '#d5efff',
-              opacity: t.interpolate({
-                inputRange: [0, 0.15, 0.75, 1],
-                outputRange: [0, 0.7, 0.42, 0],
-              }),
-              transform: [
-                { translateY: Animated.multiply(t, size) },
-                {
-                  translateX: t.interpolate({
-                    inputRange: [0, 0.5, 1],
-                    outputRange: [0, i % 2 ? 9 : -9, 0],
-                  }),
-                },
-              ],
-            }}
-          />
-        );
-      })}
-    </View>
-  );
-}
-
 function Bean({ size, room, visit: guest }: { size: number; room: number; visit?: Visit }) {
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const small = room < 260;
   const tight = room < 185;
   const {
@@ -307,11 +282,13 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
     setIntent,
     transitions,
     hqBean,
-    preferences: { humor, season },
+    preferences: { humor, season, tapGame, desk },
     name,
     failure,
   } = useSession();
   const taps = useRef(0);
+  // Count presses synchronously. Several taps can arrive before React paints.
+  const counter = useRef(0);
   const [tap, setTap] = useState(0);
 
   const [visible, setVisible] = useState(true);
@@ -322,6 +299,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
       // A suspended browser can freeze a spring mid-frame. Start fresh on return.
       const resume = () => {
         setVisible(true);
+        counter.current = 0;
         setTap(0);
         visit((v) => v + 1);
       };
@@ -338,8 +316,10 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   );
   useEffect(() => {
     if (!tap) return;
-    const holdMs = tap >= tapReactions[0].at ? 8000 : 2800;
+    const holdMs = tap >= crownAt ? 8000 : 5000;
     const timer = setTimeout(() => {
+      if (counter.current !== tap) return;
+      counter.current = 0;
       setTap(0);
       if (taps.current >= 8 && book && Date.now() - book.tapsAt > 30 * 60_000) {
         taps.current = 0;
@@ -356,19 +336,47 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
     !!uncertain ||
     (mood !== undefined && mood < 2);
   const playful = !quiet && humor !== 'Off';
-  const theme = playful && !pending ? currentSeason(season) : 'Off';
+  // Uniforms are an appearance preference. Keep serious conversations quiet.
+  const theme = !quiet && !pending ? currentSeason(season) : 'Off';
+  const classic = desk && currentSeason(season) === 'Off';
+  const decorated = theme !== 'Off';
   const combo = playful && !pending ? tap : 0;
   function inspect() {
+    if (!tapGame) {
+      setPanel('Bean chat');
+      return;
+    }
     setVisible(true);
     if (playful && !running) taps.current++;
-    const next = combo + 1;
-    const milestone = tapReactions.find(({ at }) => at === next);
-    cue(milestone?.sound ?? 'tick');
-    setTap((n) => n + 1);
+    const next = ++counter.current;
+    const sound = playful ? tapStage(next).sound : undefined;
+    cue(sound ?? 'tick');
+    setTap(next);
   }
-  // Keep counting after the crown without replaying its animation or reward.
-  const bounce = pending ? 0 : Math.min(tap, tapReactions[0].at);
-  const reaction = tapReactions.find(({ at }) => combo >= at);
+  const bounce = pending ? 0 : Math.min(tap, crownAt);
+  const reaction = tapStage(combo);
+  const { level, accent } = reaction;
+  const tapCount = (
+    <View
+      style={[
+        row,
+        {
+          gap: 5,
+          backgroundColor: '#101b30',
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: accent + '55',
+          paddingHorizontal: 9,
+          paddingVertical: 2,
+        },
+      ]}
+    >
+      <Insignia kind="academy" size={16} />
+      <Label size={13} weight="heavy" color={accent} style={{ fontVariant: ['tabular-nums'] }}>
+        {combo} {combo === 1 ? 'tap' : 'taps'}
+      </Label>
+    </View>
+  );
   const greeting = small
     ? 'What’s the case?'
     : name
@@ -377,14 +385,14 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   function currentLine() {
     if (!tap && !failure && !uncertain && !reply?.flagged) {
       if (mood !== undefined && mood < 2) return 'No pressure. I’m here.';
-      if (!intent && draft.trim() && !pending) return 'Ready for your review, Detective.';
+      if (!intent && draft.trim() && !pending) return 'Check your note, then tap send.';
       if (references.length) return intent ? 'What should we look into?' : 'What’s the latest?';
       if (!draft.trim()) {
         if (!intent && mood !== undefined && mood >= 4) return 'What went right today?';
-        if (intent && thread.length) return 'Shall we pick up the thread?';
+        if (intent && thread.length) return 'Want to continue our chat?';
         if (!intent && running) return 'I’ve got the clock, Detective.';
         if (!intent && roster.some((m) => m.kind === 'jail' && m.stage === 'Jailbreak'))
-          return 'Your old clues are still here.';
+          return 'A habit came back. Want to plan a small next step?';
         if (!intent && !roster.length) return 'What caught your eye today?';
       }
     }
@@ -418,7 +426,11 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
         Investigate: 'Any clues?',
         Listen: 'Take your time.',
       }[intent];
-    if (intent === 'General' && playful) return 'You talk. I’ll follow the clues.';
+    if (intent === 'General') {
+      if (!playful) return dialogue.greeting[0];
+      if (visits > 1) return dialogue.return[visits % dialogue.return.length];
+      return dialogue.greeting[humor === 'High' ? 1 : 2];
+    }
     if (intent) return dialogue[intent][intent === 'Mission' && !playful ? 0 : visits % 2];
 
     if (transitions.length)
@@ -497,34 +509,25 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
       ? guest.entrance !== 'Peek'
         ? guest.hint
         : small
-          ? 'We have company!'
+          ? 'Tap the visitor to see what they need.'
           : guest.callback && !guest.link
             ? 'Back for another shift?'
             : guest.link
               ? 'Two files. One curious pattern.'
               : guest.guest.kind === 'jail'
-                ? 'Someone’s here with an alibi.'
+                ? 'Tap our visitor to hear their story.'
                 : 'Looks like we have backup!'
       : currentLine();
   if (guest?.open) {
-    const duoSize = small
-      ? 82
-      : Math.max(82, Math.min(guest.people.length > 1 ? 88 : 144, size * 0.78));
+    const duoSize =
+      small || windowHeight < 660 || windowWidth < 350
+        ? 82
+        : Math.max(82, Math.min(guest.people.length > 1 ? 88 : 144, size * 0.78));
     const left = guest.guest.kind === 'jail';
     return (
       <View style={{ alignItems: 'center', gap: 8, width: '100%' }}>
         <View style={[row, { flexDirection: left ? 'row-reverse' : 'row', gap: 4 }]}>
-          <View
-            pointerEvents="none"
-            style={{
-              position: 'absolute',
-              alignSelf: 'center',
-              width: '110%',
-              height: '95%',
-              borderRadius: 100,
-              backgroundColor: guest.accent + '12',
-            }}
-          />
+          <Spotlight tint={guest.accent} height={duoSize} motion={motion} wide />
           <Animated.View
             style={{
               transform: [
@@ -556,16 +559,21 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   const radio = palette.academy.accent;
   return (
     <>
-      <View style={[center, { width: Math.max(235, size), maxWidth: '100%' }]}>
-        {theme === 'Christmas' && motion && size > 120 && <Snow size={size} />}
+      <View style={[center, { width: decorated || classic ? '100%' : Math.max(235, size), maxWidth: '100%' }]}>
+        {decorated && combo === 7 && motion && (
+          <Spotlight tint="#ffcf65" motion height={size} burst />
+        )}
+        {level > 0 && motion && (
+          <Spotlight key={level} tint={accent} motion={motion} height={size} burst />
+        )}
         <Pressable
-          style={{ zIndex: 1 }}
+          style={[{ zIndex: 1 }, decorated && center, decorated && { height: size }]}
           accessibilityRole="button"
           ref={hqBean}
           collapsable={false}
           onPress={inspect}
           disabled={pending}
-          accessibilityLabel="Tap Officer Bean"
+          accessibilityLabel={tapGame ? "Tap Officer Bean" : "Talk to Officer Bean"}
         >
           <Pondering key={visits} active={pending} motion={motion} taps={bounce}>
             <Officer
@@ -587,7 +595,9 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
             />
           </Pondering>
         </Pressable>
-        {guest?.entrance === 'Peek' && <Visitor visit={guest} size={size} motion={motion} />}
+        {!tap && guest?.entrance === 'Peek' && (
+          <Visitor visit={guest} size={size} motion={motion} />
+        )}
         <View
           pointerEvents="box-none"
           style={[
@@ -605,37 +615,45 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
           {shortcut(false)}
         </View>
       </View>
-      {(room >= 116 || pending || !!tap) && (
+      {tight && combo > 0 && (
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: 0,
+            right: 6,
+          }}
+        >
+          {tapCount}
+        </View>
+      )}
+      {(room >= 116 || pending) && (
         <View style={{ alignItems: 'center', maxWidth: '100%' }}>
-          {(!tight || combo >= 15) && (
-            <View style={[row, { gap: 6, marginTop: small ? 2 : 8, flexWrap: 'wrap' }]}>
-              <View style={{ width: 8, height: 8, backgroundColor: radio, borderRadius: 4 }} />
-              <Label
-                size={small ? 11 : 13}
-                color={colors.blue}
-                weight="bold"
-                style={{ letterSpacing: 1.9 }}
-              >
-                OFFICER BEAN
-              </Label>
-              {combo >= 15 && (
+          {combo > 0 && !tight ? (
+            <View style={{ marginTop: small ? 0 : 3 }}>{tapCount}</View>
+          ) : (
+            !tight && (
+              <View style={[row, { gap: 6, marginTop: small ? 2 : 8 }]}>
+                <View style={{ width: 8, height: 8, backgroundColor: radio, borderRadius: 4 }} />
                 <Label
-                  size={13}
-                  weight="heavy"
-                  color={reaction?.face === 'crown' ? colors.gold : colors.blue}
-                  style={{ fontVariant: ['tabular-nums'] }}
+                  size={small ? 11 : 13}
+                  color={colors.blue}
+                  weight="bold"
+                  style={{ letterSpacing: 1.9 }}
                 >
-                  ×{combo}
+                  OFFICER BEAN
                 </Label>
-              )}
-            </View>
+              </View>
+            )
           )}
           {pending ? (
             <ThinkingNotes checking={!!uncertain} />
           ) : (
             <Label
               accessibilityLiveRegion="polite"
-              size={small ? 16 : size < 170 ? 17 : line.length > 32 ? 19 : line.length > 23 ? 21 : 25}
+              size={
+                small ? 16 : size < 170 ? 17 : line.length > 32 ? 19 : line.length > 23 ? 21 : 25
+              }
               style={{
                 textAlign: 'center',
                 maxWidth: '100%',
@@ -644,7 +662,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
               }}
               weight="heavy"
             >
-              {line}
+              {tight && level ? 'Level ' + level + '  ★' : line}
             </Label>
           )}
         </View>
@@ -699,7 +717,7 @@ function Hotline() {
         </View>
       </View>
       <Label weight="heavy" size={19} style={{ textAlign: 'center' }}>
-        {preferences.humor === 'Off' ? 'Voice mode is in training.' : dialogue.voice[0]}
+        {preferences.humor === 'Off' ? 'Voice calls aren’t available yet. Send a written message instead.' : dialogue.voice[0]}
       </Label>
       <View style={[row, { gap: 4 }]}>
         {[4, 7, 12, 6, 16, 28, 18, 8, 14, 32, 23, 12, 6, 16, 24, 11, 5, 8, 4].map((height, i) => (
@@ -731,17 +749,26 @@ function Hotline() {
 }
 export default function Headquarters() {
   const {
+    preferences,
+    shift,
+    pins,
+    featured,
     motion,
     panel,
     reply,
     reveal,
     visitorAvailable,
     visitorActive,
-    judgeStatus, judgeActive, remaining,
+    judgeStatus,
+    judgeActive,
+    remaining,
     setPanel,
     testDays,
     modeLabel,
+    mood,
   } = useSession();
+  const backdrop = currentSeason(preferences.season);
+  const [stageTop, setStageTop] = useState(0);
   const visit = useVisitors();
   const [viewport, setViewport] = useState(0);
   const [stage, setStage] = useState(0);
@@ -767,10 +794,14 @@ export default function Headquarters() {
   const alarm =
     panel === 'Reaction' && !reply?.flagged && reply?.updates.some((u) => u.event === 'jailbreak');
   // Give multi-habit receipts room for every piece of evidence and its next action.
-  const nextLead = !!reply?.offers?.length && reveal &&
-    reply?.offers?.every((o) => o.habit !== reveal.habit);
+  const nextLead =
+    !!reply?.offers?.length && reveal && reply?.offers?.every((o) => o.habit !== reveal.habit);
   const major =
-    !!reply && (!!reply.offers?.length || reply.updates.length > 0 || reply.leads.length > 0 || reply.habits.length > 1);
+    !!reply &&
+    (!!reply.offers?.length ||
+      reply.updates.length > 0 ||
+      reply.leads.length > 0 ||
+      reply.habits.length > 1);
   const focused = chat || panel === 'Reaction';
 
   // Zoom and the keyboard both reduce the measured space. Keep the portrait on
@@ -781,13 +812,26 @@ export default function Headquarters() {
   const size = Math.max(80, Math.min(412, width * 0.94, (stage || 280) - caption * fontScale));
   return (
     <Screen
+      backdrop={
+        preferences.desk && !focused && panel !== 'Discovery' && !visit?.open &&
+        !reply?.flagged && (mood === undefined || mood >= 2) && (
+          <SeasonScene
+            season={backdrop}
+            motion={motion && !panel}
+            height={height}
+            stage={{ top: stageTop, viewport, size }}
+          />
+        )
+      }
       style={{
         marginBottom: inset,
         ...(alarm
           ? { backgroundColor: '#301629' }
-          : panel === 'Discovery'
-            ? { backgroundColor: reveal?.kind === 'academy' ? '#102d32' : '#241f32' }
-            : {}),
+          : visit?.open && !focused
+            ? { backgroundColor: visit.backdrop }
+            : panel === 'Discovery'
+              ? { backgroundColor: reveal?.kind === 'academy' ? '#102d32' : '#241f32' }
+              : {}),
       }}
       scrollRef={scroll}
       onLayout={(e) => setViewport(e.nativeEvent.layout.height)}
@@ -806,8 +850,10 @@ export default function Headquarters() {
       {panel === 'Discovery' && reveal ? (
         <View style={{ flexGrow: 1, justifyContent: 'center', gap: 14 }}>
           <Reveal member={reveal} onOpen={() => setPanel(undefined)} />
-          <Button style={{ alignItems: 'center' }}
-            onPress={() => setPanel(nextLead ? 'Reaction' : undefined)}>
+          <Button
+            style={{ alignItems: 'center' }}
+            onPress={() => setPanel(nextLead ? 'Reaction' : undefined)}
+          >
             <Label color={colors.blue} weight="bold">
               {nextLead ? 'Review next lead' : 'Done'}
             </Label>
@@ -853,18 +899,23 @@ export default function Headquarters() {
         </>
       ) : (
         <>
-          {space >= 180 && !visit?.open && <Briefing compact={space < 325} />}
+          {space >= 135 * fontScale && !visit?.open && (
+            <Briefing compact={space < 325 * fontScale} stripOnly={space < 225 * fontScale || (preferences.showShift && !!shift.watched.length)} />
+          )}
           {showBean && (
             <View
               onLayout={(e) => {
-                if (!visit?.open) setStage(e.nativeEvent.layout.height);
+                if (!visit?.open) {
+                  setStage(e.nativeEvent.layout.height);
+                  setStageTop(e.nativeEvent.layout.y);
+                }
               }}
               style={[
                 center,
                 {
                   flexGrow: 1,
                   flexBasis: visit?.open ? 'auto' : 0,
-                  minHeight: 80 * fontScale,
+                  minHeight: (preferences.showShift && pins.length > 0 && !compact && !visit?.open ? 198 : 80) * fontScale,
                 },
               ]}
             >
@@ -882,6 +933,8 @@ export default function Headquarters() {
               />
             </View>
           )}
+          {preferences.showShift && !visit?.open && !inset &&
+            (!!pins.length || !!featured || shift.storageError) && <Today />}
           {(!visit?.open || available >= 560) && (
             <View
               style={{ marginTop: showBean ? 0 : 'auto' }}
@@ -901,8 +954,16 @@ export default function Headquarters() {
           <Icon name="info" size={16} color={colors.blue} />
           <Label size={13} weight="bold" color={colors.blue}>
             {judgeActive
-              ? remaining === 0 ? 'Live limit reached · Switch to demo' : 'Judge mode · ' + (remaining !== undefined ? remaining + ' left' : 'Live AI') + ' · Switch'
-              : visitorActive ? 'xKiro AI · Manage' : judgeStatus !== 'off' ? 'Demo · Judge access' : 'Demo · Try real AI'}
+              ? remaining === 0
+                ? 'Live limit reached · Switch to demo'
+                : 'Judge mode · ' +
+                  (remaining !== undefined ? remaining + ' left' : 'Live AI') +
+                  ' · Switch'
+              : visitorActive
+                ? 'xKiro AI · Manage'
+                : judgeStatus !== 'off'
+                  ? 'Demo · Judge access'
+                  : 'Demo · Try real AI'}
           </Label>
         </Button>
       ) : testDays > 0 ? (

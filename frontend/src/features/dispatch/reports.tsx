@@ -1,3 +1,4 @@
+import { CalendarLink } from '../daily/calendar';
 import { reportLabel } from '@/services/precinct';
 import { trace } from '@/services/trace';
 import { memberRef } from '../hq/composer';
@@ -462,6 +463,7 @@ export function ReportHistory() {
     setIntent,
   } = useSession();
   const [archive, expand] = useState(false);
+  const [shown, show] = useState(25);
   const [selected, select] = useState<string>();
   const [forget, confirm] = useState<string>();
   const reports = [...new Map(data?.reports.map((r) => [r.id, r])).values()];
@@ -480,6 +482,7 @@ export function ReportHistory() {
   const corrections = Object.entries(reviews).filter(([, v]) => v.correction);
   return (
     <View style={{ gap: 15, paddingBottom: 18 }}>
+      <CalendarLink />
       <View
         style={{
           borderRadius: 18,
@@ -670,7 +673,7 @@ export function ReportHistory() {
               </Button>
             )}
           </View>
-          {reports.slice(0, archive ? undefined : 1).map((r, i) =>
+          {reports.slice(0, archive ? shown : 1).map((r, i) =>
             i === 0 && !r.flagged ? (
               <Original key={r.id} report={r} />
             ) : (
@@ -697,13 +700,12 @@ export function ReportHistory() {
               </View>
             ),
           )}
+          {archive && shown < reports.length && (
+            <Action title={'Show more · ' + (reports.length - shown) + ' remaining'} onPress={() => show((n) => n + 25)} />
+          )}
         </View>
       )}
-      {(!connected || reports.length >= 50) && (
-        <Label color={colors.muted} size={12}>
-          {connected ? 'Showing the latest 50 reports' : modeLabel}
-        </Label>
-      )}
+      {!connected && <Label color={colors.muted} size={12}>{modeLabel}</Label>}
     </View>
   );
 }

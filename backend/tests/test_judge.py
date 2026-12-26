@@ -19,7 +19,7 @@ def test_session_requires_invitation_and_preview(monkeypatch):
         "BLOB_READ_WRITE_TOKEN": "dummy",
         "VERCEL_ENV": "preview",
         "VERCEL_URL": host,
-        "VERCEL_GIT_COMMIT_REF": "habit-police-v3",
+        "VERCEL_GIT_COMMIT_REF": "habit-police-v4",
     }.items():
         monkeypatch.setenv(key, value)
     request = SimpleNamespace(headers={"origin": "https://" + host, "host": host}, cookies={})
@@ -33,6 +33,7 @@ def test_session_requires_invitation_and_preview(monkeypatch):
     for name, value in (
         ("VERCEL_ENV", "production"),
         ("VERCEL_GIT_COMMIT_REF", "main"),
+        ("VERCEL_GIT_COMMIT_REF", "habit-police-v3"),
         ("JUDGE_END", "1"),
     ):
         with monkeypatch.context() as patch:

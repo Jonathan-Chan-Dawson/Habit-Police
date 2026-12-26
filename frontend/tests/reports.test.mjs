@@ -8,7 +8,7 @@ import { demo } from '../src/services/demo.ts';
 import { userToken } from '../src/services/auth.ts';
 import { leadSchema, mapResult } from '../src/services/wire.ts';
 import storage from '@react-native-async-storage/async-storage';
-import { defaults, loadPreferences, savePreferences, readChat, writeChat } from '../src/services/preferences.ts';
+import { currentSeason, defaults, loadPreferences, savePreferences, readChat, writeChat } from '../src/services/preferences.ts';
 
 test('chat snapshots exclude attachments, stay scoped and can be deleted', async (t) => {
   const saved = new Map();
@@ -39,10 +39,21 @@ test('older preferences migrate per detective without persisting unrelated field
   t.after(() => Object.assign(storage, original));
   const first = await loadPreferences('first');
   assert.deepEqual(first, {
+    showShift: true, desk: false, sunday: false, moodTray: false, tapGame: true,
+    jailBackground: false, academyBackground: false, backgroundHintDismissed: false,
     name: 'Inspector', season: 'Off', visitors: true, still: true, suggestions: false, humor: 'Moderate', guidance: 'Balanced',
-    effects: 60, musicVolume: 35, radio: 'Off',
+    timerAlarm: true, effects: 60, musicVolume: 35, radio: 'Off',
   });
-  savePreferences('first', { ...first, guidance: 'Quick', humor: 'Off', season: 'Christmas', visitors: false });
+  saved.set('habit-police:preferences:holiday', JSON.stringify({ desk: false, season: 'Christmas' }));
+  assert.equal((await loadPreferences('holiday')).desk, true);
+  savePreferences('first', { ...first, sunday: true, showShift: false, guidance: 'Quick', humor: 'Off', season: 'Christmas', visitors: false, jailBackground: true, backgroundHintDismissed: true });
+  const updated = await loadPreferences('first');
+  assert.equal(updated.desk, false);
+  assert.equal(updated.jailBackground, true);
+  assert.equal(updated.academyBackground, false);
+  assert.equal(updated.backgroundHintDismissed, true);
+  assert.equal((await loadPreferences('first')).sunday, true);
+  assert.equal((await loadPreferences('first')).showShift, false);
   assert.equal((await loadPreferences('first')).season, 'Christmas');
   assert.equal((await loadPreferences('first')).visitors, false);
   assert.equal((await loadPreferences('first')).guidance, 'Quick');
@@ -437,4 +448,41 @@ test('history distinguishes Academy check-ins from written notes with the same p
   assert.match(reportLabel(record), /^Practice log · /);
   assert.doesNotMatch(reportLabel({ ...record, reply: 'Nice work.' }), /Practice log/);
   assert.doesNotMatch(reportLabel({ ...record, flagged: true }), /Practice log/);
+});
+
+
+test('interrupted practice and incident writes reuse their key, conflicts never retry', async () => {
+  for (const incident of [false, true]) {
+    const keys = [];
+    const service = connectedService({
+      ...local,
+      transport: async (url, request) => {
+        if (request.method !== 'POST') return Response.json([]);
+        assert.ok(url.includes(incident ? '/incident/' : '/practice/'));
+        keys.push(request.headers.get('Idempotency-Key'));
+        if (keys.length === 1) throw new Error('lost acknowledgment');
+        if (keys.length === 2) return Response.json(result);
+        return new Response(null, { status: 409 });
+      },
+    });
+    await service.cases.practice(memberId, [], incident);
+    assert.ok(keys[0]);
+    assert.equal(keys[0], keys[1]);
+    await assert.rejects(service.cases.practice(memberId, [], incident), { status: 409 });
+    assert.equal(keys.length, 3);
+    assert.notEqual(keys[0], keys[2]);
+  }
+});
+
+test('holiday choices override the local calendar, including New Year across December', () => {
+  for (const [month, day, expected] of [
+    [12, 17, 'Off'], [12, 18, 'Christmas'], [12, 26, 'Christmas'], [12, 27, 'Off'],
+    [12, 30, 'New Year'], [1, 4, 'New Year'], [1, 5, 'Off'],
+    [2, 14, 'Valentine'], [10, 31, 'Halloween'],
+  ]) {
+    const date = new Date(2026, month - 1, day);
+    assert.equal(currentSeason('Automatic', date), expected);
+    assert.equal(currentSeason('Off', date), 'Off');
+    assert.equal(currentSeason('Christmas', date), 'Christmas');
+  }
 });

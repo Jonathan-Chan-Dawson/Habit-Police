@@ -158,3 +158,19 @@ export function tomorrowMorning(text: string, now = new Date()) {
     .slice(0, 16)
     .replace('T', ' ');
 }
+
+export function localDay(date: Date) {
+  return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
+}
+
+// Group by the viewer's day after resolving the plan's saved wall time and zone.
+export function shiftGroup(m: Mission, date: Date) {
+  if (!m.active) {
+    if (m.cancelled || m.local?.cancelled) return 'history';
+    const day = m.finishedOn ?? (m.local?.endedAt && localDay(new Date(m.local.endedAt)));
+    return day === localDay(date) ? 'done' : 'history';
+  }
+  const tomorrow = new Date(date);
+  tomorrow.setHours(24,0,0,0);
+  return missionDue(m) < tomorrow.getTime() ? 'today' : 'upcoming';
+}

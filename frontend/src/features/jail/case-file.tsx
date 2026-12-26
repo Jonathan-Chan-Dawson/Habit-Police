@@ -1,9 +1,11 @@
+import {ProfileHeader} from '../characters/showcase';
+import {QuickLog} from '../characters/quick-log';
 import { useSession } from '../session';
 import { Evidence, Finding, CaseTrail } from '../characters/dossier';
-import { AskAbout, memberRef } from '@/features/hq/composer';
+import { memberRef } from '@/features/hq/composer';
 import { useState } from 'react';
 import { View } from 'react-native';
-import { Button, Label, Screen, center, row } from '@/components/ui';
+import { Button, Label, Screen, Segments, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import type { Suspect } from '@/services/precinct';
 import { Recovery, MissionLibrary } from '../missions/mission-card';
@@ -258,7 +260,7 @@ export function CaseFile({
   const theme = palette.jail;
   const details = demoCases[suspect.id] ?? fallback;
   ensureJailPortrait(suspect.id, suspect.portrait);
-  seedJailMissionCount(suspect.id, details.past.length);
+  seedJailMissionCount(suspect.id, details.past.filter((attempt) => attempt.better === 'Yes').length);
   const missionProgress = useJailMissionProgress(suspect.id);
   const casePortrait = getJailPortrait(suspect.id, suspect.portrait);
   const [visiblePortrait, setVisiblePortrait] = useState(casePortrait);
@@ -268,7 +270,7 @@ export function CaseFile({
       ? 'Jailbreak'
       : completedCount >= 7
         ? 'Closed'
-        : completedCount >= 5
+        : completedCount >= 3
           ? 'Contained'
           : suspect.stage;
   const labels: Record<string, string[]> = {
@@ -294,7 +296,7 @@ export function CaseFile({
       'A short break',
     ],
   };
-  const { transitions, data, cue } = useSession();
+  const { transitions, data } = useSession();
   const recent = transitions
     .filter((e) => e.memberId === suspect.id && e.stage === 'Jailbreak')
     .flatMap((e) => {
@@ -325,22 +327,21 @@ export function CaseFile({
 
   return (
     <Screen
-      stickyHeaderIndices={[1]}
+      stickyHeaderIndices={[showPortraitChoices ? 2 : 1]}
       title="Case file"
       area="jail"
       back
       contentContainerStyle={{ gap: 14 }}
     >
-      <View style={{ gap: 6 }}>
+      <ProfileHeader member={suspect} tab={tab}>
         <Button
           accessibilityLabel="Choose case character"
           accessibilityState={{ expanded: showPortraitChoices }}
           onPress={() => setShowPortraitChoices((open) => !open)}
         >
-          <Identity member={{ ...suspect, stage: caseStage as Suspect['stage'] }} compact />
+          <Identity member={{ ...suspect, stage: caseStage as Suspect['stage'] }} compact embedded/>
         </Button>
-        <AskAbout member={suspect} tab={tab} compact />
-      </View>
+      </ProfileHeader>
       {showPortraitChoices ? (
         <View style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: theme.panel }}>
           <Label size={12} weight="bold" color={theme.accent}>
@@ -376,34 +377,10 @@ export function CaseFile({
           </View>
         </View>
       ) : null}
-      <View
-        style={[row, { backgroundColor: theme.bg, borderBottomWidth: 1, borderColor: colors.line }]}
-      >
-        {tabs.map((item) => (
-          <Button
-            key={item}
-            accessibilityState={{ selected: tab === item }}
-            onPress={() => {
-              if (tab !== item) cue('tick');
-              setTab(item);
-            }}
-            style={[
-              center,
-              {
-                flex: 1,
-                paddingVertical: 12,
-                borderBottomWidth: tab === item ? 3 : 0,
-                borderColor: theme.accent,
-              },
-            ]}
-          >
-            <Label weight="bold" color={tab === item ? theme.accent : colors.muted}>
-              {item}
-            </Label>
-          </Button>
-        ))}
+      <View style={{backgroundColor:theme.bg}}>
+        <Segments area="jail" items={tabs} current={tab} onChange={setTab}/>
       </View>
-
+      <QuickLog member={suspect}/>
       {tab === 'Overview' && (
         <>
           <Recovery suspect={{ ...suspect, stage: caseStage as Suspect['stage'] }} />
@@ -423,11 +400,11 @@ export function CaseFile({
             </Label>
           </Button>
           <Label color={colors.muted} size={14}>
-            Demo · {completedCount} completed.{' '}
+            Demo · {completedCount} mission {completedCount === 1 ? 'credit' : 'credits'}.{' '}
             {caseStage === 'Jailbreak'
               ? 'Earlier milestones kept.'
-              : completedCount < 5
-                ? 'Contain at 5.'
+              : completedCount < 3
+                ? 'Contain at 3.'
                 : completedCount < 7
                   ? 'Close at 7.'
                   : 'Case closed.'}
@@ -494,7 +471,7 @@ export function CaseFile({
             }
           />
           <Label color={theme.accent}>
-            {completedCount} demo missions completed{todayCompleted ? ' · Today filed' : ''}
+            {completedCount} demo mission {completedCount === 1 ? 'credit' : 'credits'}{todayCompleted ? ' · Today filed' : ''}
           </Label>
         </View>
       ) : null}

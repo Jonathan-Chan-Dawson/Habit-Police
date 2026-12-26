@@ -101,14 +101,15 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
     leads: () => request<ApiLead[]>('/leads'),
     confirmPattern: (id: string) =>
       request<unknown>('/leads/' + encodeURIComponent(id) + '/confirm', undefined, {}),
-    practice: (id: string) =>
+    practice: (id: string, incident = false, key?: string) =>
       request<unknown>(
-        '/reports/practice/' +
+        (incident ? '/reports/incident/' : '/reports/practice/') +
           encodeURIComponent(id) +
           '?timezone=' +
           encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone),
         undefined,
         {},
+        key,
       ),
     readyLeads: (signal?: AbortSignal) => request<ApiLead[]>('/leads?status=ready', signal),
     reports: (offset = 0, signal?: AbortSignal) =>
@@ -191,7 +192,7 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
         key,
       ),
     controlMission: (id: string, action: MissionControl) =>
-      request<unknown>(`/missions/${encodeURIComponent(id)}/control/${action}`, undefined, {}),
+      request<unknown>(`/missions/${encodeURIComponent(id)}/control/${action}`, undefined, action === "skip" ? { timezone: Intl.DateTimeFormat().resolvedOptions().timeZone } : {}),
     startMission: (id: string) =>
       request<unknown>(`/missions/${encodeURIComponent(id)}/start`, undefined, {}),
     finishMission: (id: string, result: MissionResult, timezone: string) =>

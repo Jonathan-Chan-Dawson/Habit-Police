@@ -164,6 +164,7 @@ class ManualCharacter(BaseModel):
 class Character(BaseModel):
     practice_days: int = 0
     last_practice: date | None = None
+    last_seen: date | None = None
     archived: bool = False
     id: UUID
     lead_id: UUID
@@ -214,6 +215,10 @@ class PlanDetails(BaseModel):
         return value
 
 
+class MissionDay(_LocalDay):
+    pass
+
+
 class MissionCreate(BaseModel):
     text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=400)]
     minutes: int = Field(ge=0, le=240, strict=True)
@@ -222,6 +227,7 @@ class MissionCreate(BaseModel):
 
 
 class Mission(BaseModel):
+    finished_on: date | None = None
     plan: PlanDetails | None = None
     paused_at: datetime | None = None
     cancelled: bool = False

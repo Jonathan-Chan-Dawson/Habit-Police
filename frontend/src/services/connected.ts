@@ -21,6 +21,21 @@ import {
 } from './wire.ts';
 import type { PendingWrite, PrecinctService, Receipt, Snapshot } from './precinct';
 
+// Both endpoints order by timestamp and ID. A concurrent insert can repeat the
+// boundary row on the next page, so count offsets in raw rows and deduplicate by ID.
+export async function readHistory<T extends { id: string }>(
+  page: (offset: number) => Promise<T[]>,
+): Promise<T[]> {
+  const rows = new Map<string, T>();
+  for (let offset = 0; ; offset += 50) {
+    const batch = await page(offset);
+    const before = rows.size;
+    for (const item of batch) rows.set(item.id, item);
+    if (batch.length < 50) return [...rows.values()];
+    if (before === rows.size) throw new Error('History page did not advance');
+  }
+}
+
 export class Unconfirmed extends Error {
   readonly pending: PendingWrite;
   constructor(pending: PendingWrite, reason: string) {
@@ -30,6 +45,8 @@ export class Unconfirmed extends Error {
 }
 
 export function explain(error: unknown, action: 'report' | 'case' | 'ask' | 'accept' = 'report') {
+  if (action === 'case' && error instanceof NetworkError && error.uncertain)
+    return 'Couldn’t confirm the save. Check your records after reconnecting before trying again.';
   if (error instanceof ApiError && error.status === 429)
     return 'Bean is swamped right now. Nothing was saved. Try again in a minute.';
   if (action === 'ask' && error instanceof ApiError) {
@@ -77,10 +94,9 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
   }
   const api = createApi(options);
   async function history() {
-    return reportSchema
-      .array()
-      .parse(await api.reports())
-      .map(mapReport);
+    return readHistory(async (offset) =>
+      reportSchema.array().parse(await api.reports(offset)).map(mapReport),
+    );
   }
   async function roster() {
     const [suspects, recruits] = await Promise.all([api.jail(), api.academy()]);
@@ -97,10 +113,9 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
       .map(mapMission);
   }
   async function timeline() {
-    return eventSchema
-      .array()
-      .parse(await api.events())
-      .map(mapEvent);
+    return readHistory(async (offset) =>
+      eventSchema.array().parse(await api.events(offset)).map(mapEvent),
+    );
   }
   async function leads() {
     return leadSchema
@@ -218,8 +233,14 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
     reconcile,
     cases: {
       confirmPattern: async (id) => mapLead(leadSchema.parse(await api.confirmPattern(id))),
-      async practice(id, previous) {
-        const response = mapResult(await api.practice(id));
+      async practice(id, previous, incident) {
+        const key = newKey();
+        const submit = () => api.practice(id, incident, key);
+        const response = mapResult(await submit().catch((error) => {
+          // Never retry a rejected check-in. An interrupted POST can be replayed once.
+          if (error instanceof NetworkError && error.uncertain) return submit();
+          throw error;
+        }));
         const [reports, rest] = await Promise.all([history().catch(() => previous), extras()]);
         return { ...rest, reports, response };
       },

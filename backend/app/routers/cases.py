@@ -1,6 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Query
 
@@ -20,6 +21,7 @@ from app.schemas import (
     Mission,
     MissionAcceptance,
     MissionCreate,
+    MissionDay,
     MissionDone,
     MissionResultBody,
     MissionStatus,
@@ -94,9 +96,14 @@ def approve_mission(
 
 @router.post("/missions/{mission_id}/control/{action}", response_model=Mission, tags=["missions"])
 def control_mission(
-    user_id: UserId, mission_id: UUID, action: Literal["pause", "resume", "cancel", "skip"]
+    user_id: UserId,
+    mission_id: UUID,
+    action: Literal["pause", "resume", "cancel", "skip"],
+    now: Annotated[datetime, Depends(get_now)],
+    body: MissionDay | None = None,
 ):
-    return mission_service.control(user_id, mission_id, action)
+    today = now.astimezone(ZoneInfo(body.timezone if body else "UTC")).date()
+    return mission_service.control(user_id, mission_id, action, today)
 
 
 @router.post(

@@ -1,5 +1,63 @@
 # Habit Police frontend
 
+## Classic HQ
+
+The default office follows the height of Bean’s portrait on small screens.
+Open Settings → Seasonal touches → Classic HQ to preview it. Switch off
+“Show the detective’s office” for plain navy. Automatic returns to the
+chosen classic background outside the holiday dates. With quick logging
+enabled and no habits pinned, the calendar sits beside Today’s Shift.
+Pin a habit and it moves below the quick log next to Light day.
+
+## V4.1 review
+
+**Christmas at HQ** — Open Menu → Settings → Appearance & accessibility →
+Seasonal touches. Choose Christmas to preview Bean in the snow. Go back to HQ
+with a clear draft. Tap Bean seven times with humor on for the Silent Night
+line and a star burst. Reduce motion keeps the scene still. Turn humor off to
+keep the costume without the jokes. Off restores classic HQ. Automatic uses
+local dates (Dec 18–26, Dec 30–Jan 4, Feb 14 and Oct 31).
+
+Open Menu → Profile to see your detective record. For the local guide, open
+Jail → Snooze Bandit → Ask Bean → Investigate. Type “I keep sleeping in.”
+Choose Low energy, then Explore further → Five minutes. Check the case note,
+try Change answers, then Review mission. Reviewing does not start a timer or file
+a report. Guided mode asks both questions up front.
+
+Start at HQ → Today’s Shift → Choose from my department. Select Studying and
+Procrastination together. The picker excludes archived and already pinned habits.
+The eye on a roster card changes visibility without deleting history. Existing
+weekday choices still apply. Use New for an independent task.
+
+| Check | Session demo | Connected |
+| --- | --- | --- |
+| Practice and training | Reversible demo practice, separate training credit | Filed evidence, one daily credit across both sources |
+| Rank | Best practice streak including sample history | Server-awarded permanent badge |
+| Incident | Local return with limited undo | Confirmed report, may reopen the case, no undo |
+| Close call, Avoided, Small step | Local note | Latest note per character on this device |
+| Reports and events | Session and sample data | All pages from the API, original entries expand in batches |
+| Bean and visitors | Temporary tap game, local encounter preferences | Same game, no practice credit |
+
+One eligible practice date earns 25 XP. Every 100 XP advances one level.
+Badge targets are 3, 5 and 7 consecutive days. A helpful suspect mission
+earns mission credit, which does not establish an incident-free day. Old API
+fields retain their names for compatibility. Use the matching V4.1 API for retries.
+
+Review with the Node tests, TypeScript and lint below, plus backend pytest using
+disposable PostgreSQL. Check an empty roster, two accounts, a lost response,
+a date change, a return after inactivity and a history beyond 50 rows. Leave
+visitor AI disabled for normal consumer previews. A web export does not prove
+native playback or production sign-in.
+
+## V4 daily use
+
+- Open Today’s Shift from HQ. When a mission is running, its controls take priority. Dispatch still opens the agenda.
+- Add a habit in Academy or Jail. A name is enough. New manual habits join the Watchlist. Use the eye to opt other characters in or out. Schedule options live under the character settings and the roster’s three dots.
+- A practice report is evidence. A worked training mission may already have earned that date’s XP. The report can still be filed without earning a second award. Small step, Avoided and Close call are editable notes, never evidence or clean days.
+- Confirm It happened only for a current sighting. A connected sighting can reopen a case. Filed observations cannot be undone. Use New without a team for a standalone task. Finishing it requires no strategy rating.
+- Tap the illustrated Jail or Academy banner to tour the filtered lineup, Watchlist first. For one character, open their profile and choose Cell inspection or Training grounds next to Ask Bean. Use Previous and Next to browse, tap a photo for a reply and exit to return to the original file.
+- Demo play resets on reload. Connected mode stores pins, weekday choices and the latest personal note per member in the existing device workspace by owner. Server records hold actual evidence, mission outcomes and progression. Deploy the matching API before enabling connected V4. Existing V3 judge preview credentials are not automatically available on this branch.
+
 ## Vercel demo
 
 The public build enables **Demo & AI** with `EXPO_PUBLIC_VISITOR_AI=1`.
@@ -11,12 +69,12 @@ confirmation. Visitor and judge play is local to the session, without account
 sync, server credits or persistent progression. Never log keys, invitations,
 request bodies or provider responses.
 
-The judge invitation is a bearer link for the exact protected V3 preview.
+The judge invitation is a bearer link for the exact protected V4 preview.
 Opening it exchanges the fragment via POST for a signed HttpOnly session cookie.
 AI still requires opt-in. Keep the full link out of source control and public
 screenshots. Ordinary preview links do not open the sponsorship dialog.
 
-Vercel preview variables scoped to `habit-police-v3` only: `JUDGE_XKIRO_KEY`,
+Vercel preview variables scoped to `habit-police-v4` only: `JUDGE_XKIRO_KEY`,
 `JUDGE_SECRET` (random signing secret), `JUDGE_END` (UTC epoch seconds), and
 `BLOB_READ_WRITE_TOKEN` for a dedicated private quota store. The invite
 fragment is `#judge=` followed by the hex HMAC-SHA256 of `invitation` using
@@ -341,7 +399,7 @@ For recovery, record a current occurrence on day zero in an isolated test accoun
 
 Use this as the labeled offline fallback. For the main video, show the connected correction above and a real accepted mission, then verify the result after refresh. Keep a recording of the actual provider run in case the network stalls.
 
-Start a fresh **demo** session on `habit-police-v3`. The six recruits and five suspects have fictional histories. Reloading clears demo activity, so keep the same tab open through the debrief. Device preferences survive reload. The timings below are presentation targets. Disclose any time cut or timer adjustment.
+Start a fresh **demo** session on `habit-police-v4`. The six recruits and five suspects have fictional histories. Reloading clears demo activity, so keep the same tab open through the debrief. Device preferences survive reload. The timings below are presentation targets. Disclose any time cut or timer adjustment.
 
 | Time | Show | What to point out |
 | --- | --- | --- |
@@ -354,7 +412,7 @@ Start a fresh **demo** session on `habit-police-v3`. The six recruits and five s
 
 ### Integrated V3 demo variations
 
-- **Academy** — Open Captain Focus → Training → Log practice today. From a fresh demo, 75 XP plus 25 rolls level 5 to 6. The flame moves from a six-day sample streak to seven days, and the button changes to Practiced today. Return to the roster to verify both changes. Officer Riff starts without a streak. New custom recruits start at zero. Demo ranks use levels. Connected recruits use the server’s streak and earned rank, with promotion targets at 3, 5 and 7 consecutive days. Missing a day does not revoke an earned rank.
+- **Academy** — Open Captain Focus → Training → Log practice. From a fresh demo, 75 XP plus 25 rolls level 5 to 6. The flame moves from a six-day sample streak to seven days, and the button changes to Practiced today. Return to the roster to verify both changes. Officer Riff starts without a streak. New custom recruits start at zero. Demo badges use best practice streaks. Connected recruits use the server’s streak and earned rank, with promotion targets at 3, 5 and 7 consecutive days. Missing a day does not revoke an earned rank.
 - **Jail** — Show the evidence board, at-large count and color-coded case files. Open Captain Cloudhead → Report a return → Confirm recurrence. The demo starts with three at large and moves to four. Check the red Jailbreak label and HQ preview. Choose Recovery mission, review the plan and try it. After a helpful result, use Confirm it’s contained again. Show both events in Case History.
 - **Roster controls** — Use the eye to add someone to Watchlist. Use Manage to archive and restore a sample character. Archiving hides the shortcut and preserves history. Add recruit and Add suspect are manual paths. Change a demo portrait and verify that its roster, file and HQ preview agree. HQ shows only a selection and prioritizes a jailbreak.
 - **HQ** — Smart Bean, Just listen, Get advice, Plan a mission and Investigate are conversation choices. File a report is a separate action. Mood is optional. A starter fills the draft. Enter or the send button submits. Review attachments before sharing chat context. Reports exclude attachments. The handset opens the Officer Hotline preview, with no live call. Low moods and sensitive reports keep Bean’s response calm.
@@ -373,13 +431,15 @@ In **Settings → Sound & music**, set effects to **60%** and music to **35%**. 
 
 - **HQ radio** — A fresh profile starts with music off. The selected radio and both volumes persist on this device. Older saved profiles with no radio setting start Off. Choose Stakeout or Lamplight, one of Footprints, Blue Hour and Pursuit, or Mix to rotate Footprints, Pursuit, Stakeout and Blue Hour with a time-of-day opener. Off stops the radio. Switching away pauses playback.
 - **Everyday actions** — Buttons use a dry click. Top navigation is softer. Back and Close have a release click. File opening, Watchlist and the Hotline preview have their own cues. The mixer keeps one foreground effect at a time. It suppresses clicks within 110 ms of a click and 420 ms of a longer cue, and spaces reply sounds at least eight seconds apart. Rapid tapping still advances the counter.
-- **Bean** — Listen for the first pop, reply at 3, clue at 5, radio at 10, success at 15, shades at 20 and undercover chirp at 25. The encore adds sleepy Bean at 40, the softer promotion snap at 50, short jokes at 60 and 90, gold shades at 75 and the crown badge at 100. Later taps extend the hold without replaying the badge.
+- **Bean** — Listen for the pop, laugh and clue during the first five taps. Every ten taps earns a level with its own reaction and sound through the crown at 100. A small medal shows the tap count without a level or progress bar. A quick burst of stars marks each milestone when motion is enabled. Keep tapping past 100 to show the count climbing without repeating the reward. The crown clears after 8 seconds of inactivity. This is a temporary HQ game with no effect on Academy progression.
 - **Progress** — Recruits share practice, level-up and badge cues. Suspects share discovery, jailbreak, containment and closure cues. Listen for the bolt when recovery is confirmed. Missions have start, pause, resume, checklist and result feedback. A single report with multiple updates plays one priority cue.
 - **Mute check** — Set effects to zero with music playing, tap Bean, then restore 60%. Set music to zero and preview the clue alone. Restore 35%. Choose Off if the next session should be quiet.
 
 **Contributor map** — Under `frontend/assets/audio/`, use `ui/` for controls, `hq/` for Bean and Hotline, `cases/` for Jail and clues, `missions/` for attempts, `rewards/` for milestones and `music/` for radio tracks. Keep lowercase hyphenated filenames. Map assets and maximum gains in `frontend/src/services/audio.ts`. Use the shared controls in `features/settings/personal.tsx` and defaults in `services/preferences.ts`.
 
 ### Dispatch and mission editing
+
+- In Today, check the running timer and the same shift totals shown at HQ. The featured mission shows the timer and first unchecked step when present. Continue opens the workspace. Check in lists pending habits. Under Logged today, tap a row to see its details and Undo when available. Tap a portrait to open the file. Undo reverses local notes and demo practice. A demo sighting can be undone until a recovery mission depends on it. Connected reports need server support for reversal.
 
 - Open Dispatch and expand Police Report to see seven days of Field Notes. Checkmarks show days with eligible check-ins. Case History separates sample activity from dated events. The Missions filter narrows history. The shield tab returns to your assignments.
 - In Missions, create a mission with an objective and two checklist steps. Use the three dots to move the second step up. Choose First step only to preview the shorter plan. Keep original cancels the change. Use just this step replaces the objective and checklist while keeping the team. Start the mission and check the step to show 1/1.
@@ -390,7 +450,7 @@ In **Settings → Sound & music**, set effects to **60%** and music to **35%**. 
 
 The release branch is [habit-police-v3](https://github.com/Jonathan-Chan-Dawson/Habit-Police/tree/habit-police-v3). It combines the illustrated Academy and Jail, Smart Bean, the focused mission workspace and the shared audio controls. The integration checkout is `codex/v3-integration`. The earlier six passes remain planning history. Use this walkthrough when they differ from the running app.
 
-- **Rehearsal shortcut** — Academy → Captain Focus → Training → Review plan → Start mission. The sample uses a two-minute focus timer. Open Mission sound settings, preview the effect, choose Back to mission and add 10 seconds. Check the time increases without resetting the attempt. For practice XP, use Log practice today separately.
+- **Rehearsal shortcut** — Academy → Captain Focus → Training → Review plan → Start mission. The sample uses a two-minute focus timer. Open Mission sound settings, preview the effect, choose Back to mission and add 10 seconds. Check the time increases without resetting the attempt. For practice XP, use Log practice separately.
 - **Verified locally** — 51 frontend tests, TypeScript, lint and 155 backend tests passed. Backend tests used a temporary PostgreSQL instance and a simulated chat model. Chrome demo checks covered the crown through tap 103 and reset, Smart Bean → File a report → discovery → original evidence, Watchlist, Manage, recruit practice, portrait selection, jailbreak, timer adjustment and mission audio controls.
 - **Before release** — Verify the deployed API and migrations, authentication with two separate accounts, one consented live model call, restart and read-back, and physical phone keyboard, safe areas, accessibility and audio. Check that the demo remains usable without a visitor key. A branch push does not confirm deployment.
 - **Phase 4** — Prioritize connected end-to-end tests, then durable recovery links, synced timer adjustments and paginated history. Check later suggestions against actual rated outcomes and preserve an unrated path. Retest navigation and audio on physical devices before adding more effects.
@@ -399,9 +459,9 @@ The main files are under `frontend/src/`. Start with `features/hq/` for Bean and
 
 ### Optional Bean gag after the walkthrough
 
-After showing the core flow, return to HQ before selecting a mood or typing. Leave the draft and references empty, close the Hotline and keep humor on Moderate or High. Say “Even our detective gets distracted.” Tap Bean once for a wink, then pick up the pace. Watch the counter appear at 15. Stop at 25 for the sunglasses, fake mustache and “Bean? Never heard of him.” Hold for a beat. After 2.8 seconds without a tap, Bean returns to normal. Skip this extra if time is tight.
+After showing the core flow, return to HQ before selecting a mood or typing. Leave the draft and references empty, close the Hotline and keep humor on Moderate or High. Say “Even our detective gets distracted.” Tap Bean once for a wink. At 10 watch the first level light up. Stop at 30 for the sunglasses, fake mustache and “Bean? Never heard of him.” After five seconds without a tap, Bean returns to normal.
 
-Optional live encore — Invite someone to keep tapping. Leave less than 2.8 seconds between taps until the counter hits 100. Then take your hands away and let the audience see the crown for 8 seconds. Each extra tap advances the gold counter and restarts the 8-second hold without bouncing Bean. All earlier reactions reset after 2.8 seconds.
+Optional live encore — Keep tapping with pauses under five seconds until the crown at 100. The crown holds for eight seconds. Extra taps advance the counter without replaying the badge. When a surprise visitor appears, open the clue and compare the colored choices. Use Maybe later to return to HQ.
 
 | Total taps | Reaction |
 | --- | --- |
@@ -429,3 +489,15 @@ Suggested track — AI + Education. Students often know they got distracted but 
 Expo and React Native power the illustrated interface. The existing FastAPI and PostgreSQL service uses structured AI analysis for reports. Try Real AI offers a separate current-note response. Local guidance, demo discoveries and session missions use deterministic rules. The V3 branch adds contextual drafts, grouped evidence, multi-person missions, guided local questions, linked history and recovery. Document earlier work separately and confirm which changes were made within the event window. Credit the repository contributors and disclose Codex assistance.
 
 Check the [event page](https://forgehacks-december-2026.devpost.com/) and [rules](https://forgehacks-december-2026.devpost.com/rules) before submission. Team target December 26, 2026. Published deadline December 27 at noon Eastern.
+
+## V4.2 daily habits
+
+The daily feature lives in `src/features/daily`. The pure model owns goal validation, date arithmetic, snapshots and totals. The hook owns journal updates, scheduling and practice credit. The editor, calendar, meter and HQ list reuse those rules. The existing session supplies roster data, report actions and device storage. Appearance assets stay in `components/art`, with preference controls in `features/settings`.
+
+- Open Today’s Shift and choose Enlist a recruit. Set a 10-page target, a 3-page minimum, a 20-page stretch and three flexible days per week.
+- Enable Light day on HQ. Log the minimum, then tap the total and change it to 20. Expect one practice day and at most one XP award. Light day expires on the next local date.
+- Open Calendar, edit a past date and check the 7, 30 and 90 day totals. Blank dates are unknown. Rest is recorded separately. Past edits never file reports or earn XP.
+- In Settings, switch the week start and change Bean’s humor. Check that a reload keeps these preferences. Demo progress clears on reload.
+- In connected mode, journal entries and goals stay in the local profile. Use File practice for Academy credit. Calendar corrections do not change filed reports.
+
+Run `node --test tests/*.test.mjs` from this folder. Calendar and goal regression tests live in `tests/daily.test.mjs`.

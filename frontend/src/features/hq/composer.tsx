@@ -12,6 +12,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { Icon } from '@/components/art/symbols';
+import { currentSeason } from '@/services/preferences';
 import { MoodPicker } from '@/components/mood';
 import { Button, ConfirmDialog, Label, ListLink, center, row } from '@/components/ui';
 import { colors, palette, typeface } from '@/constants/precinct';
@@ -120,11 +121,16 @@ export function AskAbout({
       style={[
         row,
         center,
-        { paddingHorizontal: 12, backgroundColor: colors.ink, borderRadius: 16 },
+        {
+          paddingHorizontal: compact ? 5 : 12,
+          gap: compact ? 5 : 10,
+          backgroundColor: colors.ink,
+          borderRadius: 13,
+        },
       ]}
     >
-      <Icon name="ask" color={colors.blue} />
-      <Label style={{ flexShrink: 1 }} weight="bold" size={compact ? 14 : 16} color={colors.blue}>
+      <Icon name="ask" size={compact ? 17 : 22} color={colors.blue} />
+      <Label style={{ flexShrink: 1 }} weight="bold" size={compact ? 13 : 16} color={colors.blue}>
         {pending || uncertain
           ? 'Finish your report at HQ'
           : compact
@@ -552,15 +558,18 @@ export function ComposerPanel() {
     );
   return (
     <View style={{ gap: 14 }}>
-      <Label>
+      <View style={[row, { padding: 14, borderRadius: 15, backgroundColor: '#263b56', gap: 12 }]}>
+        <Icon name={visitorActive ? 'ask' : 'missions'} color={colors.gold} size={25} />
+        <Label style={{ flex: 1 }}>
         {visitorActive
           ? 'xKiro analyzes only the note and mood. You decide whether to add a character to this session.'
           : connected
             ? 'This saves a regular report. Your words can count as evidence or update missions.'
             : 'This adds a regular demo report and may update sample cases. Replies are prewritten.'}
-      </Label>
+        </Label>
+      </View>
       {!!references.length && (
-        <View style={{ gap: 6 }}>
+        <View style={{ gap: 6, padding: 12, borderRadius: 14, backgroundColor: '#393134' }}>
           <Label color={colors.gold} weight="bold">
             This mode can’t use attached context.
           </Label>
@@ -639,7 +648,7 @@ export function Composer({
     reply,
     setPanel,
     orders,
-    preferences: { guidance },
+    preferences: { guidance, moodTray, season },
   } = useSession();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const { width, fontScale } = useWindowDimensions();
@@ -755,7 +764,7 @@ export function Composer({
           borderRadius: 24,
           borderWidth: 1,
           borderColor: '#415675',
-          backgroundColor: '#21314a',
+          backgroundColor: currentSeason(season) === 'Off' ? '#21314a' : '#12263fe0',
         }}
       >
         <MoodPicker
@@ -766,7 +775,7 @@ export function Composer({
             if (value !== undefined) cue(value);
           }}
           disabled={locked}
-          expandedByDefault={!onReply && !focused}
+          expandedByDefault={moodTray && !onReply && !focused}
         />
         {(!intent || (!onReply && !connected && !visitorAvailable)) && (
           reportDraft ? (
