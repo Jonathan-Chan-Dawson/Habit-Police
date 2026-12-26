@@ -1,4 +1,4 @@
-import type { DraftReference, Mission, Member, Report } from './precinct';
+import type { DraftReference, ManualCharacter, Mission, Member, Report } from './precinct';
 
 // Local examples only. Neither an inference service nor a substitute for the provider safety flag.
 export function sensitive(text: string) {
@@ -190,6 +190,36 @@ export function relatedRecords(
     .filter(({ score }) => score >= (current.size ? 4 : 1))
     .sort((a, b) => b.score - a.score)
     .map(({ item }) => item);
+}
+
+// The words that identify a habit. Fillers and times of night vary each time Bean names it.
+function habitWords(habit: string) {
+  return (habit.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
+    .filter(
+      (w) =>
+        !/^(a|an|the|my|in|on|at|to|of|for|until|till|while|and|too|late|night|midnight|\d+|\d*(am|pm))$/.test(
+          w,
+        ),
+    )
+    .map((w) => w.replace(/(?<=\p{L}{3})(ing|ed|es|s|e)$/u, ''));
+}
+
+// Bean rewords habits, so "Scrolling in bed until 1am" is the case "Scrolling in bed".
+// Loose matching stays within one department: "Skipping exercise" is not the recruit "Exercise".
+// Only for suggestions. Manual creation compares exact names, so nothing blocks a user's choice.
+export function onFile(roster: Member[], offer: Pick<ManualCharacter, 'kind' | 'habit'>) {
+  const exact = roster.find((m) => m.habit.toLowerCase() === offer.habit.toLowerCase());
+  if (exact) return exact;
+  const words = habitWords(offer.habit);
+  if (!words.length) return;
+  return roster.find((m) => {
+    if (m.kind !== (offer.kind === 'suspect' ? 'jail' : 'academy')) return false;
+    const known = habitWords(m.habit);
+    return (
+      !!known.length &&
+      (known.every((w) => words.includes(w)) || words.every((w) => known.includes(w)))
+    );
+  });
 }
 
 export function strategyRecord(mission: Mission, missions: Mission[]) {

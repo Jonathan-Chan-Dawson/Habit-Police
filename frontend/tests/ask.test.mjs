@@ -1,4 +1,4 @@
-import { relatedRecords, strategyRecord } from '../src/services/guidance.ts';
+import { onFile, relatedRecords, strategyRecord } from '../src/services/guidance.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ApiError } from '../src/services/api.ts';
@@ -188,4 +188,24 @@ test('strategy ratings count only rated attempts for the same objective and pers
   const a = {memberId: 'a', title: 'Read', result: 'worked'};
   assert.equal(strategyRecord(a, [a, {...a, memberId: 'b'}, {...a, result: undefined}]), '');
   assert.equal(strategyRecord(a, [a, {...a, result: 'didnt'}]), 'Rated helpful 1 of 2 times');
+});
+
+test('a reworded habit opens its existing file instead of offering a copy', () => {
+  const scroll = { id: 's', kind: 'jail', habit: 'Scrolling in bed' };
+  const walk = { id: 'w', kind: 'academy', habit: 'Morning walks' };
+  const roster = [scroll, walk];
+  const find = (habit, kind = 'suspect') => onFile(roster, { kind, habit });
+  for (const habit of ['scrolling in bed', 'Scrolling in bed until 1am', 'Scrolling', 'Late-night scrolling in my bed'])
+    assert.equal(find(habit), scroll, habit);
+  assert.equal(find('Morning walk', 'recruit'), walk);
+});
+
+test('different habits and opposite departments still get their own file', () => {
+  const roster = [
+    { id: 's', kind: 'jail', habit: 'Skipping breakfast' },
+    { id: 'e', kind: 'academy', habit: 'Exercise' },
+    { id: 'n', kind: 'jail', habit: 'Late night' },
+  ];
+  for (const habit of ['Skipping class', 'Skipping exercise', 'Eating in bed', 'Until 2am', '\u0641\u0648\u0646'])
+    assert.equal(onFile(roster, { kind: 'suspect', habit }), undefined, habit);
 });

@@ -63,6 +63,7 @@ import type {
   Snapshot,
   Update,
 } from '@/services/precinct';
+import { onFile } from '@/services/guidance';
 
 export const sections = ['Missions', 'Police Report', 'Case History'] as const;
 export type Panel =
@@ -787,7 +788,8 @@ function useSessionState(service: PrecinctService, owner: string) {
       encounters.signal(win ? 'win' : 'report', win?.memberId ?? member?.id);
     }
     const offers = response.offers?.filter(
-      (offer) => !roster.some((member) => member.habit.toLowerCase() === offer.habit.toLowerCase()),
+      (offer) =>
+        !onFile(roster, { kind: offer.kind === 'bad' ? 'suspect' : 'recruit', habit: offer.habit }),
     );
     setReply({ ...response, offers });
     setUncertain(undefined);

@@ -1,5 +1,6 @@
 import { VisitorError } from '@/services/visitor';
 import { Image } from 'expo-image';
+import { router } from 'expo-router';
 import { scenes } from './opening';
 import { CasePortrait } from '../characters/identity';
 import { Pondering, ThinkingNotes } from './thinking';
@@ -17,6 +18,7 @@ import {
   missionDraft,
   strategyRecord,
   observations,
+  onFile,
   sensitive,
   support,
   suggestion,
@@ -216,6 +218,7 @@ export function Conversation({ height }: { height?: number }) {
       answer = { ...answer, reply: 'Here’s the plan, Detective. You can edit it before you start.' };
     }
     const lead = answer.discovery;
+    const filed = lead && onFile(roster, lead);
     // A suggestion is not a write. Keep premature confirmation out of chat history too.
     if (
       lead &&
@@ -226,7 +229,9 @@ export function Conversation({ height }: { height?: number }) {
       answer = {
         ...answer,
         reply:
-          lead.kind === 'suspect'
+          filed
+            ? 'That sounds like ' + filed.name + '. Already on file.'
+            : lead.kind === 'suspect'
             ? 'I see a pattern. Shall we open a case for ' + lead.name + '?'
             : lead.name + ' could be good backup. Ready to invite them?',
       };
@@ -237,7 +242,7 @@ export function Conversation({ height }: { height?: number }) {
       !patternLead &&
       (intent === 'Investigate' || intent === 'General') &&
       !isDirection(request) &&
-      !roster.some((m) => m.habit.toLowerCase() === lead.habit.toLowerCase());
+      !filed;
     cue(spotted ? (lead.kind === 'suspect' ? 'clue' : 'worked') : 'reply');
     if (!allowQuestion || intent === 'Listen') answer = { ...answer, question: '', choices: [] };
     // Some providers echo the question at the end of the acknowledgment.
@@ -554,7 +559,7 @@ export function Conversation({ height }: { height?: number }) {
   }
   const answer = last?.answer;
   const candidate = answer?.discovery;
-  const offer =
+  const discovered =
     candidate &&
     (cases?.createCharacter || visitorActive) &&
     !patternLead &&
@@ -562,10 +567,12 @@ export function Conversation({ height }: { height?: number }) {
     !request &&
     (intent === 'General' || intent === 'Investigate') &&
     last.mode === intent &&
-    !isDirection(last.note) &&
-    !roster.some((m) => m.habit.toLowerCase() === candidate.habit.toLowerCase())
+    !isDirection(last.note)
       ? candidate
       : undefined;
+  // Bean may reword a habit that already has a file. Open that file instead of adding a copy.
+  const filed = discovered && onFile(roster, discovered);
+  const offer = filed ? undefined : discovered;
   const compactOffer = !!offer && !showHistory && (height ?? 700) < 610;
   const visibleNote = request || last?.note || '';
   const reportText = thread
@@ -831,6 +838,18 @@ export function Conversation({ height }: { height?: number }) {
                     )
                   }
                 />
+              )}
+              {filed && (
+                <Button
+                  accessibilityLabel={'Open the file for ' + filed.name}
+                  style={[row, { gap: 6 }]}
+                  onPress={() => router.push({ pathname: '/character', params: { id: filed.id } })}
+                >
+                  <Icon name="search" color={colors.blue} size={16} />
+                  <Label size={14} color={colors.blue} weight="bold">
+                    Already on file · Open {filed.name}
+                  </Label>
+                </Button>
               )}
               {!offer && proposed && (
                 <View
