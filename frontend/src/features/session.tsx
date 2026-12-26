@@ -116,7 +116,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   // Capture the launch route once. Tab changes and returning from another screen never rearm it.
   const hqBean = useRef<React.ComponentRef<typeof View>>(null);
   const [launching, setLaunching] = useState(path === '/');
-  const { cue, withClick } = usePrecinctAudio(preferences, launching || path === '/welcome');
+  const { cue, withClick, stopAlarmSound } = usePrecinctAudio(preferences, launching || path === '/welcome');
   const chatOwner = service.mode + ':' + owner;
   const encounters = useEncounterClock(chatOwner);
   const [savedChat, setSavedChat] = useState<BeanTurn[]>();
@@ -310,6 +310,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     running ??
     active.find((m) => m.startedAt && !m.minutes && !m.pausedAt && !m.local?.pausedAt) ??
     active.find((m) => m.startedAt);
+  const [alarmTitle, setAlarmTitle] = useState<string>();
   const deadline = running?.startedAt
     ? Date.parse(running.startedAt) + (running.minutes * 60 + (offsets[running.id] ?? 0)) * 1000
     : 0;
@@ -318,12 +319,12 @@ function useSessionState(service: PrecinctService, owner: string) {
     const timeout = setTimeout(
       () => {
         tick(Date.now());
-        if (Date.now() - deadline < 1500) cue('pause');
+        if (preferences.timerAlarm && running?.title) setAlarmTitle(running.title);
       },
       Math.max(0, deadline - Date.now() + 10),
     );
     return () => clearTimeout(timeout);
-  }, [deadline, cue]);
+  }, [deadline, running?.title, preferences.timerAlarm]);
   const approval = useRef('');
   function editPlan(draft: Plan) {
     approval.current = newKey();
@@ -1016,6 +1017,9 @@ function useSessionState(service: PrecinctService, owner: string) {
   return {
     cue,
     withClick,
+    alarmTitle,
+    setAlarmTitle,
+    stopAlarmSound,
     shift,
     launching,
     chatOwner,

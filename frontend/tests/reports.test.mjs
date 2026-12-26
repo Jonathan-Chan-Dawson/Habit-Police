@@ -42,7 +42,7 @@ test('older preferences migrate per detective without persisting unrelated field
     showShift: true, desk: false, sunday: false, moodTray: false, tapGame: true,
     jailBackground: false, academyBackground: false, backgroundHintDismissed: false,
     name: 'Inspector', season: 'Off', visitors: true, still: true, suggestions: false, humor: 'Moderate', guidance: 'Balanced',
-    effects: 60, musicVolume: 35, radio: 'Off',
+    timerAlarm: true, effects: 60, musicVolume: 35, radio: 'Off',
   });
   saved.set('habit-police:preferences:holiday', JSON.stringify({ desk: false, season: 'Christmas' }));
   assert.equal((await loadPreferences('holiday')).desk, true);

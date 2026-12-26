@@ -7,6 +7,7 @@ import { Nunito_600SemiBold } from '@expo-google-fonts/nunito/600SemiBold';
 import { Nunito_800ExtraBold } from '@expo-google-fonts/nunito/800ExtraBold';
 import { Nunito_900Black } from '@expo-google-fonts/nunito/900Black';
 import { SessionProvider, useSession } from '@/features/session';
+import { TimerAlarm } from '@/features/missions/timer-alarm';
 import { Panels } from '@/features/panels';
 import { typeface } from '@/constants/precinct';
 import '@/global.css';
@@ -19,6 +20,7 @@ function Navigation() {
       <View style={{ flex: 1 }} aria-hidden={launching} pointerEvents={launching ? 'none' : 'auto'}>
         <Stack screenOptions={{ headerShown: false, animation: motion ? 'default' : 'none' }} />
         <Panels />
+        <TimerAlarm />
       </View>
       {launching && <Welcome />}
     </ThemeProvider>

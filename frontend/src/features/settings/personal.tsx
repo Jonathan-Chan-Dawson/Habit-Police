@@ -248,6 +248,18 @@ export function SoundControls() {
           Preview effect
         </Label>
       </Button>
+      <View style={[row, { gap: 10 }]}>
+        <View style={{ flex: 1, gap: 3 }}>
+          <Label weight="bold">Mission timer alarm</Label>
+          <Label size={13} color={colors.muted}>
+            {preferences.effects
+              ? 'Repeats until you stop it. Keep the app open to hear it.'
+              : 'Sound effects are muted. The timer alert will be silent.'}
+          </Label>
+        </View>
+        <Switch accessibilityLabel="Mission timer alarm" value={preferences.timerAlarm}
+          onValueChange={(timerAlarm) => prefer({ timerAlarm })} />
+      </View>
       <Volume
         label="Music volume"
         color={colors.blue}

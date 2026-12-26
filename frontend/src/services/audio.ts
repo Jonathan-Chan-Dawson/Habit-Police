@@ -18,6 +18,7 @@ const cues = {
   return: { source: require('../../assets/audio/cases/jailbreak.wav'), gain: 0.52 },
   lock: { source: require('../../assets/audio/cases/containment-lock.wav'), gain: 0.76 },
   start: { source: require('../../assets/audio/missions/start-resume.wav'), gain: 0.48 },
+  alarm: { source: require('../../assets/audio/missions/timer-alarm.wav'), gain: 0.55 },
   pause: { source: require('../../assets/audio/missions/pause-stop.wav'), gain: 0.42 },
   worked: { source: require('../../assets/audio/missions/success.wav'), gain: 0.46 },
   promotion: { source: require('../../assets/audio/rewards/rank-up.wav'), gain: 0.42 },
@@ -86,7 +87,7 @@ export function usePrecinctAudio(
     // A tap during the tail of a reward must not stop it. A new level
     // still takes priority, even when the previous sound is playing.
     const hold =
-      name === 'badge'
+      name === 'badge' || name === 'alarm'
         ? 1100
         : name === 'promotion'
           ? 950
@@ -112,7 +113,8 @@ export function usePrecinctAudio(
       const music = playlist.current;
       if (
         music &&
-        (name === 'return' ||
+        (name === 'alarm' ||
+          name === 'return' ||
           name === 'promotion' ||
           name === 'lock' ||
           name === 'badge' ||
@@ -215,5 +217,8 @@ export function usePrecinctAudio(
     action();
     if (before === cueCount.current) cue('tick');
   }
-  return { cue, withClick };
+  const stopAlarmSound = useCallback(() => {
+    players.current.get('alarm')?.pause();
+  }, []);
+  return { cue, withClick, stopAlarmSound };
 }

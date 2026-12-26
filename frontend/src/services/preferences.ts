@@ -54,6 +54,7 @@ const schema = z.object({
   humor: z.enum(['Off', 'Moderate', 'High']).catch('Moderate'),
   guidance: z.enum(['Quick', 'Balanced', 'Guided']).catch('Balanced'),
   effects: volume(60),
+  timerAlarm: z.boolean().catch(true),
   musicVolume: volume(35),
   // Older profiles only stored volume. Never assume they opted into playback.
   radio: z.preprocess(
