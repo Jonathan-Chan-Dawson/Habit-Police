@@ -345,7 +345,7 @@ export function Screen({
             <View style={[center, { flexGrow: 1, gap: 14 }]}>
               <Officer size={126} motion={motion} happy={false} thinking />
               <Label accessibilityLiveRegion="polite" color={colors.muted}>
-                Opening precinct…
+                Opening the Compounds…
               </Label>
             </View>
           )}

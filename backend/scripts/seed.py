@@ -25,7 +25,7 @@ SAMPLES = [
     (5, 4, "Went for a morning walk before breakfast and felt great.",
      WALK, "Went for a morning walk", "Fresh air before breakfast? Solid work, Detective."),
     (4, 3, "Normal day. Lots of meetings, then dinner with friends.",
-     None, None, "All quiet in the precinct. Dinner sounds nice."),
+     None, None, "All quiet in the Compounds. Dinner sounds nice."),
     (3, 1, "Could not sleep because I was scrolling videos in bed for hours again.",
      SCROLL, "scrolling videos in bed for hours", "That scene looks familiar. Evidence filed."),
     (2, 4, "Took a morning walk around the park and got a lot done after.",

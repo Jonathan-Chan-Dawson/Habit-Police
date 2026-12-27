@@ -14,7 +14,7 @@ import {
 import { memberRef } from '../hq/composer';
 import { Icon } from '@/components/art/symbols';
 import { Officer } from '@/components/art/officer';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, View, TextInput, Animated } from 'react-native';
 import { CasePortrait } from '../characters/identity';
 import { router } from 'expo-router';
@@ -407,6 +407,36 @@ export function replayPlan(m: Mission, roster: Member[], steps: string[] = []): 
   };
 }
 
+function CompletedGroup({ title, count, children }: {
+  title: string;
+  count: number;
+  children: ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const mint = '#83e5ce';
+  return (
+    <View style={{ marginTop: 6, borderRadius: 14, backgroundColor: '#83e5ce0d', paddingHorizontal: 12 }}>
+      <Button
+        accessibilityLabel={title + ', ' + count}
+        accessibilityState={{ expanded }}
+        onPress={() => setExpanded(!expanded)}
+        style={[row, { gap: 7 }]}
+      >
+        <Icon name="check" size={17} color={mint} />
+        <Label weight="heavy" size={15} color={mint} style={{ flexShrink: 1 }}>
+          {title}
+        </Label>
+        <View style={{ flex: 1 }} />
+        <View style={[center, { minWidth: 24, borderRadius: 12, backgroundColor: '#83e5ce1a', paddingHorizontal: 6 }]}>
+          <Label size={14} color={mint} weight="heavy">{count}</Label>
+        </View>
+        <Icon name={expanded ? 'up' : 'down'} size={17} color={mint} />
+      </Button>
+      {expanded && children}
+    </View>
+  );
+}
+
 function ShiftPicker({ empty, collapsed = false }: { empty: boolean; collapsed?: boolean }) {
   const [expanded, setExpanded] = useState(false);
   const { roster, pins, setPins, cue } = useSession();
@@ -613,8 +643,8 @@ export function MissionLibrary({
       {today && featured && remaining.includes(featured) && (
         <MissionCard mission={featured} spotlight />
       )}
-      {today && !checkIns.length && (
-        <ShiftPicker empty={!shift.completed.length && !open.length} />
+      {today && !checkIns.length && !shift.completed.length && (
+        <ShiftPicker empty={!open.length} />
       )}
       {upcoming && !open.length && (
         <Label color={colors.muted}>No later assignments. Choose New to schedule one.</Label>
@@ -694,18 +724,9 @@ export function MissionLibrary({
             </View>
           );
         })}
-      {today && checkIns.length > 0 && <ShiftPicker empty={false} collapsed />}
-      {today && shift.completed.length > 0 && (
-        <Label color="#83e5ce" weight="heavy">
-          Finished today · {shift.completed.length}
-        </Label>
+      {today && (checkIns.length > 0 || shift.completed.length > 0) && (
+        <ShiftPicker empty={false} collapsed />
       )}
-      {today &&
-        shift.completed.map((m) => (
-          <Button key={m.id} onPress={() => openMission(m.id)}>
-            <Label color="#83e5ce">✓ {m.title}</Label>
-          </Button>
-        ))}
       {past && sampleHistory}
       {!past && unique.length < open.length && (
         <Action
@@ -716,6 +737,20 @@ export function MissionLibrary({
           }
           onPress={() => showDuplicates(!duplicates)}
         />
+      )}
+      {today && shift.completed.length > 0 && (
+        <CompletedGroup title="Finished today" count={shift.completed.length}>
+          {shift.completed.map((m) => (
+            <Button
+              key={m.id}
+              onPress={() => openMission(m.id)}
+              style={[row, { borderTopWidth: 1, borderColor: colors.line, paddingVertical: 8 }]}
+            >
+              <Label size={15} style={{ flex: 1 }}>{m.title}</Label>
+              <Icon name="right" size={16} color={colors.muted} />
+            </Button>
+          ))}
+        </CompletedGroup>
       )}
     </View>
   );
@@ -781,6 +816,52 @@ export function MissionCard({
   const [editingSteps, editSteps] = useState(false);
   const parts = m.title.split(/(?<=[.!?])\s+|\n/).filter(Boolean);
   const steps = workingSteps[m.id] ?? details?.steps ?? (parts.length > 1 ? parts : []);
+  // Check state and edits use original indices, even when two steps have identical text.
+  const stepIds = steps.map((_, i) => i);
+  const doneIds = stepIds.filter((i) => checked.includes(i));
+  function renderStep(i: number) {
+    const step = steps[i];
+    const done = checked.includes(i);
+    return (
+      <Button
+        key={i}
+        disabled={!m.startedAt || paused}
+        accessibilityRole="checkbox"
+        aria-checked={done}
+        accessibilityLabel={step}
+        style={[row, { borderTopWidth: 1, borderColor: colors.line, paddingVertical: 6 }]}
+        onPress={() => {
+          cue(done ? 'tick' : 'watch');
+          setChecks((old) => ({
+            ...old,
+            [m.id]: done ? checked.filter((n) => n !== i) : [...checked, i],
+          }));
+        }}
+      >
+        <View
+          style={[
+            center,
+            {
+              width: 23,
+              height: 23,
+              borderRadius: 7,
+              borderWidth: 2,
+              borderColor: done ? '#73e1c3' : colors.muted,
+              backgroundColor: done ? '#73e1c3' : 'transparent',
+            },
+          ]}
+        >
+          {done && <Icon name="check" color={colors.ink} size={16} />}
+        </View>
+        <Label
+          size={15}
+          style={{ flex: 1, color: done ? colors.muted : colors.paper, textDecorationLine: done ? 'line-through' : 'none' }}
+        >
+          {step}
+        </Label>
+      </Button>
+    );
+  }
   const blocked = !!busy || !!uncertain;
   const clash = !!m.minutes && !!running && running.id !== m.id;
   function copy() {
@@ -1261,45 +1342,16 @@ export function MissionCard({
         !!m.startedAt &&
         !editingSteps &&
         (phase === 'run' || phase === 'cancel') &&
-        steps.map((step, i) => (
-          <Button
-            key={i}
-            disabled={!m.startedAt || paused}
-            accessibilityRole="checkbox"
-            aria-checked={checked.includes(i)}
-            accessibilityLabel={step}
-            style={[row, { borderTopWidth: 1, borderColor: colors.line, paddingVertical: 6 }]}
-            onPress={() => {
-              cue(checked.includes(i) ? 'tick' : 'watch');
-              setChecks((old) => ({
-                ...old,
-                [m.id]: checked.includes(i) ? checked.filter((n) => n !== i) : [...checked, i],
-              }));
-            }}
-          >
-            <View
-              style={[
-                center,
-                {
-                  width: 23,
-                  height: 23,
-                  borderRadius: 7,
-                  borderWidth: 2,
-                  borderColor: checked.includes(i) ? '#73e1c3' : colors.muted,
-                  backgroundColor: checked.includes(i) ? '#73e1c3' : 'transparent',
-                },
-              ]}
-            >
-              {checked.includes(i) && <Icon name="check" color={colors.ink} size={16} />}
-            </View>
-            <Label
-              size={15}
-              style={{ flex: 1, textDecorationLine: checked.includes(i) ? 'line-through' : 'none' }}
-            >
-              {step}
-            </Label>
-          </Button>
-        ))}
+        (
+          <>
+            {stepIds.filter((i) => !checked.includes(i)).map(renderStep)}
+            {doneIds.length > 0 && (
+              <CompletedGroup key={m.id} title="Checked steps" count={doneIds.length}>
+                {doneIds.map(renderStep)}
+              </CompletedGroup>
+            )}
+          </>
+        )}
       {editingSteps ? null : !m.active ? (
         <>
           {!!m.local?.note && <Label>{m.local.note}</Label>}

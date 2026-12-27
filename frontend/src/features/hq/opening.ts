@@ -22,7 +22,7 @@ export const scenes = {
   },
   winter: {
     image: () => require('@/assets/images/openings/atmosphere/winter.webp'),
-    alt: 'A snowy pursuit through the precinct at Christmas.',
+    alt: 'A snowy chase through the Compounds at Christmas.',
     lines: [
       'Dispatch, we’ve got a sleigh situation.',
       'The getaway driver left sleigh tracks.',

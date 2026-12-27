@@ -148,6 +148,11 @@ export function StepList({
     (toolRow.current as unknown as HTMLElement | null)?.scrollIntoView({ block: 'nearest' });
   }, [tools]);
   const [focus, focusStep] = useState<number>();
+  function remove(index: number) {
+    show(undefined);
+    focusStep(undefined);
+    change(items.filter((_, i) => i !== index));
+  }
   function move(index: number, by: number) {
     const next = items.slice();
     const [item] = next.splice(index, 1);
@@ -202,16 +207,26 @@ export function StepList({
                 }
               />
             </View>
-            <Button
-              accessibilityLabel={'Step ' + (i + 1) + ' options'}
-              accessibilityState={{ expanded: tools === i }}
-              onPress={() => show(tools === i ? undefined : i)}
-              style={[center, { width: 44 }]}
-            >
-              <Icon name={tools === i ? 'up' : 'more'} size={20} color={colors.blue} />
-            </Button>
+            {items.length === 1 ? (
+              <Button
+                accessibilityLabel="Remove step 1"
+                onPress={() => remove(i)}
+                style={[center, { width: 44 }]}
+              >
+                <Icon name="trash" size={19} color="#ff9aa9" />
+              </Button>
+            ) : (
+              <Button
+                accessibilityLabel={'Step ' + (i + 1) + ' options'}
+                accessibilityState={{ expanded: tools === i }}
+                onPress={() => show(tools === i ? undefined : i)}
+                style={[center, { width: 44 }]}
+              >
+                <Icon name={tools === i ? 'up' : 'more'} size={20} color={colors.blue} />
+              </Button>
+            )}
           </View>
-          {tools === i && (
+          {items.length > 1 && tools === i && (
             <View
               ref={toolRow}
               style={[
@@ -225,32 +240,27 @@ export function StepList({
                 },
               ]}
             >
-              {items.length > 1 &&
-                [-1, 1].map((by) => {
-                  const disabled = i + by < 0 || i + by >= items.length;
-                  return (
-                    <Button
-                      key={by}
-                      accessibilityLabel={'Move step ' + (i + 1) + (by < 0 ? ' up' : ' down')}
-                      disabled={disabled}
-                      onPress={() => move(i, by)}
-                      style={[row, { gap: 3, minWidth: 44, opacity: disabled ? 0.36 : 1 }]}
-                    >
-                      <Icon name={by < 0 ? 'up' : 'down'} size={16} color={colors.blue} />
-                      <Label size={13} weight="bold" color={colors.blue}>
-                        {by < 0 ? 'Up' : 'Down'}
-                      </Label>
-                    </Button>
-                  );
-                })}
+              {[-1, 1].map((by) => {
+                const disabled = i + by < 0 || i + by >= items.length;
+                return (
+                  <Button
+                    key={by}
+                    accessibilityLabel={'Move step ' + (i + 1) + (by < 0 ? ' up' : ' down')}
+                    disabled={disabled}
+                    onPress={() => move(i, by)}
+                    style={[row, { gap: 3, minWidth: 44, opacity: disabled ? 0.36 : 1 }]}
+                  >
+                    <Icon name={by < 0 ? 'up' : 'down'} size={16} color={colors.blue} />
+                    <Label size={13} weight="bold" color={colors.blue}>
+                      {by < 0 ? 'Up' : 'Down'}
+                    </Label>
+                  </Button>
+                );
+              })}
               <Button
                 style={[row, { gap: 4 }]}
                 accessibilityLabel={'Remove step ' + (i + 1)}
-                onPress={() => {
-                  show(undefined);
-                  focusStep(undefined);
-                  change(items.filter((_, j) => i !== j));
-                }}
+                onPress={() => remove(i)}
               >
                 <Icon name="trash" size={16} color="#ff9aa9" />
                 <Label size={13} weight="bold" color="#ff9aa9">

@@ -6,7 +6,7 @@ const levels = [
   ['disguise', 'clue', 'Bean? Never heard of him.', '#ffb77e'],
   ['sleepy', 'pause', 'Just resting my… evidence…', '#c2b0ff'],
   ['gold', 'promotion', 'Fifty taps. One shiny promotion.', '#ffce64'],
-  ['stars', 'worked', 'I can see the whole precinct!', '#7ce6ff'],
+  ['stars', 'worked', 'I can see all the Compounds!', '#7ce6ff'],
   ['imp', 'clue', 'I confess. I ate the evidence.', '#ff9992'],
   ['vip', 'promotion', 'Dispatch, roll out the red carpet.', '#ffb363'],
   ['gold', 'worked', 'Does a crown fit over a hat?', '#ffe497'],
