@@ -106,6 +106,7 @@ Paths below are relative to `src/`. Follow the
 | HQ layout and Officer Bean | `features/hq/headquarters.tsx`, `components/art/officer.tsx` |
 | Dialogue, waiting and reactions | `features/hq/thinking.tsx`, `features/hq/headquarters.tsx` |
 | Composer, Ask Bean, references and profile entry | `features/hq/composer.tsx`, `features/hq/conversation.tsx` |
+| Chat with Bean (game help and small talk) | `features/chat/`, `services/chat.ts` |
 | Officer preferences and Advanced | `features/settings/personal.tsx`, `services/preferences.ts` |
 | Mood labels, colors and expressions | `components/mood.tsx` |
 | Reply and history | `features/dispatch/reports.tsx`, `features/dispatch/dispatch.tsx` |

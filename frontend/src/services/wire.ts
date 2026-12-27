@@ -14,6 +14,7 @@ import type {
 } from './precinct';
 
 // Only this boundary knows the server's field names. Unrecognized extra fields are safe to ignore.
+export const chatSchema = z.object({ reply: z.string().trim().min(1) });
 export const guidanceSchema = z.object({
   discovery: z
     .object({

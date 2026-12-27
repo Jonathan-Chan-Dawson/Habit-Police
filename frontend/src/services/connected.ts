@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { ApiError, createApi, NetworkError, type Options } from './api.ts';
 import {
   characterSchema,
+  chatSchema,
   eventSchema,
   inputSchema,
   guidanceSchema,
@@ -188,6 +189,9 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
     mode,
     async guide(question, signal) {
       return guidanceSchema.parse(await api.guide(question, signal));
+    },
+    async chat(request, signal) {
+      return chatSchema.parse(await api.chat(request, signal));
     },
     async load(): Promise<Snapshot> {
       const health = await api.health();
