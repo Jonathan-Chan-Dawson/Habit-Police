@@ -1,99 +1,103 @@
 # Habit Police
 
-Habit Police is a playful, serious-minded companion for noticing recurring
-behavior patterns, changing unwanted habits, and practicing positive ones
-through personalized missions and experiments.
+**Turn your habits into a detective game.** Tell Officer Bean about your day, investigate what keeps getting in the way, and try a small mission to see what works.
 
-## Try the demo
+[Play the demo](https://habit-police.vercel.app/) · [Watch a case unfold](https://raw.githubusercontent.com/Jonathan-Chan-Dawson/Habit-Police/main/docs/showcase/case.mp4) · [Watch Academy training](https://raw.githubusercontent.com/Jonathan-Chan-Dawson/Habit-Police/main/docs/showcase/training.mp4)
 
-Open HQ and choose **Smart Bean → File a report**. Type “I kept scrolling instead of studying” and send. Mood is optional. Open the suggested case, inspect its evidence, then try a mission and rate the result in Dispatch. This example uses scripted data. Reloading clears demo activity.
+<p align="center">
+  <a href="https://habit-police.vercel.app/"><img src="docs/showcase/habit-police-santa.png" width="680" alt="Santa Officer Bean above the Habit Police title as a rabbit officer chases a doughnut thief through the city"></a>
+</p>
 
-For a connected investigation, start with **Smart Bean**. Tell Bean what interrupted a study session, correct one detail and ask for a two-minute plan. Chat alone does not file a report. Review the proposed action before starting it.
+## Why we built it
 
-- [Setup, two-minute walkthrough and release checks](frontend/README.md#v3-review-candidate)
-- [Connect FastAPI](frontend/README.md#connecting-hq-to-fastapi) for server analysis, persistent reports and live rosters. Bean normally needs evidence on three distinct days. A clear recurring pattern in a report or your explicit confirmation can unlock an invitation on day one. Only observed days count. Opening a case or recruiting a character requires confirmation.
-- [Testing and submission board](https://trello.com/b/IEJ9l8pY/testing-submission-stretch)
+You planned to study at nine. At ten, you’re still in bed. A missed checkmark tells you how the morning ended. What would help tomorrow?
 
-## Repository layout
+We built Habit Police for the moment after a plan falls apart. Giving oversleeping a name like **Snooze Bandit** makes it a little easier to talk about. Officer Bean helps you look for clues, pick one change to try, and remember whether it helped. You decide which patterns deserve a case.
 
-```
-habit-police/
-  backend/    FastAPI + Postgres (Supabase) + LangChain, managed with uv
-  frontend/   Expo / React Native app
-```
+## Explore the precinct
 
-## Frontend structure
+| Jail | Headquarters | Academy |
+| :---: | :---: | :---: |
+| [![Jail roster with Professor Later and Snooze Bandit](docs/showcase/jail.png)](docs/showcase/jail.png) | [![Officer Bean in the snowy office with Smart Bean and Today’s Shift](docs/showcase/headquarters.png)](docs/showcase/headquarters.png) | [![Academy recruits with practice buttons, ranks and streaks](docs/showcase/academy.png)](docs/showcase/academy.png) |
+| Investigate habits you want to change. | Talk to Bean and plan today’s shift. | Practice habits you want to keep. |
 
-Paths in this section and the next are relative to `frontend/`.
+## Try it in one minute
 
-- `src/app/_layout.tsx` wraps the tab group and full-screen profiles in one
-  stack. `src/app/(tabs)/` keeps Jail, HQ and Academy at `/jail`, `/` and
-  `/academy`. HQ opens first. The menu links to `/profile` and `/settings`.
-- `/character?id=later` and `/character?id=focus` show example profiles.
-- Opening `/` shows the illustrated intro once per launch, then opens HQ automatically. `/welcome` replays it.
-- The app uses Expo Router NativeTabs on iOS/Android and Expo Router Tabs on web.
-- `src/components/` contains reusable interface pieces shared by routes.
-- `src/constants/` and `src/hooks/` contain shared theme values and hooks.
-- `assets/brand/` contains editable brand artwork; `assets/images/` contains
-  raster assets used by Expo and the app.
+Open the [public demo](https://habit-police.vercel.app/) on a phone or desktop. Both walkthroughs use sample data and work without an account or API key.
 
-### Parallel work
+### Investigate the Snooze Bandit
 
-- Edit Bean, character portraits and icons in `src/components/art/`.
-  Shared colors, type and column sizing live in `src/constants/precinct.ts`.
-- In `src/features/`, work on HQ in `headquarters.tsx`, both departments
-  and their profiles in `roster.tsx`, and menu and Dispatch in `panels.tsx`.
-  Detective preferences and profile live in `personal.tsx`.
-- Keep session writes in `src/features/session.tsx`. See the
-  [frontend guide](frontend/README.md) for file ownership and verification.
+1. In **Jail**, open **Snooze Bandit** and choose **Ask Bean**.
+2. Open the chat style picker, select **Investigate**, and send “I keep sleeping in.”
+3. Choose **Low energy**, then **Explore further** and **Five minutes**.
+4. Choose **Review mission**. Bean suggests putting your alarm across the room before bed. You can edit the goal, save it for later, or start the timer.
 
-## App icon and images
+| Read the evidence | Follow a clue | Choose the experiment |
+| :---: | :---: | :---: |
+| [![Snooze Bandit case file showing prior evidence](docs/showcase/case.png)](docs/showcase/case.png) | [![Bean suggests moving the alarm after a low-energy morning](docs/showcase/answer.png)](docs/showcase/answer.png) | [![Mission editor with a five-minute timer and checklist](docs/showcase/mission.png)](docs/showcase/mission.png) |
 
-- The `icon` setting inside the `expo` object in `app.json` is the project-wide
-  app icon setting. It points to the 1024 x 1024 PNG at `assets/images/icon.png`.
-- The Android adaptive icon uses a foreground image over a solid background;
-  Android can also use the monochrome image for themed icons.
-- The splash-screen image is shown while the app starts. The web favicon is
-  used in browser tabs.
-- `assets/brand/habit-police-icon.svg` is the editable vector source for the
-  current badge artwork. The PNG files are the platform-ready exports.
+[Watch the investigation · 29 seconds, silent MP4](https://raw.githubusercontent.com/Jonathan-Chan-Dawson/Habit-Police/main/docs/showcase/case.mp4)
 
-The removed `assets/expo.icon/` folder was a separate Apple icon asset bundle
-containing the starter's Expo artwork. The iOS-only override is gone, so iOS
-uses the same Habit Police app icon configured for the project.
+### Train Captain Focus
 
-## Development
+Open **Academy** and tap **Log practice** under **Captain Focus**. Watch the XP bar and streak change, then return to **HQ → Today’s Shift** to find the entry in Dispatch. The sample recruit starts one practice away from leveling up.
 
-Run frontend commands inside `frontend/`, including after moving from a
-root-level checkout. Run `npm ci`, then `npm start` and choose a platform,
-or use `npm run ios`, `npm run android` or `npm run web`. Use an SDK 58
-compatible client for native testing. Run `npx expo lint`,
-`npx tsc --noEmit` and `node --test tests/*.test.mjs` (Node 24) before sharing.
+[Watch the promotion · 15 seconds, silent MP4](https://raw.githubusercontent.com/Jonathan-Chan-Dawson/Habit-Police/main/docs/showcase/training.mp4)
 
-Backend: you need uv and Docker Desktop. Copy the variables you need from
-`backend/.env.example` into `backend/.env`, then run from `backend/`:
+### Make it your own
 
-```bash
-uv sync
-docker compose up -d --wait
-uv run python -m scripts.migrate_local
-uv run uvicorn app.main:app --host 127.0.0.1 --reload
+- **File a report.** Choose **Smart Bean → File a report** and try “I kept scrolling instead of studying.” Review the suggested case and decide whether to open it. Ordinary chat stays separate from a filed report.
+- **Plan a lighter day.** Set a reading target of ten pages with a three-page minimum. Use **Light day** when three is realistic. The calendar distinguishes rest from an unrecorded day.
+- **Check the outcome.** In Dispatch, revisit a mission and record how it went. Finishing a timer alone doesn’t tell Bean whether the idea helped.
+- **Find Santa Bean.** Open **Menu → Settings → Appearance & accessibility → Seasonal touches → Christmas**. The screenshots show this theme with the illustrated backgrounds enabled.
+
+## What uses AI?
+
+| Mode | What happens |
+| --- | --- |
+| Public demo | Local guidance, sample cases and practice work without credentials. Demo progress resets on reload. Some preferences stay on the device. |
+| Optional live replies | **Demo & AI** lets visitors use their own xKiro key. Vercel forwards the key, request and relevant context to the provider. The app keeps the key in memory until you disconnect or reload. Provider charges may apply. |
+| Connected backend | FastAPI validates structured AI responses. PostgreSQL stores reports, evidence, character progress and mission results. The user confirms discoveries. This mode needs a configured backend and is separate from the public session demo. |
+
+Use fictional examples for a public walkthrough. Keep API keys, private reports and judge invitation links out of screenshots, logs and commits.
+
+## Run locally
+
+Use Node.js 24 and npm. The sample experience starts without a database.
+
+```sh
+cd frontend
+npm ci
+npm run web
 ```
 
-The API docs are then at http://127.0.0.1:8000/docs. See
-[backend/README.md](backend/README.md) for AI settings, the demo steps, tests,
-and Supabase setup.
+For Android or iOS, run `npm start` and use an Expo SDK 58 compatible client. For connected development, follow the [FastAPI and PostgreSQL setup](backend/README.md#run-it-locally-no-supabase-account-needed) and [frontend connection guide](frontend/README.md#connecting-hq-to-fastapi). The optional seed command resets the local demo user.
 
-## Vercel
+### Where to contribute
 
-The web export is configured for static rendering. Import this repository into
-Vercel; `vercel.json` builds the Expo web app and publishes `frontend/dist/`. To check a
-production-style build locally, from `frontend/` run `npx expo export --platform web` followed
-by `npx expo serve`.
+| Path | Responsibility |
+| --- | --- |
+| [frontend/src/app](frontend/src/app) | Expo Router screens, launch sequence and navigation |
+| [frontend/src/features](frontend/src/features) | HQ, daily goals, characters, missions, Dispatch and settings |
+| [frontend/src/components/art](frontend/src/components/art) | Officer Bean, portraits and seasonal artwork |
+| [frontend/src/services](frontend/src/services) | Demo data, API adapters, validation and device preferences |
+| [backend/app](backend/app) | FastAPI routes, AI prompts, habit rules and data access |
+| [backend/supabase/migrations](backend/supabase/migrations) | PostgreSQL schema changes |
+| [api](api) | Vercel functions for the public web experience |
 
-## Team and project links
+Run these checks from `frontend/` before sharing a change.
 
-Jonathan Dawson and team
+```sh
+npm run lint
+npx tsc --noEmit
+node --test tests/*.test.mjs
+npx expo export --platform web
+```
 
-- Planning document: https://docs.google.com/document/d/105NqBND_UaCNWaTZ34C1478aZZD6u-qulbM5dOYmzQs/edit?tab=t.0#heading=h.wik6y5lj6nqg
-- Trello: https://trello.com/b/AgYx6CG3/planning-architeture
+See the [frontend walkthroughs](frontend/README.md), [backend test instructions](backend/README.md) and [Vercel configuration](vercel.json) for more detail.
+
+## Team
+
+Built by the [Habit Police contributors](https://github.com/Jonathan-Chan-Dawson/Habit-Police/graphs/contributors) for ForgeHacks 2026. We used Codex to assist with development, testing and documentation.
+
+[Project plan](https://docs.google.com/document/d/105NqBND_UaCNWaTZ34C1478aZZD6u-qulbM5dOYmzQs/edit?tab=t.0#heading=h.wik6y5lj6nqg) · [Team board](https://trello.com/b/AgYx6CG3/planning-architeture) · [Submission checklist](https://trello.com/b/IEJ9l8pY/testing-submission-stretch) · [License](LICENSE)
