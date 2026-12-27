@@ -141,3 +141,25 @@ def test_preview_retries_only_one_fast_format_failure():
                 ai.ask({"mode": "General"})
         assert len(model.requests) == 2
         assert model.requests[0] != model.requests[1]
+
+
+@pytest.mark.parametrize("task", [{}, {"goal": None, "minutes": None}])
+def test_real_discovery_can_omit_unused_task_fields(task):
+    from app.ai.models import Guidance
+
+    result = Guidance.model_validate(
+        {
+            "reply": "Three hours is a hefty case file.",
+            "discovery": {
+                "kind": "suspect",
+                "habit": "TikTok Before Study",
+                "name": "The Midnight Scroller",
+                "portrait_key": "scroll",
+                "quote": "scrolling TikTok",
+                "frequency": "almost every night",
+            },
+            **task,
+        }
+    )
+    assert result.discovery.name == "The Midnight Scroller"
+    assert (result.goal, result.minutes) == ("", 0)

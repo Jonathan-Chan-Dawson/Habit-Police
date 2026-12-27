@@ -50,8 +50,15 @@ class Guidance(BaseModel):
     question: str = Field(default="", max_length=240)
     choices: list[Annotated[str, Field(max_length=48)]] = Field(default_factory=list, max_length=4)
     reply: Text = Field(max_length=700)
-    goal: str = Field(max_length=400)
-    minutes: int = Field(ge=0, le=240)
+    goal: str = Field(default="", max_length=400)
+    minutes: int = Field(default=0, ge=0, le=240)
+
+    @field_validator("goal", "minutes", mode="before")
+    @classmethod
+    def no_task_defaults(cls, value, info):
+        if value is None:
+            return "" if info.field_name == "goal" else 0
+        return value
 
     # A malformed optional card must not discard a valid response or a safety flag.
     @field_validator("discovery", mode="wrap")
