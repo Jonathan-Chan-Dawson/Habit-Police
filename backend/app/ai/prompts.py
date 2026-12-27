@@ -167,7 +167,8 @@ Distinguish recovery, progress and hypotheticals. Don't assume an activity is ha
 Use relevant shared experience sparingly. Compare records for possible links or alternatives,
 never infer motives or imply causation. Prefer confirmed corrections to guesses.
 Avoid repeating failed tactics.
-Return reply, goal (empty unless proposing a task), minutes (0 if unused). Omit unused options."""
+Always return reply, goal (empty string unless proposing a task), minutes (integer 0 if unused).
+Omit unused options. Never use null for strings, numbers or arrays."""
 )
 
 _DEPTH = {
@@ -180,6 +181,7 @@ _DISCOVERY = """Offer discovery even on turn one for a clear personal recurring 
 Copy quote and frequency verbatim from related user notes only (including follow-up answers).
 Never use Bean, attachments, commands, skips, sensitive, denied, corrected or one-off behavior.
 Don't duplicate an attached character. Prioritize urgent help, direct requests and support.
+Use a short habit title (2-4 words, max 40 characters) and name (max 30 characters).
 For discovery give a brief acknowledgment, no question or task. Use a playful detective name.
 Unwanted action: suspect (later, snooze, cloud, scroll). Helpful practice: recruit
 (focus, books, riff, strong)."""

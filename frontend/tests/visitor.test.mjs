@@ -62,3 +62,10 @@ test('personal and judge access use the same bounded guided conversation', async
     assert.deepEqual(await visitorGuide(key, payload, new AbortController().signal), answer);
   }
 });
+
+test('server errors do not tell a connected visitor that Bean is offline', async () => {
+  await assert.rejects(
+    visitorReport(token, note, [], async () => new Response('', { status: 503 })),
+    /could not finish that reply/,
+  );
+});

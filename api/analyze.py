@@ -47,7 +47,12 @@ def execute(key: str, note: Note | BeanQuestion):
         max_tokens=850,
         **chat_options(judge.MODEL, thinking=False),
     )
-    ai = HabitAI(model, "json_mode", retry_within=0)
+    ai = HabitAI(
+        model,
+        "json_mode",
+        retry_within=0,
+        format_retry_window=10 if isinstance(note, BeanQuestion) else 0,
+    )
     if isinstance(note, BeanQuestion):
         return reply(200, **guidance(ai, note).model_dump())
     background = {"known_characters": [], "open_missions": [], "recent_reports": []}

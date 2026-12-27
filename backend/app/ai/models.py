@@ -2,7 +2,7 @@
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints, ValidationError, field_validator
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -52,6 +52,34 @@ class Guidance(BaseModel):
     reply: Text = Field(max_length=700)
     goal: str = Field(max_length=400)
     minutes: int = Field(ge=0, le=240)
+
+    # A malformed optional card must not discard a valid response or a safety flag.
+    @field_validator("discovery", mode="wrap")
+    @classmethod
+    def validate_offer(cls, value, handler):
+        try:
+            return handler(value)
+        except ValidationError:
+            # A verbatim short action can stand in for an overly verbose habit title.
+            # The service still verifies its source and the portrait's department.
+            if (
+                isinstance(value, dict)
+                and isinstance(value.get("habit"), str)
+                and len(value["habit"]) > 40
+            ):
+                try:
+                    return handler({**value, "habit": value.get("quote")})
+                except ValidationError:
+                    pass
+            return None
+
+    @field_validator("steps", "choices", "findings", "question", mode="wrap")
+    @classmethod
+    def validate_optional_content(cls, value, handler, info):
+        try:
+            return handler(value)
+        except ValidationError:
+            return "" if info.field_name == "question" else []
 
 
 class ReportAnalysis(BaseModel):

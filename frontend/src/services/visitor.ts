@@ -53,7 +53,7 @@ async function send(key: string | null, body: object, transport: typeof fetch, s
       throw new VisitorError(judge ? 'Judge access expired. Reopen the invitation or switch to demo.' :
         'Key rejected. Open Demo & AI to disconnect and try another key.');
     if (response.status === 429) throw new VisitorError('xKiro limit reached. Try again later.');
-    if (!response.ok) throw new Error();
+    if (!response.ok) throw new VisitorError('Bean could not finish that reply. Try again or switch to demo.');
     const left = response.headers.get('X-Judge-Remaining');
     if (judge && left !== null) budget?.(Number(left));
     return await response.json();

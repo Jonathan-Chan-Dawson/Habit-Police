@@ -70,11 +70,17 @@ def _schema_text(schema: type[BaseModel], mode: str) -> str:
 
 class HabitAI:
     def __init__(
-        self, model: BaseChatModel, method: str = "function_calling", retry_within: float = 30
+        self,
+        model: BaseChatModel,
+        method: str = "function_calling",
+        retry_within: float = 30,
+        *,
+        format_retry_window: float = 0,
     ):
         self._model = model
         self._method = method
         self._retry_within = retry_within
+        self._format_retry_window = format_retry_window
 
     def ask(self, payload: dict[str, Any]) -> Guidance:
         system = prompts.bean_prompt(payload["mode"], payload.get("style", ""))
@@ -107,7 +113,10 @@ class HabitAI:
         failure: Exception | None = None
         for attempt in range(MAX_ATTEMPTS):
             # Calls can take 40 seconds. Retrying a slow one would outlast the app's own timeout.
-            if attempt and (not self._retry_within or monotonic() - started > self._retry_within):
+            # A short preview request may retry a malformed answer once. Transport
+            # failures still follow retry_within, so we never retry rate limits there.
+            window = self._retry_within or (self._format_retry_window if attempt == 1 else 0)
+            if attempt and (not window or monotonic() - started > window):
                 break
             # Some providers cache answers, so a retry must differ from the request that failed.
             retry = [HumanMessage(f"{RETRY_NOTE} (retry {uuid4().hex})")] if attempt else []

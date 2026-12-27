@@ -81,3 +81,63 @@ def test_a_conflict_with_an_identical_request_is_retried(monkeypatch):
     request = httpx.Request("POST", "https://ai.test")
     conflict = ConflictError("busy", response=httpx.Response(409, request=request), body=None)
     assert HabitAI(ScriptedModel(conflict, GOOD)).create_recruit({}) == GOOD
+
+
+def test_bean_uses_short_evidence_when_discovery_title_exceeds_limit():
+    from app.ai.models import Guidance
+
+    result = Guidance.model_validate(
+        {
+            "reply": "I noticed a pattern.",
+            "goal": "",
+            "minutes": 0,
+            "discovery": {
+                "kind": "suspect",
+                "habit": "scrolling TikTok instead of studying for my exam",
+                "quote": "scrolling TikTok",
+                "name": "Sir Scrolls",
+                "frequency": "almost every night",
+                "portrait_key": "scroll",
+            },
+        }
+    )
+    assert result.discovery.habit == "scrolling TikTok"
+
+
+def test_optional_errors_preserve_reply_and_safety_but_never_bypass_core_validation():
+    from pydantic import ValidationError
+
+    from app.ai.models import Guidance
+
+    data = dict(
+        safety_flag=True,
+        reply="Stay safe.",
+        goal="",
+        minutes=0,
+        discovery={"kind": "bad"},
+        choices=["x" * 60],
+        steps=None,
+        question=None,
+        findings=[{}],
+    )
+    result = Guidance.model_validate(data)
+    assert result == Guidance(reply="Stay safe.", safety_flag=True, goal="", minutes=0)
+    for key, value in [("reply", ""), ("safety_flag", "invalid"), ("minutes", -1)]:
+        with pytest.raises(ValidationError):
+            Guidance.model_validate({**data, key: value})
+
+
+def test_preview_retries_only_one_fast_format_failure():
+    from app.ai.models import Guidance
+
+    expected = Guidance(reply="Let's start.", goal="", minutes=0)
+    for errors in (1, 2):
+        model = ScriptedModel(*[OutputParserException("invalid")] * errors, expected)
+        ai = HabitAI(model, "json_mode", retry_within=0, format_retry_window=10)
+        if errors == 1:
+            assert ai.ask({"mode": "General"}) == expected
+        else:
+            with pytest.raises(AIUnavailable):
+                ai.ask({"mode": "General"})
+        assert len(model.requests) == 2
+        assert model.requests[0] != model.requests[1]
