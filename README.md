@@ -107,9 +107,12 @@ Set `DATABASE_URL`, `SUPABASE_URL`, `DEV_MODE=false` and the `LLM_*` variables f
 account. Apply the migrations to a hosted Supabase project first, as described in
 [backend/README.md](backend/README.md).
 
-The site is built in demo mode. After sign-in is added, set
-`EXPO_PUBLIC_REPORT_MODE=shared` and `EXPO_PUBLIC_API_URL=https://<domain>/api`, then
-redeploy. These values are public and are fixed at build time.
+The site is built in demo mode by default. For accounts and saved reports, set
+`EXPO_PUBLIC_REPORT_MODE=shared`, `EXPO_PUBLIC_API_URL=https://<domain>/api`,
+`EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` (the publishable key, never
+the secret or `service_role` key), then redeploy. These values are public and are fixed
+at build time. In Supabase, set the Site URL to the deployed domain. Confirmation emails
+need custom SMTP, or turn off **Confirm email** for testing.
 
 ## Team and project links
 
