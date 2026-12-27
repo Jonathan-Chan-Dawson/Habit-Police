@@ -96,7 +96,22 @@ npx expo export --platform web
 
 See the [frontend walkthroughs](frontend/README.md), [backend test instructions](backend/README.md) and [Vercel configuration](vercel.json) for more detail.
 
-## Team
+## Docker and Railway
+
+The root `Dockerfile` builds one image that runs everything except the database.
+The website is at `/` and the API is under `/api` (`backend/app/web.py`).
+
+On Railway, deploy the repository root with `/api/health` as the healthcheck path.
+Set `DATABASE_URL`, `SUPABASE_URL`, `DEV_MODE=false` and the `LLM_*` variables from
+`backend/.env.example`. Never set `DEV_MODE=true` there: every visitor would share one
+account. Apply the migrations to a hosted Supabase project first, as described in
+[backend/README.md](backend/README.md).
+
+The site is built in demo mode. After sign-in is added, set
+`EXPO_PUBLIC_REPORT_MODE=shared` and `EXPO_PUBLIC_API_URL=https://<domain>/api`, then
+redeploy. These values are public and are fixed at build time.
+
+## Team and project links
 
 Built by the [Habit Police contributors](https://github.com/Jonathan-Chan-Dawson/Habit-Police/graphs/contributors) for ForgeHacks 2026. We used Codex to assist with development, testing and documentation.
 
