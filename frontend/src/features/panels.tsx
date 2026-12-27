@@ -20,6 +20,7 @@ import { SeasonScene } from '@/components/art/season-scene';
 import { Button, Label, ListLink, row, center } from '@/components/ui';
 import { colors, column } from '@/constants/precinct';
 import { useSession } from './session';
+import { AccountMenu } from './auth/menu-entry';
 import { VisitorAccess } from './settings/visitor-access';
 import { MissionCard } from './missions/mission-card';
 import { MissionEditor } from './missions/mission-editor';
@@ -346,6 +347,7 @@ export function Panels() {
                       router.push('/settings');
                     }}
                   />
+                  <AccountMenu />
                   {preferencesReady && !preferences.backgroundHintDismissed && (
                     <View style={[row, { overflow: 'hidden', borderRadius: 16, marginTop: 8, backgroundColor: '#101c30' }]}>
                       <SeasonScene season="Off" height={88} motion={false} />
