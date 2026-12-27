@@ -1,0 +1,17 @@
+# Ignore everything, then allow only what the image needs. Keeps .env files and git history out.
+*
+!api
+!backend
+!frontend
+
+**/.env*
+**/.venv
+**/node_modules
+**/__pycache__
+**/.pytest_cache
+**/.ruff_cache
+**/.expo
+**/dist
+backend/tests
+frontend/tests
+frontend/docs

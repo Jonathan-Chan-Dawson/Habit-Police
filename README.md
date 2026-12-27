@@ -91,6 +91,21 @@ Vercel; `vercel.json` builds the Expo web app and publishes `frontend/dist/`. To
 production-style build locally, from `frontend/` run `npx expo export --platform web` followed
 by `npx expo serve`.
 
+## Docker and Railway
+
+The root `Dockerfile` builds one image that runs everything except the database.
+The website is at `/` and the API is under `/api` (`backend/app/web.py`).
+
+On Railway, deploy the repository root with `/api/health` as the healthcheck path.
+Set `DATABASE_URL`, `SUPABASE_URL`, `DEV_MODE=false` and the `LLM_*` variables from
+`backend/.env.example`. Never set `DEV_MODE=true` there: every visitor would share one
+account. Apply the migrations to a hosted Supabase project first, as described in
+[backend/README.md](backend/README.md).
+
+The site is built in demo mode. After sign-in is added, set
+`EXPO_PUBLIC_REPORT_MODE=shared` and `EXPO_PUBLIC_API_URL=https://<domain>/api`, then
+redeploy. These values are public and are fixed at build time.
+
 ## Team and project links
 
 Jonathan Dawson and team
