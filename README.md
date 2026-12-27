@@ -14,7 +14,7 @@ You planned to study at nine. At ten, you’re still in bed. A missed checkmark 
 
 We built Habit Police for the moment after a plan falls apart. Giving oversleeping a name like **Snooze Bandit** makes it a little easier to talk about. Officer Bean helps you look for clues, pick one change to try, and remember whether it helped. You decide which patterns deserve a case.
 
-## Explore the precinct
+## Explore the Compounds!
 
 | Jail | Headquarters | Academy |
 | :---: | :---: | :---: |
