@@ -184,6 +184,7 @@ export function Screen({
   back = false,
   scrollRef,
   backdrop,
+  footer,
   children,
   ...scroll
 }: {
@@ -191,6 +192,8 @@ export function Screen({
   area?: Area;
   back?: boolean;
   backdrop?: ReactNode;
+  // Stays in place below the scrolling content.
+  footer?: ReactNode;
   scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>;
   children: ReactNode;
 } & ScrollViewProps) {
@@ -350,6 +353,7 @@ export function Screen({
             </View>
           )}
         </ScrollView>
+        {footer}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );

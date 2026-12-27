@@ -30,7 +30,9 @@ import { addCustomMember, useCustomMembers } from './characters/custom-members';
 import { configuredService } from '@/services/config';
 import type { Account } from '@/services/auth';
 import { explain, Unconfirmed, newKey } from '@/services/connected';
-import { openJudge, visitorGuide, visitorReport, VisitorError } from '@/services/visitor';
+import { caseFile } from '@/services/chat';
+import { useBeanChat } from './chat/use-bean-chat';
+import { openJudge, visitorChat, visitorGuide, visitorReport, VisitorError } from '@/services/visitor';
 import {
   defaults,
   loadPreferences,
@@ -501,19 +503,8 @@ function useSessionState(service: PrecinctService, owner: string) {
   const guideVisitor = useCallback(
     (input: Parameters<typeof visitorGuide>[1], signal: AbortSignal) =>
       visitorGuide(visitorKey.current ?? '', input, signal, setRemaining),
-    [],
+    [setRemaining],
   );
-  function changeVisitorKey(key: string | null) {
-    if (!visitorAvailable || locked.current) return;
-    if (key === 'judge' && (!invited || remaining === 0)) return;
-    setThread([]);
-    setReply((old) => (old?.offers?.length ? { ...old, offers: [] } : old));
-    visitorKey.current = key;
-    setVisitorMode(
-      key === 'judge' ? 'judge' : key === null ? 'configured' : key ? 'personal' : 'demo',
-    );
-    setFailure('');
-  }
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled().then(setSystemStill);
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setSystemStill);
@@ -879,6 +870,34 @@ function useSessionState(service: PrecinctService, owner: string) {
         };
       });
   roster.sort((a, b) => Number(pins.includes(b.id)) - Number(pins.includes(a.id)));
+  const chatVisitor: PrecinctService['chat'] = (input, signal) =>
+    visitorChat(visitorKey.current ?? '', input, signal, setRemaining);
+  const chat = useBeanChat(
+    visitorMode === 'personal' || visitorMode === 'judge' ? chatVisitor : service.chat,
+    () =>
+      caseFile(
+        roster.map((m) =>
+          m.kind === 'academy' && m.source === 'demo'
+            ? { ...m, level: currentLevel(m.id, m.level) }
+            : m,
+        ),
+        missions,
+        data?.leads ?? [],
+      ),
+    () => cue('reply'),
+  );
+  function changeVisitorKey(key: string | null) {
+    if (!visitorAvailable || locked.current) return;
+    if (key === 'judge' && (!invited || remaining === 0)) return;
+    setThread([]);
+    chat.reset();
+    setReply((old) => (old?.offers?.length ? { ...old, offers: [] } : old));
+    visitorKey.current = key;
+    setVisitorMode(
+      key === 'judge' ? 'judge' : key === null ? 'configured' : key ? 'personal' : 'demo',
+    );
+    setFailure('');
+  }
   function changeCase(suspect: Suspect, reportId?: string, missionId?: string) {
     if (connected) return;
     if (!missionId && !['Closed', 'Contained'].includes(suspect.stage)) return;
@@ -1178,6 +1197,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     checkJudge,
     remaining,
     judgeActive: visitorMode === 'judge',
+    chat,
     askBean: visitorMode === 'personal' || visitorMode === 'judge' ? guideVisitor : service.guide,
     countReport:
       service.count && data

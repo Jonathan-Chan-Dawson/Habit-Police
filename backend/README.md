@@ -53,6 +53,18 @@ An empty goal means there is no mission suggestion. Regular reports still go to 
 
 Apply `20261223030000_optional_mood.sql` before accepting unrated reports. Omitted and null moods stay null. Zero remains a valid rating.
 
+### Chat with Bean
+
+Authenticated `POST /chat` is an open conversation about the game or anything else. It accepts
+`{messages: [{role: "user" | "bean", text}], case_file?: [string]}`, oldest first and ending with
+the user, and returns `{reply}`. The app keeps the conversation and the server stores nothing.
+`case_file` is a short summary of the player's characters, leads and open missions, without reports.
+
+It is one LangChain model call, not an agent: the rules and the roster fit in the prompt and Bean
+has nothing to change, so an agent loop would only add slow calls. Move to `create_agent` if Bean
+ever needs tools. The game rules Bean explains are in `_CHAT` in `app/ai/prompts.py`. Update them,
+and the demo answers in `frontend/src/services/chat.ts`, when the game changes.
+
 ### Approved mission plans
 
 Apply migrations in filename order. After `20261223000000_officer_requests.sql`, apply
@@ -151,6 +163,7 @@ and several other images.
 | `POST /reports/{id}/count` | Count a message that was wrongly read as a question. Reads it again and counts it for the day it was sent. Safe to repeat |
 | `GET /reports` | Report history, newest first |
 | `POST /ask` | Ask Bean: `{intent: "mission" \| "advice" \| "investigate", text, mood?, timezone?, reference?: {kind: "case" \| "recruit" \| "mission" \| "report", id}, follow_up_to?: {text, question}}`. Returns `{reply, safety_flag, follow_up, mission}` |
+| `POST /chat` | Talk with Bean: `{messages, case_file?}`. Returns `{reply}` and saves nothing |
 | `GET /leads?status=ready` | Habits being tracked; `status` is optional |
 | `POST /characters/suggest` | Preview an AI name and portrait without saving |
 | `POST /characters` | Open a file without inventing evidence or practice |

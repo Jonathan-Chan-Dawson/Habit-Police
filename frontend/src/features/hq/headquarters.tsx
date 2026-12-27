@@ -27,6 +27,8 @@ import { CasePortrait } from '../characters/identity';
 import { Icon, Insignia } from '@/components/art/symbols';
 import { Label, Button, Screen, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
+import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
+import { useOpenChat } from '../chat/chat-screen';
 import { useSession } from '../session';
 import { dialogue, Pondering, ThinkingNotes } from './thinking';
 
@@ -672,6 +674,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
 }
 function Hotline() {
   const { motion, preferences, setPanel } = useSession();
+  const openChat = useOpenChat();
   const { height, width } = useWindowDimensions();
   const diameter = Math.min(300, width * 0.7, height * 0.34);
   const radio = palette.academy.accent;
@@ -738,9 +741,14 @@ function Hotline() {
       </Label>
       <Button
         style={[row, center, { paddingHorizontal: 24, borderRadius: 24, backgroundColor: radio }]}
-        onPress={() => setPanel(undefined)}
+        onPress={openChat}
       >
         <Label weight="heavy" color={colors.ink}>
+          Chat with Bean
+        </Label>
+      </Button>
+      <Button style={{ paddingHorizontal: 24 }} onPress={() => setPanel(undefined)}>
+        <Label weight="heavy" color={radio}>
           Return to HQ
         </Label>
       </Button>
@@ -774,17 +782,7 @@ export default function Headquarters() {
   const [stage, setStage] = useState(0);
   const { height, width, fontScale } = useWindowDimensions();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const [inset, setInset] = useState(0);
-  // Mobile Safari and Chrome can shrink only the visual viewport when typing.
-  useEffect(() => {
-    if (Platform.OS !== 'web') return;
-    const v = window.visualViewport;
-    if (!v) return;
-    const resize = () => setInset(v.scale === 1 ? Math.max(0, window.innerHeight - v.height) : 0);
-    resize();
-    v.addEventListener('resize', resize);
-    return () => v.removeEventListener('resize', resize);
-  }, []);
+  const inset = useKeyboardInset();
   const available = viewport || height;
   const compact = available < 520;
   // Let the composer occupy very short windows (landscape or a raised keyboard).

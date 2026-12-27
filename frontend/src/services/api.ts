@@ -3,6 +3,7 @@ import type {
   Plan,
   MissionControl,
   BeanQuestion,
+  ChatRequest,
   AskInput,
   MissionResult,
   ReportInput,
@@ -95,6 +96,8 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
   return {
     guide: (question: BeanQuestion, signal: AbortSignal) =>
       request<unknown>('/ask', signal, { ...question, choice_limit: 4 }, undefined, 100000),
+    chat: (body: ChatRequest, signal: AbortSignal) =>
+      request<unknown>('/chat', signal, body, undefined, 100000),
     health: (signal?: AbortSignal) => request<{ status: 'ok' }>('/health', signal),
     jail: (signal?: AbortSignal) => request<ApiCharacter[]>('/jail', signal),
     academy: (signal?: AbortSignal) => request<ApiCharacter[]>('/academy', signal),

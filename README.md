@@ -47,6 +47,7 @@ Open **Academy** and tap **Log practice** under **Captain Focus**. Watch the XP 
 ### Make it your own
 
 - **File a report.** Choose **Smart Bean → File a report** and try “I kept scrolling instead of studying.” Review the suggested case and decide whether to open it. Ordinary chat stays separate from a filed report.
+- **Chat with Bean.** Open **Menu → Chat with Bean** to ask how the game works or request a joke. Nothing is filed. The demo uses prepared answers until you connect live AI.
 - **Plan a lighter day.** Set a reading target of ten pages with a three-page minimum. Use **Light day** when three is realistic. The calendar distinguishes rest from an unrecorded day.
 - **Check the outcome.** In Dispatch, revisit a mission and record how it went. Finishing a timer alone doesn’t tell Bean whether the idea helped.
 - **Find Santa Bean.** Open **Menu → Settings → Appearance & accessibility → Seasonal touches → Christmas**. The screenshots show this theme with the illustrated backgrounds enabled.

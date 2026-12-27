@@ -2,6 +2,7 @@
 
 import json
 import logging
+import re
 from functools import lru_cache
 from time import monotonic, sleep
 from typing import Any
@@ -9,7 +10,7 @@ from uuid import uuid4
 
 from langchain_core.exceptions import OutputParserException
 from langchain_core.language_models import BaseChatModel
-from langchain_core.messages import HumanMessage, SystemMessage
+from langchain_core.messages import BaseMessage, HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
 from openai import (
     APIConnectionError,
@@ -97,6 +98,30 @@ class HabitAI:
 
     def create_recruit(self, payload: dict[str, Any]) -> RecruitProfile:
         return self._call(RecruitProfile, prompts.CREATE_RECRUIT, payload)
+
+    def chat(self, messages: list[BaseMessage]) -> str:
+        """A plain-text answer to a whole conversation."""
+        started = monotonic()
+        for attempt in (1, 2):
+            try:
+                text = self._model.invoke(messages).text
+            except Exception as exc:
+                # Log only the type: provider errors can echo the user's private messages.
+                logger.warning("AI chat failed: %s", type(exc).__name__)
+                # A timeout already used up the wait. Anything else temporary gets one more try.
+                retry = isinstance(exc, TEMPORARY) and not isinstance(exc, APITimeoutError)
+                if attempt == 2 or not retry or monotonic() - started >= self._retry_within:
+                    raise _failed(exc) from exc
+                sleep(1)
+                continue
+            # The app shows plain text, and models slip into Markdown anyway.
+            text = re.sub(r"\*\*(.+?)\*\*", r"\1", text).strip()
+            if not text:
+                logger.warning("AI chat returned no text")
+                raise AIUnavailable("the model gave no usable answer")
+            logger.info("AI chat took %.1fs", monotonic() - started)
+            return text[:2000]
+        raise AssertionError("unreachable")
 
     def _call[T: BaseModel](self, schema: type[T], system: str, payload: dict[str, Any]) -> T:
         if self._method == "json_mode":
