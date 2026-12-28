@@ -17,7 +17,7 @@ import { ReminderButton } from './reminder-button';
 import { RoutineReview } from './routine-review';
 import { CoachHint } from './coach-hint';
 import { TaskRecovery } from './task-recovery';
-import { RoutineRow, SmallAction, FocusButton } from './routine-row';
+import { RoutineRow, SmallAction } from './routine-row';
 import { dailyList, dayStats, assignmentsOn, agendaFor, schedule, type AgendaRow } from './schedule';
 import { activeRoutines, firstScheduled, type Routine } from './routines';
 import { paces, summary, unitName } from './model';
@@ -337,13 +337,7 @@ export function ShiftBoard({ tab, setTab, toTop }: {
                       return (
                         <View key={date + item.id} style={i ? s.divider : undefined}>
                           {member && date === day && !member.archived ? (
-                            <QuickLog member={member} calendar>
-                              <View style={[horizontal, { flexWrap: 'wrap', gap: 8 }]}>
-                                <SmallAction label="Habit details" name={'Open ' + member.habit}
-                                  action={() => router.push({ pathname: '/character', params: { id: member.id } })} />
-                                {item.goal.unit === 'Minutes' && <FocusButton row={row} />}
-                              </View>
-                            </QuickLog>
+                            <QuickLog member={member} calendar />
                           ) : (
                             <RoutineRow row={row} time={part.time} date={date} log={log} edit={edit} />
                           )}

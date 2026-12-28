@@ -152,7 +152,6 @@ export function MemberLink({ member: m }: { member: Member }) {
     return (
       <QuickLog member={m} roster={{
         open: openFile,
-        pin: togglePin,
         detail,
         portrait: <CasePortrait member={m} size={portraits ? 40 : 30} />,
         progress: m.kind === 'academy' && showXP && <Progress member={m} />,

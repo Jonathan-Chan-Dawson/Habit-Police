@@ -105,6 +105,8 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [selectedEvent, selectEvent] = useState<string>();
   const [previewEntrance, setPreviewEntrance] = useState<string>();
   const [testDays, setTestDays] = useState(0);
+  // The menu outlives its row when a filter or a calendar change moves the habit.
+  const [habitMenu, setHabitMenu] = useState<{ id: string; calendar: boolean; afterSave?: () => void }>();
   const [panel, changePanel] = useState<Panel>();
   // Chat style overlays HQ. Replacing the current panel would unmount the exchange.
   const [choosingStyle, setChoosingStyle] = useState(false);
@@ -307,6 +309,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const selected = missions.find((m) => m.id === selectedMission);
   function openMission(id: string) {
     selectMission(id);
+    setHabitMenu(undefined);
     setPanel('Mission');
   }
   useEffect(() => {
@@ -1036,7 +1039,7 @@ function useSessionState(service: PrecinctService, owner: string) {
         !plans.some((plan) => plan.local?.plan.recovery === eventId && !plan.local.cancelled))
     );
   }
-  function undo(m: Member) {
+  function undo(m: Member, replaceWith?: 'Avoided' | 'Close call' | null) {
     if (!canUndo(m)) return;
     if (status(m) === 'Practiced') {
       if (daily.promotion?.id === m.id) daily.announce(undefined);
@@ -1046,7 +1049,8 @@ function useSessionState(service: PrecinctService, owner: string) {
       const note = notes[m.id];
       if (note.transitionId)
         recordTransition((old) => old.filter((e) => e.id !== note.transitionId));
-      annotate(m.id, note.prior?.value);
+      // Tapping a selected check-in clears it, even if it replaced an earlier note.
+      annotate(m.id, replaceWith === undefined ? note.prior?.value : replaceWith ?? undefined);
     }
     cue('tick');
   }
@@ -1132,6 +1136,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     watched,
     completed,
     due,
+    dailyRows,
     summary: openCount ? openCount + ' left' : 'All done',
     canUndo,
     undo,
@@ -1163,6 +1168,8 @@ function useSessionState(service: PrecinctService, owner: string) {
     appearance,
     planner,
     changeView,
+    habitMenu,
+    setHabitMenu,
     confirmChange,
     confirmation: !panel && confirmation?.path === path ? confirmation.text : undefined,
     withClick,

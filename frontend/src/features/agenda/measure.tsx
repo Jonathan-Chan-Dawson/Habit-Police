@@ -135,7 +135,7 @@ export function AmountSheet({
           contentContainerStyle={{ padding: 18, gap: 12 }}
         >
           <Label size={13} weight="heavy" color={colors.gold}>
-            {isToday ? 'TODAY' : day} · {tier(original)}
+            {isToday ? 'TODAY' : day} · {original ? tier(original) : 'Not logged'}
           </Label>
           <Label size={22} weight="heavy">
             {member.habit}

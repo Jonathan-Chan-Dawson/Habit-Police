@@ -8,11 +8,10 @@ import { useSession } from '../session';
 import { CelebrationModal } from '../academy/celebration-modal';
 import { demoRank, InsigniaPatch, useRevealScale } from '../academy/rank';
 import { allPracticedToday, currentLevel, practiceOnce, trainedOn } from '../academy/demo-progress';
-import { Meter, AmountSheet } from '../agenda/measure';
-import { achieved, nextStep, unitName } from '../agenda/model';
-import { ReminderButton } from '../agenda/reminder-button';
+import { Meter } from '../agenda/measure';
+import { achieved, unitName } from '../agenda/model';
 import { HabitIcon } from './habits';
-import { DayPicker } from './add-habit';
+import { checkInChoice } from './habit-menu';
 
 function LevelRibbon({
   best,
@@ -81,7 +80,6 @@ export function QuickLog({
   calendar?: boolean;
   roster?: {
     open: () => void;
-    pin: () => void;
     detail: string;
     portrait?: ReactNode;
     progress?: ReactNode;
@@ -90,7 +88,7 @@ export function QuickLog({
   children?: ReactNode;
 }) {
   const {
-    appearance: { showXP, names, minimal, portraits },
+    appearance: { showXP, minimal, portraits },
     onDuty,
     confirmChange,
     encounters,
@@ -101,16 +99,14 @@ export function QuickLog({
     connected,
     logPractice,
     cue,
-    changeCase,
-    pins,
+    habitMenu,
+    setHabitMenu,
     planner: { reminders },
   } = useSession();
   const reminderTime = reminders.times['habit:' + m.id];
-  const [editor, edit] = useState(false);
-  const [more, expand] = useState(false);
+  const more = habitMenu?.id === m.id;
+  const openMenu = () => setHabitMenu({ id: m.id, calendar, afterSave });
   const [confirm, ask] = useState(false);
-  const [help, backup] = useState(false);
-  const [showDays, toggleDays] = useState(false);
   const [award, announce] = useState<{ best: number; level: number; day: string }>();
   const [full, celebrate] = useState(false);
   if (m.archived) return null;
@@ -118,11 +114,9 @@ export function QuickLog({
   const goal = shift.goal(m.id);
   const entry = shift.entry(m.id);
   const measured = !jail && goal.unit !== 'Check';
-  const pinned = pins.includes(m.id);
   const compact = calendar || !!roster;
   const rest = entry?.note === 'Rest';
   const amount = entry?.amount ?? 0;
-  const step = measured && !rest ? nextStep(goal, amount, shift.pace) : 0;
   const status = shift.status(m);
   const filed = status === 'Credit earned' || status === 'It happened' || status === 'Practiced';
   const credited =
@@ -131,7 +125,7 @@ export function QuickLog({
   const ink = jail ? '#ffd394' : '#89edd0';
   function primary() {
     if (jail || filed) {
-      expand(!more);
+      openMenu();
       return;
     }
     if (m.kind === 'academy' && m.source === 'demo') {
@@ -150,16 +144,15 @@ export function QuickLog({
         celebrate(rosterDone && !minimal);
         cue(leveled ? 'promotion' : rosterDone ? 'badge' : 'worked');
       }
-      expand(false);
     } else ask(true);
   }
   // Check-ins and completed practices already open the menu. Give them one tap target.
   const disclosure = jail || filed;
   const earnsXp = showXP && !jail && !filed && !credited && !entry?.note;
+  const choice = jail ? checkInChoice(status) : undefined;
+  const statusColor = choice?.color ?? ink;
   const action = jail
-    ? status === 'It happened'
-      ? 'Sighting filed'
-      : (status ?? 'Check in')
+    ? choice?.label ?? 'Check in'
     : filed
       ? status === 'Credit earned'
         ? status
@@ -175,7 +168,7 @@ export function QuickLog({
               : 'Log practice';
   const panel = calendar ? 'transparent' : roster ? palette[m.kind].panel
     : children ? '#192941' : jail ? '#292a38' : '#153331';
-  const checkedIn = jail && !!status;
+  const checkedIn = !!choice;
   const actionLabel = action + (earnsXp ? ' · +25 XP' : '') + ' · ' + m.habit;
   const detail = [
     calendar && reminderTime,
@@ -188,46 +181,11 @@ export function QuickLog({
     roster?.detail,
   ].filter(Boolean).join(' · ');
   const options = (
-    <Button
-      accessibilityLabel={'Options for ' + m.habit}
-      accessibilityState={{ expanded: more }}
-      onPress={() => expand(!more)}
-      style={[center, { width: 44 }]}
-    >
-      <Icon name={more ? 'up' : 'down'} size={20} color={compact ? colors.muted : ink} />
-    </Button>
-  );
-  const increment = step > 0 && (
-    <Button accessibilityLabel={'Add ' + step + ' ' + unitName(goal, step) + ' to ' + m.habit}
-      onPress={() => {
-        shift.logAmount(m, shift.day, amount + step);
-        confirmChange(m.habit + ' · ' + (amount + step) + ' ' + unitName(goal, amount + step));
-      }}
-      style={[center, { minWidth: 44, backgroundColor: ink + '16', borderRadius: 12, paddingHorizontal: 9 }]}>
-      <Label weight="bold" size={14} color={ink}>{calendar ? 'Log ' : '+'}{step} {unitName(goal, step)}</Label>
-    </Button>
-  );
-  const canUndo = shift.canUndo(m);
-  const undo = canUndo && (
-    <Button
-      accessibilityLabel={'Undo ' + m.habit + ' entry'}
-      disabled={!!busy}
-      onPress={() => {
-        shift.undo(m);
-        confirmChange(m.habit + ' · Entry undone');
-        announce(undefined);
-        expand(false);
-        backup(false);
-      }}
-      style={[
-        row,
-        { gap: 5, paddingHorizontal: 10, backgroundColor: '#84baff10', borderRadius: 12 },
-      ]}
-    >
-      <Icon name="undo" color={colors.blue} size={16} />
-      <Label size={14} weight="bold" color={colors.blue}>
-        Undo
-      </Label>
+    <Button accessibilityLabel={'Options for ' + m.habit} accessibilityState={{ expanded: more }}
+      onPress={openMenu}
+      style={[row, { gap: 4, paddingHorizontal: 10, borderRadius: 13, backgroundColor: ink + '16' }]}>
+      <Label size={14} weight="bold" color={ink}>Options</Label>
+      <Icon name="down" size={14} color={ink} />
     </Button>
   );
   const divider = jail ? '#f5bd682f' : '#84f2c42b';
@@ -243,7 +201,7 @@ export function QuickLog({
       }}
     >
       {compact ? (
-        <View style={[row, { gap: calendar && (jail || measured) ? 12 : 4, paddingLeft: measured || jail ? 14 : 4, paddingRight: jail ? 12 : 6, paddingVertical: 8 }]}>
+        <View style={[row, { gap: calendar && (jail || measured) ? 12 : 4, paddingLeft: measured || jail ? 14 : 4, paddingRight: 12, paddingVertical: 8 }]}>
           {calendar && portraits && (measured || jail) && (
             <Icon name={jail ? 'lock' : goal.unit === 'Minutes' ? 'clock' : goal.unit === 'Pages' ? 'pages' : 'target'}
               size={23} color={jail ? ink : colors.blue} />
@@ -255,7 +213,7 @@ export function QuickLog({
             </Button>
           )}
           <Button
-            onPress={roster ? roster.open : () => expand(!more)}
+            onPress={roster ? roster.open : openMenu}
             accessibilityLabel={[(roster ? 'Open ' : 'Details for ') + m.habit, detail].filter(Boolean).join(', ')}
             accessibilityState={roster ? undefined : { expanded: more }}
             style={[row, { flex: 1, gap: 9, justifyContent: 'flex-start', paddingVertical: 3 }]}
@@ -273,24 +231,19 @@ export function QuickLog({
           {jail ? (
             <Button accessibilityLabel={actionLabel} accessibilityState={{ expanded: more }}
               disabled={!!busy} onPress={primary}
-              style={[row, { gap: 4, maxWidth: '46%', paddingHorizontal: 10, borderRadius: 13, backgroundColor: checkedIn ? '#79ebc71a' : ink + '12' }]}>
-              {checkedIn && <Icon name="check" size={15} color={palette.academy.accent} />}
-              <Label weight="bold" size={14} color={checkedIn ? palette.academy.accent : ink} style={{ flexShrink: 1 }}>
-                {busy === m.id ? 'Saving…' : action}
+              style={[row, { gap: 4, maxWidth: '46%', paddingHorizontal: 8, borderRadius: 13, backgroundColor: statusColor + '16' }]}>
+              {status === 'Avoided' && <Icon name="check" size={15} color={statusColor} />}
+              <Label weight="bold" size={14} color={statusColor} style={{ flexShrink: 1 }}>
+                {busy === m.id ? 'Saving…' : status === 'It happened' ? 'Did it' : action}
               </Label>
-              <Icon name={more ? 'up' : 'down'} size={14} color={ink} />
+              <Icon name="down" size={14} color={statusColor} />
             </Button>
-          ) : (
-            <>
-              {!calendar && increment}
-              {options}
-            </>
-          )}
+          ) : options}
         </View>
       ) : measured ? (
         <View style={[row, { gap: 10, padding: 10 }]}>
           {children}
-          <Meter member={m} expanded={more} options={() => expand(!more)} />
+          <Meter member={m} expanded={more} options={openMenu} />
         </View>
       ) : (
         <View style={[row, { gap: children ? 10 : 0, padding: children ? 10 : 0 }]}>
@@ -325,9 +278,9 @@ export function QuickLog({
               </View>
             ) : (
               <>
-                {jail && !checkedIn ? <Icon name="missions" size={18} color={ink} />
-                  : <PracticeMark done={filed || checkedIn} color={checkedIn ? palette.academy.accent : ink} />}
-                <Label weight="heavy" size={14} color={checkedIn ? palette.academy.accent : ink} style={{ flex: 1 }}>
+                {jail && status !== 'Avoided' ? <Icon name="missions" size={18} color={statusColor} />
+                  : <PracticeMark done={filed || checkedIn} color={statusColor} />}
+                <Label weight="heavy" size={14} color={statusColor} style={{ flex: 1 }}>
                   {busy === m.id ? 'Saving…' : action}
                 </Label>
                 {earnsXp && (
@@ -337,7 +290,7 @@ export function QuickLog({
                 )}
               </>
             )}
-            {disclosure && <Icon name={more ? 'up' : 'down'} color={ink} size={17} />}
+            {disclosure && <Icon name="down" color={ink} size={17} />}
           </Button>
           {!disclosure && (
             <>
@@ -347,7 +300,7 @@ export function QuickLog({
           )}
         </View>
       )}
-      {!!goal.weekly && (!compact ? !measured : more) && (
+      {!!goal.weekly && !compact && !measured && (
         <Label size={13} style={{ paddingHorizontal: 12, paddingBottom: 8 }} color={ink}>
           {shift.week(m.id)} of {goal.weekly} days this week
         </Label>
@@ -372,188 +325,19 @@ export function QuickLog({
           onClose={() => celebrate(false)}
         />
       )}
-      {editor && <AmountSheet member={m} day={shift.day} close={() => edit(false)} />}
-      {more && (
-        <View
-          style={{
-            padding: 12,
-            gap: 5,
-            backgroundColor: panel,
-            borderTopWidth: 1,
-            borderColor: divider,
-          }}
-        >
-          {calendar && increment}
-          {calendar && children}
-          {roster && jail && !names && m.stage !== 'Jailbreak' && (
-            <Label size={13} color={colors.muted}>Case status · {m.stage}</Label>
-          )}
-          {measured && connected && achieved(entry) && !filed && (
-            <Button style={center} onPress={() => ask(true)}>
-              <Label weight="bold" color={ink}>
-                File practice{showXP && (credited ? ' · XP already earned' : ' · +25 XP')}
-              </Label>
-            </Button>
-          )}
-          {!filed && !measured && (jail || status !== 'Small step') && (
-            <View style={[row, { gap: 6, flexWrap: 'wrap' }]}>
-              {(jail
-                ? (['Avoided', 'Close call', 'It happened'] as const)
-                : (['Small step'] as const)
-              ).map((v) => (
-                <Button
-                  key={v}
-                  onPress={() => {
-                    if (v === 'It happened') {
-                      ask(true);
-                      return;
-                    }
-                    shift.annotate(m.id, v);
-                    confirmChange(m.habit + ' · ' + v);
-                    cue(v === 'Avoided' ? 'worked' : 'tick');
-                    expand(false);
-                  }}
-                  style={[
-                    center,
-                    {
-                      flexGrow: 1,
-                      paddingHorizontal: 9,
-                      borderRadius: 12,
-                      backgroundColor: jail ? '#483a37' : '#235048',
-                    },
-                  ]}
-                >
-                  <View style={[row, { gap: 5 }]}>
-                    {!jail && <Icon name="target" color={ink} size={18} />}
-                    <Label size={14} weight="bold" color={ink}>
-                      {v === 'Small step' ? 'Log a small step' : v}
-                    </Label>
-                  </View>
-                </Button>
-              ))}
-            </View>
-          )}
-          {!jail && (
-            <Button style={[row, { gap: 8 }]} onPress={() => edit(true)}>
-              <Icon name="settings" size={17} color={colors.blue} />
-              <Label size={14} weight="bold" color={colors.blue} style={{ flexShrink: 1 }}>
-                {measured ? 'Edit amount, goal or rest day' : 'Goal or rest day'}
-              </Label>
-            </Button>
-          )}
-          {filed && jail ? (
-            <View style={[row, { alignItems: 'flex-start', gap: 8 }]}>
-              <Icon name="idea" size={18} color={colors.gold} />
-              <Label size={15} style={{ flex: 1 }}>
-                {m.tip || 'Step away from the cue for a minute. What could you put out of reach?'}
-              </Label>
-            </View>
-          ) : jail ? (
-            <Button
-              onPress={() => backup(!help)}
-              accessibilityState={{ expanded: help }}
-              style={row}
-            >
-              <Icon name="idea" color={colors.gold} size={18} />
-              <Label color={colors.blue} weight="bold" size={14}>
-                {help ? 'Hide tip' : 'Show tip'}
-              </Label>
-            </Button>
-          ) : null}
-          {help && !filed && <Label>{m.tip || 'What could you put out of reach?'}</Label>}
-          {(filed || (measured && connected && !achieved(entry))) && (
-            <Label size={13} color={colors.muted}>
-            {measured && !filed
-              ? 'Reach your minimum or target to file practice.'
-              : connected
-                  ? 'Saved to your record. This entry cannot be undone.'
-                  : !canUndo
-                    ? 'This sighting is linked to a recovery mission.'
-                    : jail
-                      ? m.stage === 'Jailbreak'
-                        ? 'Undo removes this sighting and any jailbreak it triggered.'
-                        : 'Undo removes today’s sighting.'
-                      : credited
-                        ? 'Undo removes this note. Your training credit stays.'
-                        : showXP ? 'Undo restores your previous XP and streak.' : 'Undo restores your previous streak.'}
-            </Label>
-          )}
-          {!!((children && names && !calendar) || undo) && (
-            <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-              {children && names && !calendar && (
-                <Label size={13} color={colors.muted}>
-                  {m.name}
-                </Label>
-              )}
-              {undo}
-            </View>
-          )}
-          {roster && !pinned && (
-            <Button style={row} onPress={roster.pin}>
-              <Icon name="calendar" size={17} color={colors.blue} />
-              <Label color={colors.blue} weight="bold" size={14}>Add to calendar</Label>
-            </Button>
-          )}
-          {pinned && (
-            <View style={[row, { gap: 4 }]}>
-              <Button style={[row, { gap: 6, flex: 1, justifyContent: 'flex-start' }]}
-                accessibilityState={{ expanded: showDays }} onPress={() => toggleDays(!showDays)}>
-                <Icon name="calendar" size={17} color={colors.blue} />
-                <Label size={14} weight="bold" color={colors.blue} style={{ flexShrink: 1 }}>Schedule</Label>
-                <Icon name={showDays ? 'up' : 'down'} size={14} color={colors.blue} />
-              </Button>
-              <Label size={13} color={colors.muted}>{reminders.times['habit:' + m.id] ?? 'Reminder'}</Label>
-              <ReminderButton member={m} />
-            </View>
-          )}
-          {pinned && showDays && !goal.weekly && (
-            <DayPicker
-              days={shift.weekdays[m.id] ?? []}
-              select={(days) => {
-                shift.setWeekdays((old) => ({ ...old, [m.id]: days }));
-                const summary = days.length ? days.map(day => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day]).join(', ') : 'Every day';
-                confirmChange(m.habit + ' · ' + summary);
-              }}
-            />
-          )}
-          {pinned && showDays && !!goal.weekly && (
-            <Label color={colors.muted} size={13}>Flexible schedule · {goal.weekly} days per week</Label>
-          )}
-          {roster && pinned && showDays && (
-            <Button style={row} onPress={roster.pin}>
-              <Label color={colors.blue} weight="bold" size={14}>Remove from calendar</Label>
-            </Button>
-          )}
-        </View>
-      )}
       {confirm && (
         <ConfirmDialog
-          title={jail ? 'File a sighting?' : 'Practiced ' + m.habit + '?'}
-          detail={
-            jail
-              ? connected
-                ? m.habit +
-                  ' happened today. This can reset mission credits or reopen a case. This cannot be undone.'
-                : 'Log ' +
-                  m.habit +
-                  ' for today? This can reopen a case. You can undo it before starting recovery.'
-              : credited
-                ? 'Your mission already earned today’s credit. This only records the habit.'
-                : 'Files one practice report for today. This cannot be undone.'
-          }
-          action={jail ? 'File sighting' : 'Log practice'}
+          title={'Practiced ' + m.habit + '?'}
+          detail={credited
+            ? 'Your mission already earned today’s credit. This only records the habit.'
+            : 'Files one practice report for today. This cannot be undone.'}
+          action="Log practice"
           icon="check"
           cancel="Go back"
           onCancel={() => ask(false)}
           onConfirm={async () => {
             ask(false);
-            expand(false);
-            if (connected) {
-              if (await logPractice(m.id, jail)) afterSave?.();
-            } else if (m.kind === 'jail') {
-              shift.annotate(m.id, 'It happened', changeCase(m));
-              confirmChange(m.habit + ' · Sighting filed');
-            }
+            if (await logPractice(m.id)) afterSave?.();
           }}
         />
       )}

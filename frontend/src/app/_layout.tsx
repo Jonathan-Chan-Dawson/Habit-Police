@@ -9,6 +9,7 @@ import { Nunito_900Black } from '@expo-google-fonts/nunito/900Black';
 import { AuthGate } from '@/features/auth/gate';
 import { useSession } from '@/features/session';
 import { TimerAlarm } from '@/features/missions/timer-alarm';
+import { HabitMenu } from '@/features/characters/habit-menu';
 import { Panels } from '@/features/panels';
 import { Label, row } from '@/components/ui';
 import { Icon } from '@/components/art/symbols';
@@ -16,14 +17,15 @@ import { colors, typeface } from '@/constants/precinct';
 import '@/global.css';
 
 function Navigation() {
-  const { motion, launching, preferencesReady, planner, shift, confirmation } = useSession();
+  const { motion, launching, preferencesReady, planner, shift, confirmation, habitMenu, panel } = useSession();
   if (!preferencesReady || (!planner.hydrated && !shift.storageError)) return null;
   return (
     <ThemeProvider value={DarkTheme}>
       <StatusBar style="light" />
       <View style={{ flex: 1 }} aria-hidden={launching} pointerEvents={launching ? 'none' : 'auto'}>
         <Stack screenOptions={{ headerShown: false, animation: motion ? 'default' : 'none' }} />
-        <Panels />
+        {!(habitMenu && panel === 'Reaction') && <Panels />}
+        {habitMenu && <HabitMenu key={habitMenu.id} {...habitMenu} />}
         <TimerAlarm />
         {!!confirmation && !shift.storageError && (
           <View pointerEvents="none" style={[row, {
