@@ -1,0 +1,383 @@
+import { useState } from 'react';
+import {
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { localDay } from '@/services/attempt';
+import { newKey } from '@/services/connected';
+import { accent, ink, line, muted, paper, soft, surface } from './minimal-theme';
+import { basic, goalSchema, units } from './model';
+import { RoutineCalendar } from './routine-calendar';
+import { blocks, routineSchema, type Routine } from './routines';
+
+export const templates = [
+  {
+    title: 'Deep work', detail: '25 min on weekdays', block: 'Morning', days: [1, 2, 3, 4, 5],
+    goal: { ...basic, unit: 'Minutes', target: 25, minimum: 5, stretch: 50 },
+  },
+  {
+    title: 'Read', detail: '10 pages each night', block: 'Evening', days: [],
+    goal: { ...basic, unit: 'Pages', target: 10, minimum: 3, stretch: 20 },
+  },
+  {
+    title: 'Take a walk', detail: '20 min, 3 days a week', block: 'Afternoon', days: [],
+    goal: { ...basic, unit: 'Minutes', target: 20, minimum: 5, weekly: 3 },
+  },
+  {
+    title: 'Plan tomorrow', detail: 'Check off each night', block: 'Evening', days: [],
+    goal: basic,
+  },
+] satisfies (Pick<Routine, 'title' | 'block' | 'days' | 'goal'> & { detail: string })[];
+
+const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const repeats = ['Daily', 'Pick days', 'Flexible'] as const;
+const defaults = { Check: 1, Minutes: 25, Pages: 10, Count: 3, Glasses: 8 };
+const numFields = ['target', 'minimum', 'stretch'] as const;
+
+function frequency(item: Pick<Routine, 'days' | 'goal'>) {
+  return item.goal.weekly ? 'Flexible' : item.days.length ? 'Pick days' : 'Daily';
+}
+
+function clock(value: string) {
+  // Accept a numeric keypad entry like 930 as well as a pasted 09:30.
+  const match = value.trim().match(/^(\d{1,2}):?(\d{2})$/);
+  return match ? match[1].padStart(2, '0') + ':' + match[2] : value.trim();
+}
+
+function Choice({
+  label, active, onPress, name, compact,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+  name?: string;
+  compact?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={name ?? label}
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={({ pressed }) => [s.choice, compact && s.compact, active && s.picked, pressed && s.press]}
+    >
+      <Text style={[s.choiceText, active && s.pickedText]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+export function RoutineEditor({
+  initial, day, today = localDay(new Date()), sunday = false, onSave, onClose,
+}: {
+  initial?: Routine;
+  day: string;
+  today?: string;
+  sunday?: boolean;
+  onSave: (item: Routine) => void;
+  onClose: () => void;
+}) {
+  const [item, setItem] = useState<Routine>(() => initial ?? {
+    id: 'routine-' + newKey(), title: '', block: 'Anytime', time: '',
+    start: day < today ? today : day, days: [], once: false, goal: basic,
+  });
+  const [repeat, setRepeat] = useState(() => frequency(item));
+  const [showDate, setShowDate] = useState(false);
+  const [archive, setArchive] = useState(false);
+  const { title, once, start, days, goal } = item;
+  const weekly = !once && repeat === 'Flexible';
+  const custom = !once && repeat === 'Pick days';
+  const plannedGoal = { ...goal, weekly: weekly ? goal.weekly || 3 : 0 };
+  const result = routineSchema.safeParse({
+    ...item, days: custom ? days : [], time: clock(item.time), goal: plannedGoal,
+  });
+  const problem = once && start < today ? 'Choose today or a later date for this task.'
+    : custom && !days.length ? 'Choose at least one day of the week.'
+    : !goalSchema.safeParse(plannedGoal).success
+      ? 'Set a positive target. Minimum must be lower and stretch higher, or leave them blank.'
+      : !result.success && title.trim() ? 'Enter a time like 09:30 or 1730, or leave it blank.'
+        : '';
+  const date = new Date(start + 'T12:00:00');
+  const kind = once ? 'task' : 'routine';
+  const action = initial ? 'Save changes' : 'Add ' + kind;
+  const valid = result.success && !problem;
+  const change = (patch: Partial<Routine>) => setItem((old) => ({ ...old, ...patch }));
+  const back = () => archive ? setArchive(false) : onClose();
+
+  return (
+    <Modal transparent onRequestClose={back}>
+      <SafeAreaView style={s.overlay}>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={s.center}>
+          <View style={s.sheet} accessibilityViewIsModal>
+            <View style={s.header}>
+              <Text accessibilityRole="header" style={s.heading}>
+                {archive ? 'Archive ' + kind + '?' : initial ? 'Edit ' + kind : 'Add to plan'}
+              </Text>
+              <Pressable accessibilityRole="button" onPress={back} style={s.link}>
+                <Text style={s.linkText}>Cancel</Text>
+              </Pressable>
+            </View>
+            {archive && initial ? (
+              <View style={s.content}>
+                <Text style={s.body} numberOfLines={2}>{initial.title}</Text>
+                <Text style={s.body}>This {initial.once ? 'task' : 'routine'} will leave your plan. Past entries will stay in the calendar.</Text>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => onSave({ ...initial, archived: true })}
+                  style={[s.save, s.archive]}
+                >
+                  <Text style={s.saveText}>Confirm archive</Text>
+                </Pressable>
+              </View>
+            ) : (
+              <>
+                <ScrollView
+                  keyboardShouldPersistTaps="handled"
+                  keyboardDismissMode="on-drag"
+                  contentContainerStyle={s.content}
+                  style={{ flexShrink: 1 }}
+                >
+                  <View style={s.row}>
+                    <Choice label="Routine" active={!once} onPress={() => change({ once: false })} />
+                    <Choice label="One-time task" active={once} onPress={() => change({ once: true })} />
+                  </View>
+                  <View style={s.group}>
+                    <Text style={s.label}>Name</Text>
+                    <TextInput
+                      accessibilityLabel="Name"
+                      value={title}
+                      onChangeText={(text) => change({ title: text })}
+                      placeholder={once ? 'Return library books' : 'Read after dinner'}
+                      placeholderTextColor={muted}
+                      returnKeyType="done"
+                      style={s.input}
+                    />
+                  </View>
+                  {!initial && !once && (
+                    <View style={s.group}>
+                      <Text style={s.label}>Start from a template</Text>
+                      <View style={s.row}>
+                        {templates.map((t) => (
+                          <Pressable
+                            key={t.title}
+                            accessibilityRole="button"
+                            accessibilityLabel={'Use template, ' + t.title + ', ' + t.detail}
+                            onPress={() => {
+                              change({ title: t.title, block: t.block, days: t.days, goal: t.goal });
+                              setRepeat(frequency(t));
+                            }}
+                            style={({ pressed }) => [s.template, pressed && s.press]}
+                          >
+                            <Text style={s.templateTitle}>{t.title}</Text>
+                            <Text style={s.caption}>{t.detail}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
+                    </View>
+                  )}
+                  <View style={s.group}>
+                    <View style={s.row}>
+                      <View style={{ flexGrow: 2, flexBasis: 140, gap: 6 }}>
+                        <Text style={s.label}>{once ? 'Due date' : 'Start date'}</Text>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel={'Choose ' + (once ? 'due' : 'start') + ' date, ' + start}
+                          accessibilityState={{ expanded: showDate }}
+                          style={[s.input, s.date]}
+                          onPress={() => setShowDate(!showDate)}
+                        >
+                          <Text style={s.linkText}>
+                            {date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })}
+                          </Text>
+                          <Text style={s.linkText}>{showDate ? '−' : '+'}</Text>
+                        </Pressable>
+                      </View>
+                      <View style={{ flexGrow: 1, flexBasis: 114, gap: 6 }}>
+                        <Text style={s.label}>Time (optional)</Text>
+                        <TextInput
+                          accessibilityLabel="Time, 24-hour clock"
+                          placeholder="HH:mm"
+                          placeholderTextColor={muted}
+                          keyboardType="number-pad"
+                          value={item.time}
+                          onChangeText={(time) => change({ time })}
+                          onBlur={() => change({ time: clock(item.time) })}
+                          maxLength={5}
+                          style={s.input}
+                        />
+                      </View>
+                    </View>
+                    {showDate && (
+                      <>
+                        <RoutineCalendar
+                          today={today}
+                          minDate={today}
+                          selected={start < today ? today : start}
+                          sunday={sunday}
+                          onSelect={(value) => change({ start: value })}
+                        />
+                        <Text style={s.caption}>Choose today or a later date.</Text>
+                      </>
+                    )}
+                  </View>
+                  {!once && (
+                    <View style={s.group}>
+                      <Text style={s.label}>Repeat</Text>
+                      <View style={s.row}>
+                        {repeats.map((r) => (
+                          <Choice key={r} label={r} active={r === repeat} onPress={() => setRepeat(r)} />
+                        ))}
+                      </View>
+                      {custom && (
+                        <View style={s.seven}>
+                          {weekdays.map((_, i) => {
+                            const n = (i + (sunday ? 0 : 1)) % 7;
+                            const selected = days.includes(n);
+                            return (
+                              <Choice
+                                key={n}
+                                compact
+                                label={weekdays[n].slice(0, 2)}
+                                name={weekdays[n]}
+                                active={selected}
+                                onPress={() => change({ days: selected ? days.filter((d) => d !== n) : [...days, n] })}
+                              />
+                            );
+                          })}
+                        </View>
+                      )}
+                      {weekly && (
+                        <>
+                          <Text style={s.caption}>How many days each week?</Text>
+                          <View style={s.seven}>
+                            {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                              <Choice
+                                key={n}
+                                compact
+                                label={String(n)}
+                                name={n + (n === 1 ? ' day' : ' days') + ' per week'}
+                                active={plannedGoal.weekly === n}
+                                onPress={() => change({ goal: { ...goal, weekly: n } })}
+                              />
+                            ))}
+                          </View>
+                        </>
+                      )}
+                    </View>
+                  )}
+                  <View style={s.group}>
+                    <Text style={s.label}>Time of day</Text>
+                    <View style={s.row}>
+                      {blocks.map((block) => (
+                        <Choice key={block} label={block} active={item.block === block} onPress={() => change({ block })} />
+                      ))}
+                    </View>
+                  </View>
+                  <View style={s.group}>
+                    <Text style={s.label}>Track by</Text>
+                    <View style={s.row}>
+                      {units.map((unit) => (
+                        <Choice
+                          key={unit}
+                          label={unit === 'Check' ? 'Check off' : unit}
+                          active={unit === goal.unit}
+                          onPress={() => {
+                            if (unit !== goal.unit) {
+                              change({ goal: { ...basic, unit, weekly: goal.weekly, target: defaults[unit] } });
+                            }
+                          }}
+                        />
+                      ))}
+                    </View>
+                    {goal.unit !== 'Check' && (
+                      <>
+                        <View style={s.row}>
+                          {numFields.map((field) => (
+                            <View style={s.amount} key={field}>
+                              <Text style={s.label}>{field[0].toUpperCase() + field.slice(1)}</Text>
+                              <TextInput
+                                accessibilityLabel={field + ' in ' + goal.unit.toLowerCase()}
+                                value={String(goal[field] || '')}
+                                keyboardType="number-pad"
+                                maxLength={4}
+                                placeholder={field === 'target' ? '1' : '—'}
+                                placeholderTextColor={muted}
+                                selectTextOnFocus
+                                onChangeText={(text) => change({ goal: { ...goal, [field]: Number(text.replace(/\D/g, '')) } })}
+                                style={s.input}
+                              />
+                            </View>
+                          ))}
+                        </View>
+                        <Text style={s.caption}>Minimum and stretch are optional. Reaching the minimum counts.</Text>
+                      </>
+                    )}
+                  </View>
+                  {initial && !initial.archived && (
+                    <Pressable accessibilityRole="button" onPress={() => setArchive(true)} style={s.link}>
+                      <Text style={s.danger}>Archive {initial.once ? 'task' : 'routine'}</Text>
+                    </Pressable>
+                  )}
+                </ScrollView>
+                <View style={s.footer}>
+                  {!!problem && <Text accessibilityLiveRegion="polite" style={s.danger}>{problem}</Text>}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={action}
+                    disabled={!valid}
+                    accessibilityState={{ disabled: !valid }}
+                    onPress={() => { if (result.success && !problem) onSave(result.data); }}
+                    style={({ pressed }) => [s.save, !valid && s.disabled, pressed && s.press]}
+                  >
+                    <Text style={s.saveText}>{action}</Text>
+                  </Pressable>
+                </View>
+              </>
+            )}
+          </View>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </Modal>
+  );
+}
+
+const s = StyleSheet.create({
+  overlay: { flex: 1, backgroundColor: 'rgba(17,39,48,0.44)' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', margin: 10 },
+  sheet: { width: '100%', maxWidth: 510, maxHeight: '100%', borderRadius: 22, backgroundColor: surface, overflow: 'hidden' },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 18, paddingVertical: 8, borderBottomWidth: 1, borderColor: line },
+  heading: { color: ink, fontWeight: '600', fontSize: 21, flex: 1 },
+  link: { minHeight: 44, justifyContent: 'center' },
+  linkText: { fontWeight: '600', color: accent, fontSize: 15 },
+  content: { padding: 18, gap: 19 },
+  body: { fontSize: 16, lineHeight: 24, color: ink },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 7 },
+  seven: { flexDirection: 'row', gap: 4 },
+  group: { gap: 8 },
+  label: { fontSize: 14, fontWeight: '600', color: ink },
+  caption: { fontSize: 13, color: muted, lineHeight: 18 },
+  template: { flexBasis: '46%', flexGrow: 1, backgroundColor: soft, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, gap: 3 },
+  templateTitle: { fontWeight: '600', color: accent, fontSize: 15 },
+  input: { fontSize: 16, color: ink, borderWidth: 1, borderColor: line, backgroundColor: paper, minHeight: 46, borderRadius: 11, paddingHorizontal: 11, paddingVertical: 10 },
+  date: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
+  amount: { gap: 6, flexGrow: 1, flexBasis: 72 },
+  choice: { borderWidth: 1, borderColor: line, borderRadius: 12, flexGrow: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10, paddingVertical: 6 },
+  choiceText: { fontSize: 14, color: muted, fontWeight: '500' },
+  compact: { flex: 1, paddingHorizontal: 0, borderRadius: 9 },
+  picked: { backgroundColor: soft, borderColor: accent },
+  pickedText: { color: accent, fontWeight: '600' },
+  footer: { paddingVertical: 12, paddingHorizontal: 18, gap: 8, borderTopWidth: 1, borderColor: line },
+  save: { backgroundColor: accent, padding: 12, borderRadius: 13, alignItems: 'center', justifyContent: 'center', minHeight: 48 },
+  saveText: { color: surface, fontWeight: '600', fontSize: 16 },
+  danger: { color: '#993a2f', fontSize: 14, fontWeight: '500' },
+  archive: { backgroundColor: '#993a2f' },
+  disabled: { opacity: 0.5 },
+  press: { opacity: 0.75 },
+});

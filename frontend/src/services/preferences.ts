@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { z } from 'zod';
-import { journalSchema } from '../features/daily/model.ts';
+import { orderedStorage, workspace, type Workspace } from './workspace.ts';
 import { guidanceSchema } from './wire.ts';
 import type { BeanTurn } from './precinct';
 
@@ -39,6 +39,8 @@ export function currentSeason(choice: Season, now = new Date()) {
 
 // Kept on this device only. Reports and drafts are never stored here.
 const schema = z.object({
+  viewMode: z.enum(['Minimal', 'Coach', 'Detective']).catch('Detective'),
+  coachHiddenOn: z.iso.date().optional(),
   name: z.string().max(30).catch(''),
   season: z.enum(seasons).catch('Off'),
   visitors: z.boolean().catch(true),
@@ -66,13 +68,16 @@ const schema = z.object({
   suggestions: z.boolean().catch(true),
 });
 export type Preferences = z.infer<typeof schema>;
-export const defaults: Preferences = schema.parse({ radio: 'Off' });
+// Returning players without a viewMode keep Detective. New profiles start with the list.
+export const defaults: Preferences = schema.parse({ radio: 'Off', viewMode: 'Minimal' });
+const storage = orderedStorage(AsyncStorage);
+const workspaces = orderedStorage(AsyncStorage, true);
 
 const key = (owner: string) => 'habit-police:preferences:' + owner;
 
 export async function loadPreferences(owner: string): Promise<Preferences> {
   try {
-    const saved = await AsyncStorage.getItem(key(owner));
+    const saved = await storage.read(key(owner));
     if (!saved) return defaults;
     const raw = JSON.parse(saved);
     const prefs = schema.parse(raw);
@@ -85,7 +90,7 @@ export async function loadPreferences(owner: string): Promise<Preferences> {
   }
 }
 export function savePreferences(owner: string, value: Preferences) {
-  AsyncStorage.setItem(key(owner), JSON.stringify(value)).catch(() => {});
+  return storage.write(key(owner), value);
 }
 
 // A single opt-in snapshot, separate from drafts and never restored into a request automatically.
@@ -111,23 +116,14 @@ export function writeChat(owner: string, turns?: BeanTurn[]) {
     : AsyncStorage.removeItem(chatKey(owner));
 }
 
-// Resume UI state only. Server records remain authoritative for start, pause and outcomes.
-const workspace = z.object({
-  journal: journalSchema.optional(),
-  pins:z.array(z.string()).default([]),
-  weekdays:z.record(z.string(),z.array(z.number().int().min(0).max(6))).default({}),
-  notes:z.record(z.string(),z.object({day:z.string(),value:z.enum(['Small step','Avoided','Close call','It happened'])})).default({}),
-  steps: z.record(z.string(), z.array(z.string().max(400)).max(40)).default({}),
-  checks: z.record(z.string(), z.array(z.number().int().nonnegative())),
-  offsets: z.record(z.string(), z.number().int()),
-});
-export type ShiftNote = z.infer<typeof workspace>["notes"][string];
+export type ShiftNote = Workspace['notes'][string];
 export async function loadWorkspace(owner: string) {
-  const raw = await AsyncStorage.getItem('habit-police:missions:' + owner);
+  const raw = await workspaces.read('habit-police:missions:' + owner);
   return raw ? workspace.parse(JSON.parse(raw)) : undefined;
 }
-export function saveWorkspace(owner: string, value: z.infer<typeof workspace>) {
-  return AsyncStorage.setItem('habit-police:missions:' + owner, JSON.stringify(value));
+export async function saveWorkspace(owner: string, value: Workspace) {
+  // Validate before replacing the last readable journal, including old game records.
+  return workspaces.write('habit-police:missions:' + owner, workspace.parse(value));
 }
 
 // Only explicit detective decisions persist. Reports and chat drafts stay separate.

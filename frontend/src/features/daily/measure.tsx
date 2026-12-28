@@ -4,7 +4,7 @@ import { Button, Label, center, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
 import type { Member } from '@/services/precinct';
 import { useSession } from '../session';
-import { basic, goalSchema, achieved, tier, unitName, type Goal } from './model';
+import { basic, goalSchema, achieved, nextStep, tier, unitName, type Goal } from './model';
 import { field, GoalEditor } from './goal-editor';
 
 const mint = '#8be5ce';
@@ -24,8 +24,7 @@ export function Meter({
     entry = shift.entry(m.id);
   const n = entry?.amount ?? 0,
     rest = entry?.note === 'Rest';
-  const step =
-    shift.light && n < g.minimum ? g.minimum - n : g.unit === 'Minutes' ? Math.min(5, g.target) : 1;
+  const step = nextStep(g, n, shift.pace);
   // Light day changes the next step, not the target recorded in the calendar.
   const label = rest ? 'Rest today' : n + '/' + g.target + ' ' + unitName(g);
   const done = achieved(entry);
@@ -47,10 +46,10 @@ export function Meter({
             {g.weekly ? ' · ' + shift.week(m.id) + '/' + g.weekly + ' days' : ''}
           </Label>
         </Button>
-        {!rest && (
+        {!rest && step > 0 && (
           <Button
             accessibilityLabel={'Add ' + step + ' to ' + m.habit}
-            onPress={() => shift.logAmount(m, shift.day, Math.min(99999, n + step))}
+            onPress={() => shift.logAmount(m, shift.day, n + step)}
             style={[
               center,
               { minWidth: 44, paddingHorizontal: 7, borderRadius: 13, backgroundColor: mint },

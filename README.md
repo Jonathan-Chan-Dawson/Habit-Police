@@ -1,6 +1,6 @@
 # Habit Police
 
-**Turn your habits into a detective game.** Tell Officer Bean about your day, investigate what keeps getting in the way, and try a small mission to see what works.
+**Plan your day and find out what helps you follow through.** Check off habits, track a focus session or ask Officer Bean to investigate what keeps getting in the way.
 
 [Play the demo](https://habit-police.vercel.app/) · [Watch a case unfold](https://raw.githubusercontent.com/Jonathan-Chan-Dawson/Habit-Police/main/docs/showcase/case.mp4) · [Watch Academy training](https://raw.githubusercontent.com/Jonathan-Chan-Dawson/Habit-Police/main/docs/showcase/training.mp4)
 
@@ -14,6 +14,21 @@ You planned to study at nine. At ten, you’re still in bed. A missed checkmark 
 
 We built Habit Police for the moment after a plan falls apart. Giving oversleeping a name like **Snooze Bandit** makes it a little easier to talk about. Officer Bean helps you look for clues, pick one change to try, and remember whether it helped. You decide which patterns deserve a case.
 
+## Try the V5 planner
+
+[Run this version locally](#run-locally). New profiles open **Minimal** with a plain checklist. Profiles with settings saved before V5 keep **Detective**.
+
+1. In **Routines → Quick add**, choose **Read**. On **Today**, open **Regular day**, choose **Light** and tap **+3** to log the minimum toward your ten-page goal.
+2. Use **+ Add** for a one-time task or repeating habit. Pick weekdays or a flexible weekly goal. Times help order your list within each part of the day. They don’t trigger reminders.
+3. For a personal goal measured in minutes, tap **Focus** on its scheduled day. Finish, review the minutes and choose **Save time**. Open **Calendar** to check or correct an entry.
+4. Open **Review** to see your last 7, 30 or 365 days. Expand any habit to check the dates and amounts behind its totals.
+
+Tap **Detective mode** to visit HQ. Check off personal items in **Dispatch → Today** or open **Menu → Daily checklist** for the full planner. **Menu → Switch to Minimal** makes the checklist your home screen again. Switching keeps your current game session.
+
+For a little guidance, choose **Routines → Home view → Coach**. It offers one next step based on your plan and check-ins. You can dismiss it for the day. Suggestions run on your device.
+
+Your personal routines, tasks, entries and focus timer stay on this device or browser profile. Clearing local data removes them. [See the V5 walkthrough and tests](frontend/README.md#v5-daily-planner).
+
 ## Explore the Compounds!
 
 | Jail | Headquarters | Academy |
@@ -23,7 +38,7 @@ We built Habit Police for the moment after a plan falls apart. Giving oversleepi
 
 ## Try it in one minute
 
-Open the [public demo](https://habit-police.vercel.app/) on a phone or desktop. Both walkthroughs use sample data and work without an account or API key.
+Open the [public demo](https://habit-police.vercel.app/) on a phone or desktop. If the checklist opens, tap **Detective mode**. Both walkthroughs use sample data and work without an account or API key.
 
 ### Investigate the Snooze Bandit
 
@@ -55,7 +70,7 @@ Open **Academy** and tap **Log practice** under **Captain Focus**. Watch the XP 
 
 | Mode | What happens |
 | --- | --- |
-| Public demo | Local guidance, sample cases and practice work without credentials. Demo progress resets on reload. Some preferences stay on the device. |
+| Public demo | Local guidance, sample cases and practice work without credentials. Reloading resets the demo game. |
 | Optional live replies | **Demo & AI** lets visitors use their own xKiro key. Vercel forwards the key, request and relevant context to the provider. The app keeps the key in memory until you disconnect or reload. Provider charges may apply. |
 | Connected backend | FastAPI validates structured AI responses. PostgreSQL stores reports, evidence, character progress and mission results. The user confirms discoveries. This mode needs a configured backend and is separate from the public session demo. |
 

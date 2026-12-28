@@ -1,5 +1,27 @@
 # Habit Police frontend
 
+## V5 daily planner
+
+New profiles open **Minimal** at `/`. Profiles with pre-V5 preferences keep **Detective**. The app remembers your selection. Tap **Detective mode** in the planner or **Menu → Switch to Minimal** in HQ. Both views use the same session, so switching preserves in-memory game progress. **Menu → Daily checklist** opens `/planner` for a quick visit from Detective.
+
+Personal schedules, check-ins and the current focus timer save locally for this profile, including in the demo. They stay on this device and have no cloud backup. Clearing site or app data removes them. The demo’s game progress and sample character logs reset on reload. In connected mode, file practice and reports in Detective to update server records.
+
+### Check the planner
+
+1. Open **Routines → Quick add → Plan tomorrow**. In **Today**, tap its checkbox, then **Undo**. Add a one-time task on a future date in **Calendar**. Tap the month heading to expand the week and verify the task appears only on its due date. Future dates allow planning only.
+2. Add **Take a walk** for three days a week. Choose **Regular day → Light** for its five-minute minimum. Logging the minimum counts once toward the weekly goal. **Stretch** uses a higher goal where one is set. The pace resets at local midnight. Edit the target in **Routines** and check that older entries retain their original goals. Optional times order items within a block and have no alerts.
+3. On today’s walk, start **Focus**, pause and wait for the local save. Reload, resume and finish after at least one active minute. Review the total and tap **Save time**. Timer expiry also opens review. Saved minutes go to the session’s starting date, even across midnight.
+4. Switch to Detective. Update a personal entry in **Dispatch → Today** and log sample Academy practice. Switch back and revisit Detective to check both. Reload the demo and verify that the personal plan survives while the sample practice resets.
+5. Open **Review**, select 7, 30 or 365 days and expand a habit. Tap a dated entry to open it in **Calendar**. Practice days count each day with a minimum or full target once. One-time tasks have their own section.
+6. **Today → Unfinished tasks** holds open one-time tasks past their due date. Move one to today or choose a new date. Earlier entries remain on their original dates. Restore archived items in **Routines → Archive**.
+7. Under **Routines → Home view**, choose **Coach** to see a suggested next step for an open item. Suggestions use local schedule and journal rules. Dismiss a hint and reload to verify it stays hidden for the day. Choose **Minimal** for the plain list.
+
+Run these focused tests from `frontend/` with Node 24. See [Verification](#verification) for the full suite.
+
+```sh
+node --test tests/routines.test.mjs tests/routine-focus.test.mjs tests/planner.test.mjs tests/task-helpers.test.mjs tests/review-summary.test.mjs tests/coach.test.mjs
+```
+
 ## Classic HQ
 
 The default office follows the height of Bean’s portrait on small screens.
@@ -103,6 +125,8 @@ Paths below are relative to `src/`. Follow the
 
 | Change | Start here |
 | --- | --- |
+| Minimal planner, routines, calendar and focus | `features/daily/planner.tsx`, `features/daily/agenda.ts`, `features/daily/routines.ts`, `features/daily/focus.ts` |
+| View preferences and device storage | `services/preferences.ts`, `services/workspace.ts` |
 | HQ layout and Officer Bean | `features/hq/headquarters.tsx`, `components/art/officer.tsx` |
 | Dialogue, waiting and reactions | `features/hq/thinking.tsx`, `features/hq/headquarters.tsx` |
 | Composer, Ask Bean, references and profile entry | `features/hq/composer.tsx`, `features/hq/conversation.tsx` |

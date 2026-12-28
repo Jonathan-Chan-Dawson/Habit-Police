@@ -1,5 +1,6 @@
 import { AddHabit } from '../characters/add-habit';
 import { QuickLog } from '../characters/quick-log';
+import { DetectiveList } from '../daily/detective-list';
 import Svg, { Circle } from 'react-native-svg';
 import { suggestion } from '@/services/guidance';
 import { Action, wrap, fieldStyle, StepList } from './mission-editor';
@@ -526,7 +527,7 @@ export function MissionLibrary({
   member?: Member;
   suggestion?: Plan;
 }) {
-  const { shift, openMission, setPanel, missions, editPlan, roster, featured, connected } =
+  const { shift, planner, openMission, setPanel, missions, editPlan, roster, featured, connected } =
     useSession();
   const escaped = roster.find(
     (m): m is Suspect =>
@@ -582,6 +583,8 @@ export function MissionLibrary({
       : undefined;
   const pending = shift.watched.filter((m) => !shift.recorded.includes(m));
   const checkIns = [...pending, ...shift.recorded];
+  const personal = today && (planner.personal.length > 0 || !!planner.focus);
+  const compactPicker = personal || checkIns.length > 0 || shift.completed.length > 0;
   const remaining = shown.filter((m) => m !== priority && m !== recoveryMission);
   return (
     <View style={{ gap: 10 }}>
@@ -643,7 +646,7 @@ export function MissionLibrary({
       {today && featured && remaining.includes(featured) && (
         <MissionCard mission={featured} spotlight />
       )}
-      {today && !checkIns.length && !shift.completed.length && (
+      {today && !compactPicker && (
         <ShiftPicker empty={!open.length} />
       )}
       {upcoming && !open.length && (
@@ -724,7 +727,7 @@ export function MissionLibrary({
             </View>
           );
         })}
-      {today && (checkIns.length > 0 || shift.completed.length > 0) && (
+      {today && compactPicker && (
         <ShiftPicker empty={false} collapsed />
       )}
       {past && sampleHistory}
@@ -752,6 +755,7 @@ export function MissionLibrary({
           ))}
         </CompletedGroup>
       )}
+      {personal && <DetectiveList />}
     </View>
   );
 }

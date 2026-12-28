@@ -10,7 +10,7 @@ export function Today() {
   const { shift, setPanel, pins } = useSession();
   const { watched, recorded, light } = shift;
   const open = watched.filter((m) => !recorded.includes(m));
-  const list = light ? (open.length ? open : watched).slice(0, 1) : watched.slice(0, 2);
+  const list = [...open, ...watched.filter(m => recorded.includes(m))].slice(0, light ? 1 : 2);
   if (!pins.length && !shift.storageError && !list.length) return null;
   return (
     <View style={{ gap: 6 }}>

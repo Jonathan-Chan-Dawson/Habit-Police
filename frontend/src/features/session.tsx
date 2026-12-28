@@ -1,6 +1,9 @@
 import { practicedOn, practiceOnce, currentLevel, undoPractice, useDemoRevision } from './academy/demo-progress';
-import { achieved, goalFor, record, type Goal } from './daily/model';
+import { achieved, changePace, goalFor, paceFor, record, type Goal, type Pace } from './daily/model';
 import { useDaily } from './daily/use-daily';
+import { routinesOn, saveRoutine, type Routine, type Routines } from './daily/routines';
+import type { Focus } from './daily/focus';
+import { personalOnly, WorkspaceConflict, type Workspace } from '@/services/workspace';
 import { useEncounterClock } from './hq/encounter-clock';
 import { router, usePathname } from 'expo-router';
 import {
@@ -8,6 +11,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -15,7 +19,7 @@ import {
 import { timerLeft } from '@/services/timer';
 import { rememberOpening } from './hq/opening';
 import { progressCue, usePrecinctAudio } from '@/services/audio';
-import { AccessibilityInfo, type View } from 'react-native';
+import { AccessibilityInfo, AppState, type View } from 'react-native';
 import {
   localDay,
   shiftGroup,
@@ -109,15 +113,21 @@ function useSessionState(service: PrecinctService, owner: string) {
     changePanel(next);
   }
   const [preferencesReady, setPreferencesReady] = useState(false);
+  const [preferenceError, setPreferenceError] = useState(false);
   const [preferences, setPreferences] = useState<Preferences>(defaults);
   const { still, suggestions } = preferences;
   const [systemStill, setSystemStill] = useState(true);
   const [draft, setDraft] = useState('');
   const path = usePathname();
+  const plannerHome = preferences.viewMode !== 'Detective' && path === '/';
+  const quiet = plannerHome || path === '/planner';
   // Capture the launch route once. Tab changes and returning from another screen never rearm it.
   const hqBean = useRef<React.ComponentRef<typeof View>>(null);
   const [launching, setLaunching] = useState(path === '/');
-  const { cue, withClick, stopAlarmSound } = usePrecinctAudio(preferences, launching || path === '/welcome');
+  const { cue, withClick, stopAlarmSound } = usePrecinctAudio(
+    quiet ? { ...preferences, effects: 0 } : preferences,
+    quiet || launching || path === '/welcome',
+  );
   const chatOwner = service.mode + ':' + owner;
   const encounters = useEncounterClock(chatOwner);
   const [savedChat, setSavedChat] = useState<BeanTurn[]>();
@@ -223,6 +233,12 @@ function useSessionState(service: PrecinctService, owner: string) {
   const today = new Date(now);
   today.setDate(today.getDate() + testDays);
   useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') tick(Date.now());
+    });
+    return () => sub.remove();
+  }, []);
+  useEffect(() => {
     const midnight = new Date();
     midnight.setHours(24, 0, 0, 0);
     const timer = setTimeout(() => tick(Date.now()), Math.max(1, +midnight - Date.now()));
@@ -252,6 +268,11 @@ function useSessionState(service: PrecinctService, owner: string) {
   const { journal, setJournal, pins, setPins, weekdays, setWeekdays, notes, setNotes,
     watchDaily, configure, logAmount, week, weeklyDone, annotate, storageError, storageFailed } = daily;
   const [hydrated, hydrate] = useState(false);
+  const [routines, setRoutines] = useState<Routines>({});
+  const [focus, setFocus] = useState<Focus>();
+  const [savedWorkspace, setSavedWorkspace] = useState<Workspace>();
+  const [conflict, setConflict] = useState(false);
+  const [storageRetry, retryStorage] = useState(0);
   const [selectedMission, selectMission] = useState<string>();
   const selected = missions.find((m) => m.id === selectedMission);
   function openMission(id: string) {
@@ -259,13 +280,15 @@ function useSessionState(service: PrecinctService, owner: string) {
     setPanel('Mission');
   }
   useEffect(() => {
-    if (service.mode === 'demo') return;
+    if (hydrated) return;
     let live = true;
     loadWorkspace(chatOwner)
       .then((saved) => {
         if (!live) return;
         hydrate(true);
         if (!saved) return;
+        setRoutines(saved.routines);
+        setFocus(saved.focus);
         if (saved.journal) setJournal(saved.journal);
         setPins((old) => Array.from(new Set([...saved.pins, ...old])));
         setWeekdays((old) => ({ ...saved.weekdays, ...old }));
@@ -281,23 +304,39 @@ function useSessionState(service: PrecinctService, owner: string) {
     return () => {
       live = false;
     };
-  }, [chatOwner, service.mode, setJournal, setPins, setNotes, setWeekdays, storageFailed]);
-  useEffect(() => {
-    if (!hydrated || !data) return;
-    const ids = new Set(data.missions.filter((m) => m.active).map((m) => m.id));
-    const checksToSave = Object.fromEntries(Object.entries(checks).filter(([id]) => ids.has(id)));
-    const timers = Object.fromEntries(Object.entries(offsets).filter(([id]) => ids.has(id)));
-    const steps = Object.fromEntries(Object.entries(workingSteps).filter(([id]) => ids.has(id)));
-    void saveWorkspace(chatOwner, {
+  }, [chatOwner, hydrated, storageRetry, setJournal, setPins, setNotes, setWeekdays, storageFailed]);
+  const workspace = useMemo(() => {
+    if (!hydrated) return;
+    // An unavailable server must not erase a connected player's timer and checklist state.
+    const ids = new Set(data?.missions.filter((m) => m.active).map((m) => m.id));
+    const snapshot = {
       journal,
+      routines,
+      focus,
       pins,
       weekdays,
       notes,
-      steps,
-      checks: checksToSave,
-      offsets: timers,
-    }).then(() => storageFailed(false), () => storageFailed(true));
-  }, [journal, pins, weekdays, notes, hydrated, data, workingSteps, checks, offsets, chatOwner, storageFailed]);
+      steps: !data ? workingSteps : Object.fromEntries(Object.entries(workingSteps).filter(([id]) => ids.has(id))),
+      checks: !data ? checks : Object.fromEntries(Object.entries(checks).filter(([id]) => ids.has(id))),
+      offsets: !data ? offsets : Object.fromEntries(Object.entries(offsets).filter(([id]) => ids.has(id))),
+    };
+    return service.mode === 'demo' ? personalOnly(snapshot) : snapshot;
+  }, [journal, routines, focus, pins, weekdays, notes, hydrated, data, workingSteps, checks, offsets, service.mode]);
+  useEffect(() => {
+    if (!workspace) return;
+    let current = true;
+    void saveWorkspace(chatOwner, workspace).then(() => {
+      if (!current) return;
+      storageFailed(false);
+      setConflict(false);
+      setSavedWorkspace(workspace);
+    }, error => {
+      if (!current) return;
+      setConflict(error instanceof WorkspaceConflict);
+      storageFailed(true);
+    });
+    return () => { current = false; };
+  }, [workspace, chatOwner, storageFailed, storageRetry]);
   const running = active.find(
     (m) =>
       m.minutes &&
@@ -524,6 +563,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     loadPreferences(owner).then((saved) => {
       if (!current) return;
       setPreferences(saved);
+      if (saved.viewMode !== 'Detective') setLaunching(false);
       setPreferencesReady(true);
     });
     return () => {
@@ -533,7 +573,15 @@ function useSessionState(service: PrecinctService, owner: string) {
   function prefer(change: Partial<Preferences>) {
     const next = { ...preferences, ...change };
     setPreferences(next);
-    savePreferences(owner, next);
+    void savePreferences(owner, next).then(() => setPreferenceError(false), () => setPreferenceError(true));
+  }
+  function changeView(viewMode: Preferences['viewMode']) {
+    setChoosingStyle(false);
+    backToChat.current = false;
+    changePanel(undefined);
+    setLaunching(false);
+    prefer({ viewMode });
+    if (path !== '/') router.dismissTo('/');
   }
   useEffect(() => {
     let current = true;
@@ -973,13 +1021,34 @@ function useSessionState(service: PrecinctService, owner: string) {
   const pendingHabits = watched.filter((m) => !logged(m));
   const completed = missions.filter((m) => shiftGroup(m, today) === 'done');
   const due = missions.filter((m) => shiftGroup(m, today) === 'today');
+  const personal = routinesOn(routines, journal, day, preferences.sunday);
+  const planner = {
+    routines, personal, focus, setFocus, hydrated, saving: workspace !== savedWorkspace, preferenceError, conflict,
+    retry: () => {
+      if (preferenceError) prefer({});
+      retryStorage(n => n + 1);
+    },
+    save(item: Routine) {
+      setRoutines(old => saveRoutine(old, item, day));
+    },
+    log(item: Routine, date: string, amount: number, rest = false) {
+      if (date > day) return;
+      setJournal(old => record(old, date, item.id, {
+        goal: old.entries[date]?.[item.id]?.goal ?? item.goal,
+        amount: rest ? 0 : amount,
+        note: rest ? 'Rest' : undefined,
+      }));
+    },
+  };
   const shift = {
     journal, configure, week, weeklyDone, storageError, logAmount,
     promotion: daily.promotion, dismissPromotion: () => daily.announce(undefined),
     goal: (id: string) => goalFor(journal, id, day),
     entry: (id: string) => journal.entries[day]?.[id],
     light: journal.light === day,
-    toggleLight: () => setJournal(old => ({ ...old, light: old.light === day ? '' : day })),
+    pace: paceFor(journal, day),
+    setPace: (pace: Pace) => setJournal(old => changePace(old, day, pace)),
+    toggleLight: () => setJournal(old => changePace(old, day, old.light === day ? 'Regular' : 'Light')),
     markPractice: (id: string) => setJournal(old => record(old, day, id, { goal: goalFor(old, id, day), amount: 1 })),
     today,
     day,
@@ -1018,6 +1087,9 @@ function useSessionState(service: PrecinctService, owner: string) {
   ];
   return {
     cue,
+    planner,
+    plannerHome,
+    changeView,
     withClick,
     alarmTitle,
     setAlarmTitle,
@@ -1157,7 +1229,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     setReferences,
     origin,
     setOrigin,
-    resetPreferences: () => prefer(defaults),
+    resetPreferences: () => prefer({ ...defaults, viewMode: preferences.viewMode }),
     clearDraft: () => {
       if (!locked.current && !uncertain) clearDraft();
     },

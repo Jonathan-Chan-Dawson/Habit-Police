@@ -13,10 +13,11 @@ import { typeface } from '@/constants/precinct';
 import '@/global.css';
 
 function Navigation() {
-  const { motion, launching } = useSession();
+  const { motion, launching, plannerHome, preferencesReady, planner, shift } = useSession();
+  if (!preferencesReady || (!planner.hydrated && !shift.storageError)) return null;
   return (
     <ThemeProvider value={DarkTheme}>
-      <StatusBar style="light" />
+      <StatusBar style={plannerHome ? 'dark' : 'light'} />
       <View style={{ flex: 1 }} aria-hidden={launching} pointerEvents={launching ? 'none' : 'auto'}>
         <Stack screenOptions={{ headerShown: false, animation: motion ? 'default' : 'none' }} />
         <Panels />

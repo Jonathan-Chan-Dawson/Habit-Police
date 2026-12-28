@@ -67,7 +67,10 @@ export function useDaily(
           } else cue('worked');
           return;
         }
-        if (!achieved(next) && achieved(before)) undoPractice(m.id);
+        if (!achieved(next) && achieved(before)) {
+          if (promotion?.id === m.id) announce(undefined);
+          undoPractice(m.id);
+        }
       }
     }
     cue(achieved(next) && !achieved(before) ? 'worked' : 'tick');

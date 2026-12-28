@@ -18,9 +18,10 @@ export const goalSchema = z
   );
 export type Goal = z.infer<typeof goalSchema>;
 export const basic: Goal = { unit: 'Check', target: 1, minimum: 0, stretch: 0, weekly: 0 };
+export const maxAmount = 99999;
 export const entrySchema = z.object({
   goal: goalSchema,
-  amount: z.number().int().min(0).max(99999),
+  amount: z.number().int().min(0).max(maxAmount),
   note: z.enum(['Small step', 'Avoided', 'Close call', 'It happened', 'Rest']).optional(),
 });
 export type Entry = z.infer<typeof entrySchema>;
@@ -28,8 +29,28 @@ export const journalSchema = z.object({
   goals: z.record(z.string(), goalSchema).default({}),
   entries: z.record(z.string(), z.record(z.string(), entrySchema)).default({}),
   light: z.string().default(''),
+  stretchDay: z.iso.date().optional(),
 });
 export type Journal = z.infer<typeof journalSchema>;
+export const paces = ['Light', 'Regular', 'Stretch'] as const;
+export type Pace = typeof paces[number];
+export function paceFor(journal: Journal, day: string): Pace {
+  return journal.light === day ? 'Light' : journal.stretchDay === day ? 'Stretch' : 'Regular';
+}
+export function changePace(journal: Journal, day: string, pace: Pace): Journal {
+  return { ...journal, light: pace === 'Light' ? day : '', stretchDay: pace === 'Stretch' ? day : undefined };
+}
+export function suggestedGoal(goal: Goal, pace: Pace) {
+  if (pace === 'Stretch' && goal.stretch) return goal.stretch;
+  if (pace === 'Light' && goal.minimum) return goal.minimum;
+  return goal.target;
+}
+export function nextStep(goal: Goal, amount: number, pace: Pace) {
+  const aim = suggestedGoal(goal, pace);
+  const step = pace === 'Light' && goal.minimum > amount ? goal.minimum - amount
+    : goal.unit === 'Minutes' ? 5 : 1;
+  return Math.min(maxAmount - amount, amount < aim ? aim - amount : step, step);
+}
 export function tier(e?: Entry) {
   if (!e) return 'Unknown';
   if (e.note) return e.note;
@@ -47,7 +68,9 @@ export function tier(e?: Entry) {
 export function achieved(e?: Entry) {
   return ['Done', 'Extra', 'Minimum'].includes(tier(e));
 }
-export function unitName(goal: Goal) {
+export function unitName(goal: Goal, quantity?: number) {
+  if (quantity === 1 && goal.unit === 'Pages') return 'page';
+  if (quantity === 1 && goal.unit === 'Glasses') return 'glass';
   return goal.unit === 'Minutes'
     ? 'min'
     : goal.unit === 'Check'

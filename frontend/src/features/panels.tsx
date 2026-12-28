@@ -27,6 +27,8 @@ import { MissionEditor } from './missions/mission-editor';
 export function Panels() {
   const {
     panel: currentPanel,
+    changeView,
+    planner,
     detective,
     modeLabel,
     preferences,
@@ -319,6 +321,22 @@ export function Panels() {
                     </View>
                     <Icon name="right" size={18} color={colors.ink} />
                   </Button>
+                  <ListLink
+                    icon={<Icon name="calendar" color={colors.blue} />}
+                    title="Daily checklist"
+                    onPress={() => {
+                      close();
+                      router.push('/planner');
+                    }}
+                  />
+                  <ListLink
+                    icon={<Icon name="target" color={colors.blue} />}
+                    title="Switch to Minimal"
+                    onPress={() => changeView('Minimal')}
+                  />
+                  {planner.preferenceError && (
+                    <Label color="#ffab92">Couldn’t save the mode on this device.</Label>
+                  )}
                   {DevTools && (
                     <ListLink
                       icon={<Icon name="calendar" color={colors.gold} />}

@@ -8,7 +8,31 @@ import { demo } from '../src/services/demo.ts';
 import { userToken } from '../src/services/auth.ts';
 import { leadSchema, mapResult } from '../src/services/wire.ts';
 import storage from '@react-native-async-storage/async-storage';
+import { loadWorkspace, saveWorkspace } from '../src/services/preferences.ts';
 import { currentSeason, defaults, loadPreferences, savePreferences, readChat, writeChat } from '../src/services/preferences.ts';
+
+test('a bad entry never replaces the last readable workspace or timer review', async t => {
+  const saved = new Map();
+  const original = { getItem: storage.getItem, setItem: storage.setItem };
+  storage.getItem = async k => saved.get(k) ?? null;
+  storage.setItem = async (k, value) => { saved.set(k, value); };
+  t.after(() => Object.assign(storage, original));
+  const goal = { unit: 'Minutes', target: 20, minimum: 5, stretch: 0, weekly: 0 };
+  const day = '2026-12-27';
+  const focus = {
+    day, id: 'walk', title: 'Walk', status: 'review', minutes: 20,
+    elapsedMs: 300000, startedAt: 123456, reviewMinutes: '4',
+  };
+  const state = amount => ({
+    checks: {}, offsets: {}, focus, journal: { entries: { [day]: { walk: { goal, amount } } } },
+  });
+  await saveWorkspace('demo:qa', state(99999));
+  await assert.rejects(saveWorkspace('demo:qa', state(100000)));
+  const restored = await loadWorkspace('demo:qa');
+  assert.equal(restored.journal.entries[day].walk.amount, 99999);
+  assert.equal(restored.focus.reviewMinutes, '4');
+  assert.equal(await loadWorkspace('demo:other'), undefined);
+});
 
 test('chat snapshots exclude attachments, stay scoped and can be deleted', async (t) => {
   const saved = new Map();
@@ -39,6 +63,7 @@ test('older preferences migrate per detective without persisting unrelated field
   t.after(() => Object.assign(storage, original));
   const first = await loadPreferences('first');
   assert.deepEqual(first, {
+    viewMode: 'Detective',
     showShift: true, desk: false, sunday: false, moodTray: false, tapGame: true,
     jailBackground: false, academyBackground: false, backgroundHintDismissed: false,
     name: 'Inspector', season: 'Off', visitors: true, still: true, suggestions: false, humor: 'Moderate', guidance: 'Balanced',
@@ -67,6 +92,15 @@ test('older preferences migrate per detective without persisting unrelated field
   assert.equal((await loadPreferences('legacy')).effects, 72);
   assert.equal((await loadPreferences('legacy')).musicVolume, 0);
   assert.deepEqual(await loadPreferences('guest'), defaults);
+  assert.equal(defaults.viewMode, 'Minimal');
+  await savePreferences('guest', { ...defaults, viewMode: 'Detective' });
+  assert.equal((await loadPreferences('guest')).viewMode, 'Detective');
+  await savePreferences('guest', { ...defaults, viewMode: 'Coach', coachHiddenOn: '2026-12-27' });
+  assert.equal((await loadPreferences('guest')).viewMode, 'Coach');
+  assert.equal((await loadPreferences('guest')).coachHiddenOn, '2026-12-27');
+  await savePreferences('guest', { ...defaults, viewMode: 'Minimal' });
+  assert.equal((await loadPreferences('guest')).viewMode, 'Minimal');
+  assert.equal((await loadPreferences('first')).viewMode, 'Detective');
   assert.equal(defaults.radio, 'Off');
   assert.equal(defaults.effects, 60);
   savePreferences('guest', { ...defaults, radio: 'Mix' });

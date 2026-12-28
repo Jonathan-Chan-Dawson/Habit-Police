@@ -87,6 +87,7 @@ export function DepartmentPreview({ kind }: { kind: 'jail' | 'academy' }) {
 function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean }) {
   const {
     shift,
+    planner,
     running,
     featured: mission,
     preferences,
@@ -220,11 +221,20 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
               shift.completed.length ||
               shift.recorded.length
                 ? shift.summary
-                : narrow ? 'Plan' : 'Plan your day'}
+                : planner.personal.length || planner.focus ? 'Open' : narrow ? 'Plan' : 'Plan your day'}
             </Label>
             <Icon name="right" color={colors.blue} size={14} />
           </Button>
-          {preferences.showShift && !pins.length && <CalendarLink compact />}
+          {planner.personal.length || planner.focus ? (
+            <Button
+              accessibilityLabel="Daily checklist"
+              onPress={() => router.push('/planner')}
+              style={[row, { backgroundColor: '#223551', borderRadius: 15, gap: 5, paddingHorizontal: 10 }]}
+            >
+              <Icon name="calendar" color={colors.blue} size={18} />
+              <Label weight="bold" size={14}>{planner.focus ? 'Focus' : 'Checklist'}</Label>
+            </Button>
+          ) : preferences.showShift && !pins.length && <CalendarLink compact />}
         </View>
       )}
       {mission && (
