@@ -8,6 +8,7 @@ import { type AgendaRow, completed, schedule } from './schedule';
 import { type Routine } from './routines';
 import { maxAmount, nextStep, suggestedGoal, tier, unitName, weekCount } from './model';
 import { accent, ink, line, muted, soft, surface } from './theme';
+import { HabitIcon } from '../characters/habits';
 import { ChecklistStep } from '../missions/checklist-step';
 import { focusMission, startFocus } from './focus';
 
@@ -92,11 +93,14 @@ export function RoutineRow({ row, time, date, edit, log }: {
             <View style={[s.check, done && s.filled]}>
               {done && <Icon name="check" size={17} color={surface} />}
             </View>
+          ) : member && !appearance.portraits ? (
+            <HabitIcon habit={member.habit} />
           ) : (
             <Icon name={rest ? 'pause' : steps.length ? 'missions' : binary ? 'calendar'
               : unit === 'Minutes' ? 'clock' : unit === 'Pages' ? 'pages' : 'target'}
               color={timed ? colors.gold : colors.blue} size={23} />
           )}
+          {member && !appearance.portraits && (check || done) && <HabitIcon habit={member.habit} />}
           <View style={s.text}>
             <Text style={[s.title, done && binary && s.complete]}>{title}</Text>
             {!!info && <Text style={s.detail}>{info}</Text>}

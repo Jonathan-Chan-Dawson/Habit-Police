@@ -223,7 +223,7 @@ export function Spotlight({
       : event === 'arrival' || event === 'wanted' ? 'HABIT ADDED' : titles[event];
     return (
       <View accessibilityLiveRegion="polite" style={[row, { padding: 14, borderRadius: 16, backgroundColor: palette[member.kind].panel }]}>
-        {appearance.portraits && <CasePortrait member={member} size={44} />}
+        <CasePortrait member={member} size={44} />
         <View style={{ flex: 1, gap: 4 }}>
           <Label size={12} color={accent} weight="heavy">{status}</Label>
           <Label size={19} weight="heavy">{member.habit}</Label>

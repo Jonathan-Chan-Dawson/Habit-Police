@@ -154,7 +154,7 @@ export function MemberLink({ member: m }: { member: Member }) {
         open: openFile,
         pin: togglePin,
         detail,
-        portrait: portraits && <CasePortrait member={m} size={40} />,
+        portrait: <CasePortrait member={m} size={portraits ? 40 : 30} />,
         progress: m.kind === 'academy' && showXP && <Progress member={m} />,
       }} />
     );
@@ -231,7 +231,7 @@ export function MemberLink({ member: m }: { member: Member }) {
 }
 export function Roster({ kind }: { kind: Member['kind'] }) {
   const { appearance, shift, data, connected, roster, active, pins, archiveMember, busy, caseFailure } = useSession();
-  const { minimal, names, portraits, showXP } = appearance;
+  const { minimal, names, showXP } = appearance;
   useJailMissionRevision();
   useDemoRevision();
   const jail = kind === 'jail';
@@ -492,7 +492,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
                         { padding: 9, backgroundColor: palette[kind].panel, borderRadius: 16 },
                       ]}
                     >
-                      {portraits && <CasePortrait member={m} size={48} />}
+                      <CasePortrait member={m} size={48} />
                       <View style={{ flex: 1 }}>
                         <Label weight="heavy">{minimal ? m.habit : m.name}</Label>
                         {names && <Label color={colors.muted} size={13}>
@@ -635,13 +635,13 @@ export function CharacterProfile() {
     <Screen title={minimal ? 'Habit details' : 'Recruit profile'} area="academy" back stickyHeaderIndices={[1]}>
       <ProfileHeader member={m} tab={section}>
         <View style={[row, { padding: 14 }]}>
-          {portraits && <Button
+          {portraits ? <Button
             accessibilityLabel="Choose recruit portrait"
             disabled={connected}
             onPress={() => setShowPortraitChoices((v) => !v)}
           >
             <Portrait face={academyPortrait} size={minimal ? 56 : 90} />
-          </Button>}
+          </Button> : <CasePortrait member={m} size={48} />}
           <View style={{ flex: 1, gap: 4 }}>
             {showXP && (m.source === 'demo' ? (
               <DemoRankLabel member={m} />

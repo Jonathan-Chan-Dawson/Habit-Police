@@ -4,7 +4,7 @@ import { newKey } from '@/services/connected';
 import { firstScheduled } from '../agenda/routines';
 import { basic, goalSchema, unitName } from '../agenda/model';
 import { GoalEditor } from '../agenda/goal-editor';
-import { habits, HabitBadge } from './habits';
+import { habits, HabitBadge, HabitIcon } from './habits';
 import { Icon } from '@/components/art/symbols';
 import { IdentityStrip } from './update-card';
 import { academyPortraitChoices, jailPortraitChoices } from '../jail/mission-state';
@@ -211,6 +211,7 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
     <Button key={m.id} accessibilityLabel={'Use existing habit ' + m.habit}
       disabled={blocked} onPress={() => choose(m.habit, m.kind)}
       style={[row, { gap: 8, paddingHorizontal: 10, borderRadius: 12, backgroundColor: '#ffffff09' }]}>
+      {!portraits && <HabitIcon habit={m.habit} size={26} />}
       <Label size={15} weight="bold" style={{ flex: 1 }}>{m.habit}</Label>
       <Label size={13} color={palette[m.kind].accent}>{m.kind === 'jail' ? 'Cut back' : 'Build'}</Label>
     </Button>
@@ -364,7 +365,7 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
                       cue('watch');
                     }}
                   >
-                    {!minimal && <HabitBadge index={i} />}
+                    {!portraits ? <HabitIcon habit={idea} size={26} /> : !minimal && <HabitBadge index={i} />}
                     <Label weight="bold" size={12}>
                       {idea}
                     </Label>

@@ -1,3 +1,5 @@
+import { Text, View } from 'react-native';
+import { typeface } from '@/constants/precinct';
 import Svg, { Circle, Path, Rect, G } from 'react-native-svg';
 
 // A badge describes the habit, independently of the user's chosen portrait.
@@ -143,7 +145,45 @@ export const habits = [
 export function habitIndex(habit: string) {
   return habits.findIndex(([, match]) => match.test(habit));
 }
-export function HabitBadge({ index, size = 28 }: { index: number; size?: number }) {
+// Split common habits that share a preset so neighboring rows are recognizable.
+// These matches are visual only. They never change the user's habit or its goal.
+const symbols = [
+  [/procrastinat|putting off/i, '#ffbf75', 'M5 3h14M5 21h14M7 3v3c0 3 3 4 5 6-2 2-5 3-5 6v3M17 3v3c0 3-3 4-5 6 2 2 5 3 5 6v3M10 18h4'],
+  [/oversleep|snooz|alarm/i, '#ff9ca4', 'M4.5 13a7.5 7.5 0 1 0 15 0 7.5 7.5 0 1 0-15 0M12 9v4l3 1.5M3 6l3-3m12 0 3 3M7 19l-2 2m12-2 2 2'],
+  [/daydream|mind wandering/i, '#8ddaff', 'M6 18a4 4 0 1 1 .3-8 6 6 0 0 1 11.6 1A3.5 3.5 0 1 1 18 18Z'],
+  [/study|studies|homework|classwork/i, '#ffcf78', 'M2 9l10-5 10 5-10 5zM6 11v5q6 5 12 0v-5M22 9v6'],
+  [/gym|exercise|weights?|work[ -]?out|lifting/i, '#ff9e8d', 'M7 12h10M2 10v4m20-4v4M4 7h3v10H4zM17 7h3v10h-3z'],
+  [/clear.*desk|declutter|tidy|clean/i, '#78e6cc', 'M10 4Q10 12 2 13Q10 14 10 22Q11 14 18 13Q11 12 10 4ZM18 2v6m-3-3h6'],
+  [/\b(read|books?)\b/i, '#8fc4fc', 'M12 6Q8 3 2 4.5v14Q8 17 12 20q4-3 10-1.5v-14Q16 3 12 6v14'],
+] as const;
+
+export function HabitIcon({ habit, size = 30 }: { habit: string; size?: number }) {
+  const symbol = symbols.find(([pattern]) => pattern.test(habit));
+  const index = habitIndex(habit);
+  const key = habit.trim().toLowerCase();
+  const hash = Array.from(key).reduce((n, ch) => (31 * n + ch.codePointAt(0)!) >>> 0, 0);
+  const tint = symbol?.[1] ?? habits[index]?.[6] ?? habits[hash % habits.length][6];
+  const glyph = Math.round(size * 0.68);
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      aria-hidden style={{ width: size, height: size, borderRadius: Math.round(size * 0.32),
+        alignItems: 'center', justifyContent: 'center', backgroundColor: tint + '19' }}>
+      {symbol ? (
+        <Svg width={glyph} height={glyph} viewBox="0 0 24 24">
+          <Path d={symbol[2]} stroke={tint} strokeWidth={1.9} fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </Svg>
+      ) : index >= 0 ? (
+        <HabitBadge index={index} size={glyph} simple />
+      ) : (
+        <Text allowFontScaling={false} style={{ fontFamily: typeface.heavy, fontSize: Math.round(size * 0.51), color: tint }}>
+          {(key.match(/[\p{L}\p{N}]/u)?.[0] ?? '•').toUpperCase()}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+export function HabitBadge({ index, size = 28, simple = false }: { index: number; size?: number; simple?: boolean }) {
   const item = habits[index];
   if (!item) return null;
   const ink = '#18283f',
@@ -154,14 +194,14 @@ export function HabitBadge({ index, size = 28 }: { index: number; size?: number 
     Meals: (
       <>
         <Path d="M6 22h36Q39 40 24 40T6 22" />
-        <Path fill="#fff4d4" d="M9 22Q6 12 17 13Q23 2 30 12Q42 11 39 22Z" />
+        <Path fill={simple ? 'none' : '#fff4d4'} d="M9 22Q6 12 17 13Q23 2 30 12Q42 11 39 22Z" />
       </>
     ),
     Movement: <Path d="M7 12h14l4 10 15 6q5 2 2 10H6Z M6 33h36M20 16l-6 3M22 22l-6 3" />,
     Money: (
       <>
         <Rect x="5" y="11" width="38" height="28" rx="7" />
-        <Path d="M43 20H32Q22 25 32 31H43Z" fill="#fff2c1" />
+        <Path d="M43 20H32Q22 25 32 31H43Z" fill={simple ? 'none' : '#fff2c1'} />
       </>
     ),
     Chores: <Path d="M16 7L4 15l6 10 5-3v19h19V22l5 3 5-10L32 7Q24 19 16 7Z" />,
@@ -199,10 +239,10 @@ export function HabitBadge({ index, size = 28 }: { index: number; size?: number 
   const y = [14, 20, 30, 30, 25, 26, 21, 24, 28, 24, 21, 26, 20, 24, 26][index];
   return (
     <Svg width={size} height={size} viewBox="0 0 48 48">
-      <G fill={tint} stroke={ink} strokeWidth={3} strokeLinejoin="round" strokeLinecap="round">
+      <G fill={simple ? 'none' : tint} stroke={simple ? tint : ink} strokeWidth={simple ? 3.8 : 3} strokeLinejoin="round" strokeLinecap="round">
         {glyphs[item[0]]}
       </G>
-      {![0, 3, 4, 9, 13].includes(index) && (
+      {!simple && ![0, 3, 4, 9, 13].includes(index) && (
         <G fill={ink}>
           <Circle cx={18} cy={y} r={2} />
           <Circle cx={30} cy={y} r={2} />

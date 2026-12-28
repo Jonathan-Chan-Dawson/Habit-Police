@@ -1,4 +1,5 @@
-import { Icon, Insignia } from '@/components/art/symbols';
+import { HabitIcon } from './habits';
+import { Icon } from '@/components/art/symbols';
 import { linked } from '@/services/attempt';
 import { useMemberPortrait } from '../jail/mission-state';
 import { Image, View } from 'react-native';
@@ -53,7 +54,7 @@ export function CasePortrait({ member, size }: { member: Member; size: number })
   const phase = usePhase(member);
   const { connected, appearance } = useSession();
   const portrait = useMemberPortrait(member, connected) ?? member.portrait;
-  if (!appearance.portraits) return <Insignia kind={member.kind} size={Math.min(size, 24)} />;
+  if (!appearance.portraits) return <HabitIcon habit={member.habit} size={Math.min(size, 48)} />;
   return <CharacterPhoto portrait={portrait} phase={phase} name={appearance.names ? member.name : member.habit} size={size} />;
 }
 
@@ -173,7 +174,7 @@ export function Identity({
   if (appearance.minimal) {
     return (
       <View style={[row, { padding: 14, backgroundColor: palette[member.kind].panel, borderRadius: embedded ? 0 : 16 }]}>
-        {appearance.portraits && <CasePortrait member={member} size={56} />}
+        <CasePortrait member={member} size={56} />
         <View style={{ flex: 1, gap: 4 }}>
           <Label weight="heavy" size={21}>{member.habit}</Label>
           {appearance.names && <Label size={14} color={colors.muted}>{member.name}</Label>}

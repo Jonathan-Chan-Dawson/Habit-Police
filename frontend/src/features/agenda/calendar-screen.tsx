@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, typeface } from '@/constants/precinct';
 import { Button, center, row as horizontal } from '@/components/ui';
-import { Icon, Insignia } from '@/components/art/symbols';
+import { Icon } from '@/components/art/symbols';
 import { HabitForm } from '../characters/add-habit';
 import { QuickLog } from '../characters/quick-log';
 import { CasePortrait } from '../characters/identity';
@@ -140,7 +140,7 @@ export function ShiftBoard({ tab, setTab, toTop }: {
       <Button accessibilityLabel={'Open ' + (appearance.names ? member.name + ' · ' : '') + member.habit}
         onPress={() => router.push({ pathname: '/character', params: { id: member.id } })}
         style={[center, { width: 44 }]}>
-        {appearance.portraits ? <CasePortrait member={member} size={42} /> : <Insignia kind={member.kind} size={25} />}
+        <CasePortrait member={member} size={appearance.portraits ? 42 : 30} />
       </Button>
     );
   }

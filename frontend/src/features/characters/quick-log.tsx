@@ -11,6 +11,7 @@ import { allPracticedToday, currentLevel, practiceOnce, trainedOn } from '../aca
 import { Meter, AmountSheet } from '../agenda/measure';
 import { achieved, nextStep, unitName } from '../agenda/model';
 import { ReminderButton } from '../agenda/reminder-button';
+import { HabitIcon } from './habits';
 import { DayPicker } from './add-habit';
 
 function LevelRibbon({
@@ -89,7 +90,7 @@ export function QuickLog({
   children?: ReactNode;
 }) {
   const {
-    appearance: { showXP, names, minimal },
+    appearance: { showXP, names, minimal, portraits },
     onDuty,
     confirmChange,
     encounters,
@@ -243,7 +244,7 @@ export function QuickLog({
     >
       {compact ? (
         <View style={[row, { gap: calendar && (jail || measured) ? 12 : 4, paddingLeft: measured || jail ? 14 : 4, paddingRight: jail ? 12 : 6, paddingVertical: 8 }]}>
-          {calendar && (measured || jail) && (
+          {calendar && portraits && (measured || jail) && (
             <Icon name={jail ? 'lock' : goal.unit === 'Minutes' ? 'clock' : goal.unit === 'Pages' ? 'pages' : 'target'}
               size={23} color={jail ? ink : colors.blue} />
           )}
@@ -260,6 +261,7 @@ export function QuickLog({
             style={[row, { flex: 1, gap: 9, justifyContent: 'flex-start', paddingVertical: 3 }]}
           >
             {roster?.portrait}
+            {calendar && !portraits && <HabitIcon habit={m.habit} />}
             <View style={{ flex: 1, gap: 3 }}>
               <Label weight="bold" size={16} color={filed && !jail && !measured ? colors.muted : colors.paper}>
                 {m.habit}
