@@ -124,6 +124,15 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [systemStill, setSystemStill] = useState(true);
   const [draft, setDraft] = useState('');
   const path = usePathname();
+  const [confirmation, setConfirmation] = useState<{ path: string; text: string }>();
+  function confirmChange(text: string) {
+    setConfirmation({ path, text });
+  }
+  useEffect(() => {
+    if (!confirmation) return;
+    const timer = setTimeout(() => setConfirmation(undefined), 2800);
+    return () => clearTimeout(timer);
+  }, [confirmation]);
   const quiet = preferences.viewMode !== 'Detective';
   const appearance = {
     minimal: quiet,
@@ -585,9 +594,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     void savePreferences(owner, next).then(() => setPreferenceError(false), () => setPreferenceError(true));
   }
   function changeView(viewMode: Preferences['viewMode']) {
-    setChoosingStyle(false);
-    backToChat.current = false;
-    changePanel(undefined);
+    if (preferences.viewMode === viewMode) return;
     setLaunching(false);
     prefer({ viewMode, coaching: preferences.coaching ?? preferences.viewMode === 'Coach' });
   }
@@ -1156,6 +1163,8 @@ function useSessionState(service: PrecinctService, owner: string) {
     appearance,
     planner,
     changeView,
+    confirmChange,
+    confirmation: !panel && confirmation?.path === path ? confirmation.text : undefined,
     withClick,
     alarmTitle,
     setAlarmTitle,
@@ -1230,6 +1239,8 @@ function useSessionState(service: PrecinctService, owner: string) {
         refresh(rest);
         setData((old) => old && { ...old, reports });
         if (!response.flagged) {
+          const member = roster.find(m => m.id === id);
+          if (member && !response.updates.length) confirmChange(member.habit + (incident ? ' · Sighting filed' : ' · Practice logged'));
           if (!incident) encounters.signal('practice', id);
           if (incident) annotate(id, 'It happened');
           else if (shift.goal(id).unit === 'Check') shift.markPractice(id);

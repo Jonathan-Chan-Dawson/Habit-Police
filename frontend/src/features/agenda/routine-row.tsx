@@ -35,6 +35,7 @@ export function RoutineRow({ row, date, edit, log }: {
   const amount = entry?.amount ?? 0;
   const [open, expand] = useState(false);
   const [value, setValue] = useState('');
+  const [editing, setEditing] = useState(false);
   const rest = entry?.note === 'Rest';
   const done = completed(row);
   const habit = member?.kind !== 'jail';
@@ -50,16 +51,17 @@ export function RoutineRow({ row, date, edit, log }: {
   const checked = entry?.checked ?? (done ? steps.map((_, i) => i) : []);
   const timed = planner.focus?.id === item.id && planner.focus.day === date;
   const info = [
-    !!steps.length && checked.length + '/' + steps.length + ' steps',
-    item.time || (item.block !== 'Anytime' && item.block),
-    timed && 'Timer',
+    !!steps.length && checked.length + ' of ' + steps.length + ' steps',
+    item.time || (binary && item.block !== 'Anytime' && item.block),
     !habit && (filed ? 'Incident filed' : entry?.note ?? 'Check in'),
     habit && rest && 'Rest',
-    habit && !binary && !rest && (future ? '' : amount + ' / ') + target + ' ' + unitName(goal, target),
+    habit && !binary && !rest && (future ? '' : amount + ' of ') + target + ' ' + unitName(goal, target),
     entry?.note === 'Small step' && 'Small step',
     !binary && label === 'Minimum' && 'Minimum met',
   ].filter(Boolean).join(' · ');
   const details = [
+    !member && !weekly && !item.once && schedule(item),
+    !binary && !item.time && item.block !== 'Anytime' && item.block,
     !rest && aim !== target && amount < aim && pace + ' goal ' + aim,
     !binary && label === 'Extra' && 'Stretch met',
     !binary && label === 'Done' && 'Target met',
@@ -68,7 +70,7 @@ export function RoutineRow({ row, date, edit, log }: {
     !member && item.reminder && 'Reminder ' + item.time,
   ].filter(Boolean).join(' · ');
   function toggle() {
-    setValue(String(amount));
+    setEditing(false);
     expand(!open);
   }
   function record(n: number, asRest = false) {
@@ -101,12 +103,12 @@ export function RoutineRow({ row, date, edit, log }: {
           </View>
         </Pressable>
         {canLog && !binary && !rest && next > 0 && (
-          <SmallAction label={'+' + next} name={'Add ' + next + ' ' + unitName(goal, next) + ' to ' + title}
+          <SmallAction label={'+' + next + ' ' + unitName(goal, next)} name={'Add ' + next + ' ' + unitName(goal, next) + ' to ' + title}
             action={() => record(amount + next)} />
         )}
         <Pressable accessibilityRole="button" accessibilityLabel={'Options for ' + title}
           accessibilityState={{ expanded: open }} onPress={toggle} style={s.more}>
-          <Icon name={open ? 'up' : 'more'} color={muted} size={20} />
+          <Icon name={open ? 'up' : 'down'} color={muted} size={20} />
         </Pressable>
       </View>
       {open && (
@@ -118,24 +120,28 @@ export function RoutineRow({ row, date, edit, log }: {
                 log(row, Number(next.length === steps.length), false, next);
               }} />
           ))}
-          {!member && !weekly && <Text style={s.detail}>{schedule(item)}</Text>}
           {!!details && <Text style={s.detail}>{details}</Text>}
           {member && !connected && <Text style={s.detail}>This demo habit resets on reload.</Text>}
           {habit && filed && <Text style={s.detail}>Journal edits leave your filed practice unchanged.</Text>}
           {canLog && !binary && (
             <View style={s.buttons}>
+              {!editing && !member && unit === 'Minutes' && today && <FocusButton row={row} />}
+              <SmallAction label={editing ? 'Cancel' : 'Edit total'} action={() => { setValue(String(amount)); setEditing(!editing); }} />
+            </View>
+          )}
+          {canLog && !binary && editing && (
+            <View style={s.buttons}>
               <TextInput value={value} onChangeText={setValue} selectTextOnFocus
                 accessibilityLabel={'Total ' + unitName(goal) + ' for ' + title}
                 keyboardType="number-pad" maxLength={5} style={s.input} />
               <Text style={s.detail}>{unitName(goal)}</Text>
-              {valid && <SmallAction primary label="Set total" action={() => record(Number(value))} />}
+              {valid && <SmallAction primary label="Save total" action={() => record(Number(value))} />}
               {!valid && <Text style={s.detail}>Enter a whole number.</Text>}
             </View>
           )}
           <View style={s.buttons}>
-            {!member && unit === 'Minutes' && (today || timed) && <FocusButton row={row} />}
-            {canLog && !item.once && !rest && !amount && (
-              <SmallAction label="Rest" action={() => record(0, true)} />
+            {canLog && !item.once && !rest && !amount && !checked.length && (
+              <SmallAction label="Rest day" action={() => record(0, true)} />
             )}
             {canLog && !!entry && <SmallAction label={rest ? 'Undo rest' : 'Clear entry'} action={() => record(0)} />}
             {!habit && today && !filed && member && (
@@ -164,10 +170,13 @@ export function FocusButton({ row: { item, entry } }: { row: AgendaRow }) {
   const aim = suggestedGoal(item.goal, shift.pace);
   const minutes = Math.min(9999, maxAmount - amount, amount < aim ? aim - amount : aim);
   const existing = planner.focus ? focusMission(planner.focus) : running;
-  const label = !existing ? 'Focus · ' + minutes + ' min'
-    : existing.id === 'focus:' + item.id ? 'View timer' : 'Timer in use';
+  if (existing && (!planner.focus || planner.focus.id !== item.id || planner.focus.day !== shift.day)) {
+    if (planner.focus) return <Text style={s.detail}>Review or finish the open timer first.</Text>;
+    return <SmallAction label="View running mission" action={() => openMission(existing.id)} />;
+  }
+  const label = existing ? 'View timer' : 'Start ' + minutes + ' min timer';
   return (
-    <SmallAction label={label}
+    <SmallAction label={label} primary
         name={existing ? 'View timer for ' + existing.title : 'Start focus for ' + item.title}
         action={() => {
           if (existing) return openMission(existing.id);
@@ -191,7 +200,7 @@ const s = StyleSheet.create({
   more: { alignItems: 'center', justifyContent: 'center', width: 44, minHeight: 44, marginRight: -7 },
   details: { borderTopWidth: 1, borderColor: line, paddingVertical: 12, gap: 10 },
   buttons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
-  action: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: soft, borderRadius: 12, paddingHorizontal: 13 },
+  action: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: soft, borderRadius: 12, paddingHorizontal: 10 },
   actionText: { color: accent, fontSize: 14, fontFamily: typeface.bold },
   primary: { backgroundColor: accent },
   pressed: { opacity: 0.65 },

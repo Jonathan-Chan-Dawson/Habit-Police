@@ -102,6 +102,8 @@ export function activity(rows: AgendaRow[]) {
 export function schedule(item: Routine) {
   if (item.once) return 'Once · ' + item.start;
   if (item.goal.weekly) return item.goal.weekly === 1 ? 'Once a week' : item.goal.weekly + ' days a week';
+  if (item.days.length === 5 && !item.days.includes(0) && !item.days.includes(6)) return 'Weekdays';
+  if (item.days.length === 2 && item.days.includes(0) && item.days.includes(6)) return 'Weekends';
   const labels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   return item.days.length && item.days.length !== 7
     ? [...item.days].sort((a, b) => (a + 6) % 7 - (b + 6) % 7).map(day => labels[day]).join(', ')

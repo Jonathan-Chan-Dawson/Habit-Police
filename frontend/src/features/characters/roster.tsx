@@ -103,7 +103,7 @@ function Progress({ member: m }: { member: Recruit }) {
 }
 
 export function MemberLink({ member: m }: { member: Member }) {
-  const { pins, setPins, cue, appearance, shift } = useSession();
+  const { pins, setPins, cue, appearance, shift, confirmChange } = useSession();
   const { minimal, portraits, names, showXP } = appearance;
   const label = names ? m.name : m.habit;
   const pinned = pins.includes(m.id);
@@ -111,6 +111,7 @@ export function MemberLink({ member: m }: { member: Member }) {
     cue(pinned ? 'tick' : 'watch');
     if (pinned) setPins(old => old.filter(id => id !== m.id));
     else shift.watchDaily(m.id, shift.weekdays[m.id] ?? []);
+    confirmChange(m.habit + (pinned ? ' removed from calendar' : ' added to calendar'));
   }
   const pin = (
     <Button
@@ -147,7 +148,7 @@ export function MemberLink({ member: m }: { member: Member }) {
     const schedule = weekly ? (weekly === 1 ? 'Once a week' : weekly + ' days a week') : days?.length && days.length < 7
       ? [...days].sort().map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ')
       : 'Daily';
-    const detail = [names && m.name, m.kind === 'jail' && m.stage, pinned && schedule].filter(Boolean).join(' · ');
+    const detail = [names && m.name, m.kind === 'jail' && (m.stage === 'Jailbreak' || names) && m.stage, pinned && schedule].filter(Boolean).join(' · ');
     return (
       <QuickLog member={m} roster={{
         open: openFile,
@@ -184,7 +185,7 @@ export function MemberLink({ member: m }: { member: Member }) {
         borderRadius: 19,
         overflow: 'hidden',
         backgroundColor: theme.panel,
-        borderWidth: 1,
+        borderWidth: pinned ? 2 : 1,
         borderColor: pinned ? colors.gold : '#396358',
       }}
     >
@@ -244,8 +245,12 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
   const archived = department.filter((m) => m.archived);
   const leads = data?.leads.filter((lead) => (lead.kind === 'bad') === jail) ?? [];
   const title = minimal ? (jail ? 'Bad Habits' : 'Good Habits') : jail ? 'Jail' : 'Academy';
-  const filters = jail ? ['All', 'At large', 'Contained', 'Closed']
-    : !showXP ? ['All', 'Due today', 'Logged']
+  function showAdded() {
+    select('All');
+    manage(false);
+  }
+  const dailyFilters = minimal || (!jail && !showXP);
+  const filters = dailyFilters ? ['All', 'Due today', 'Logged'] : jail ? ['All', 'At large', 'Contained', 'Closed']
     : connected ? ['All', 'Ready to train', 'On a streak']
     : ['All', 'Level 1–3', 'Level 4+'];
   const filter = filters.includes(selected) ? selected : 'All';
@@ -261,7 +266,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
     const accent = palette[kind].accent;
     return (
       <Screen title={title} area={kind}>
-        <AddHabit kind={kind} />
+        <AddHabit kind={kind} onAdded={showAdded} />
         {!minimal && tabs}
         {!!archived.length && (
           <Button style={[center]} onPress={() => manage(true)}>
@@ -326,14 +331,14 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
   };
   const visible = members.filter((m) => {
     if (filter === 'All') return true;
+    if (dailyFilters) {
+      const logged = shift.recorded.some((habit) => habit.id === m.id);
+      return filter === 'Logged' ? logged : !logged && shift.watched.some((habit) => habit.id === m.id);
+    }
     if (m.kind === 'jail') {
       return filter === 'At large'
         ? ['Investigating', 'Jailbreak'].includes(stageOf(m))
         : stageOf(m) === filter;
-    }
-    if (!showXP) {
-      const logged = shift.recorded.some((habit) => habit.id === m.id);
-      return filter === 'Logged' ? logged : !logged && shift.watched.some((habit) => habit.id === m.id);
     }
     if (m.source === 'server') {
       return filter === 'Ready to train' ? active.some((t) => linked(t, m.id)) : m.streak > 0;
@@ -400,11 +405,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
               : 'recruits'}
         </Label>
         <Label size={13} color={jail ? colors.muted : '#bfdfd4'}>
-          {jail
-            ? members.filter((m) => ['Investigating', 'Jailbreak'].includes(stageOf(m))).length +
-              ' at large'
-            : members.filter((m) => active.some((mission) => linked(mission, m.id))).length +
-              ' on assignment'}
+          {shift.recorded.filter(m => m.kind === kind).length} logged today
         </Label>
         {!!lineup.length && (
           <View
@@ -440,7 +441,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
       )}
       <View style={row}>
         <View style={{ flex: 1 }}>
-          <AddHabit kind={kind} />
+          <AddHabit kind={kind} onAdded={showAdded} />
         </View>
         {!!department.length && (
           <Button
@@ -578,7 +579,13 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
               </View>
             );
           })}
-          {!!members.length && !visible.length && <Label>No matches in this group.</Label>}
+          {!!members.length && !visible.length && (
+            <Label color={colors.muted} style={{ textAlign: 'center', padding: 14 }}>
+              {filter === 'Logged' ? 'No check-ins yet today.' : filter === 'Due today'
+                ? pins.some(id => members.some(m => m.id === id)) ? 'Nothing else due today.' : 'Open a habit’s arrow to add it to your calendar.'
+                : 'No matches in this group.'}
+            </Label>
+          )}
         </>
       )}
     </Screen>

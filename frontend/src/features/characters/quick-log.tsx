@@ -91,6 +91,7 @@ export function QuickLog({
   const {
     appearance: { showXP, names, minimal },
     onDuty,
+    confirmChange,
     encounters,
     motion,
     shift,
@@ -137,6 +138,7 @@ export function QuickLog({
       const next = practiceOnce(m.id, m);
       if (next?.day) {
         shift.markPractice(m.id);
+        confirmChange(m.habit + ' · Practice logged');
         const rosterDone = allPracticedToday(
           onDuty.filter((r) => r.kind === 'academy' && r.source === 'demo').map((r) => r.id),
           next.day,
@@ -172,6 +174,7 @@ export function QuickLog({
               : 'Log practice';
   const panel = calendar ? 'transparent' : roster ? palette[m.kind].panel
     : children ? '#192941' : jail ? '#292a38' : '#153331';
+  const checkedIn = jail && !!status;
   const actionLabel = action + (earnsXp ? ' · +25 XP' : '') + ' · ' + m.habit;
   const detail = [
     calendar && reminderTime,
@@ -190,7 +193,7 @@ export function QuickLog({
       onPress={() => expand(!more)}
       style={[center, { width: 44 }]}
     >
-      <Icon name={more ? 'up' : 'more'} size={20} color={compact ? colors.muted : ink} />
+      <Icon name={more ? 'up' : 'down'} size={20} color={compact ? colors.muted : ink} />
     </Button>
   );
   const canUndo = shift.canUndo(m);
@@ -200,6 +203,7 @@ export function QuickLog({
       disabled={!!busy}
       onPress={() => {
         shift.undo(m);
+        confirmChange(m.habit + ' · Entry undone');
         announce(undefined);
         expand(false);
         backup(false);
@@ -257,8 +261,9 @@ export function QuickLog({
           {jail ? (
             <Button accessibilityLabel={actionLabel} accessibilityState={{ expanded: more }}
               disabled={!!busy} onPress={primary}
-              style={[row, { gap: 4, maxWidth: '46%', paddingHorizontal: 10, borderRadius: 13, backgroundColor: ink + '12' }]}>
-              <Label weight="bold" size={14} color={status === 'Avoided' ? palette.academy.accent : ink} style={{ flexShrink: 1 }}>
+              style={[row, { gap: 4, maxWidth: '46%', paddingHorizontal: 10, borderRadius: 13, backgroundColor: checkedIn ? '#79ebc71a' : ink + '12' }]}>
+              {checkedIn && <Icon name="check" size={15} color={palette.academy.accent} />}
+              <Label weight="bold" size={14} color={checkedIn ? palette.academy.accent : ink} style={{ flexShrink: 1 }}>
                 {busy === m.id ? 'Saving…' : action}
               </Label>
               <Icon name={more ? 'up' : 'down'} size={14} color={ink} />
@@ -267,9 +272,12 @@ export function QuickLog({
             <>
               {step > 0 && (
                 <Button accessibilityLabel={'Add ' + step + ' ' + unitName(goal, step) + ' to ' + m.habit}
-                  onPress={() => shift.logAmount(m, shift.day, amount + step)}
+                  onPress={() => {
+                    shift.logAmount(m, shift.day, amount + step);
+                    confirmChange(m.habit + ' · ' + (amount + step) + ' ' + unitName(goal, amount + step));
+                  }}
                   style={[center, { minWidth: 44, backgroundColor: ink + '16', borderRadius: 12, paddingHorizontal: 9 }]}>
-                  <Label weight="bold" size={15} color={ink}>+{step}</Label>
+                  <Label weight="bold" size={14} color={ink}>+{step} {unitName(goal, step)}</Label>
                 </Button>
               )}
               {options}
@@ -314,8 +322,9 @@ export function QuickLog({
               </View>
             ) : (
               <>
-                {jail ? <Icon name="missions" size={18} color={ink} /> : <PracticeMark done={filed} color={ink} />}
-                <Label weight="heavy" size={14} color={ink} style={{ flex: 1 }}>
+                {jail && !checkedIn ? <Icon name="missions" size={18} color={ink} />
+                  : <PracticeMark done={filed || checkedIn} color={checkedIn ? palette.academy.accent : ink} />}
+                <Label weight="heavy" size={14} color={checkedIn ? palette.academy.accent : ink} style={{ flex: 1 }}>
                   {busy === m.id ? 'Saving…' : action}
                 </Label>
                 {earnsXp && (
@@ -372,6 +381,9 @@ export function QuickLog({
           }}
         >
           {calendar && children}
+          {roster && jail && !names && m.stage !== 'Jailbreak' && (
+            <Label size={13} color={colors.muted}>Case status · {m.stage}</Label>
+          )}
           {measured && connected && achieved(entry) && !filed && (
             <Button style={center} onPress={() => ask(true)}>
               <Label weight="bold" color={ink}>
@@ -393,6 +405,7 @@ export function QuickLog({
                       return;
                     }
                     shift.annotate(m.id, v);
+                    confirmChange(m.habit + ' · ' + v);
                     cue(v === 'Avoided' ? 'worked' : 'tick');
                     expand(false);
                   }}
@@ -492,7 +505,11 @@ export function QuickLog({
           {pinned && showDays && !goal.weekly && (
             <DayPicker
               days={shift.weekdays[m.id] ?? []}
-              select={(days) => shift.setWeekdays((old) => ({ ...old, [m.id]: days }))}
+              select={(days) => {
+                shift.setWeekdays((old) => ({ ...old, [m.id]: days }));
+                const summary = days.length ? days.map(day => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day]).join(', ') : 'Every day';
+                confirmChange(m.habit + ' · ' + summary);
+              }}
             />
           )}
           {pinned && showDays && !!goal.weekly && (
@@ -531,6 +548,7 @@ export function QuickLog({
               if (await logPractice(m.id, jail)) afterSave?.();
             } else if (m.kind === 'jail') {
               shift.annotate(m.id, 'It happened', changeCase(m));
+              confirmChange(m.habit + ' · Sighting filed');
             }
           }}
         />

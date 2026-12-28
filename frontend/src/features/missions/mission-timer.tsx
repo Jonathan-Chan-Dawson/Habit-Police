@@ -93,7 +93,8 @@ export function Timer({
       </Label>
     </View>
   );
-  if (compact || m.id.startsWith('focus:')) return dial;
+  if (compact) return dial;
+  if (m.id.startsWith('focus:')) return <View style={center}>{dial}</View>;
   return (
     <View style={[center, { gap: 6, padding: 8, borderRadius: 20, backgroundColor: colors.ink }]}>
       {dial}
@@ -143,7 +144,7 @@ export function Timer({
 // Finishing a timed habit is a request to review the minutes. Only Save writes
 // to the original day's journal. Never manufacture a case or mission result.
 export function FocusReview({ focus }: { focus: Focus }) {
-  const { planner, shift, roster, setPanel, cue } = useSession();
+  const { planner, shift, roster, setPanel, cue, confirmChange } = useSession();
   const { id, day } = focus;
   const { elapsedMs, suggestedMinutes } = readFocus(focus);
   const value = focus.reviewMinutes ?? (suggestedMinutes ? String(suggestedMinutes) : '');
@@ -165,12 +166,13 @@ export function FocusReview({ focus }: { focus: Focus }) {
     else return;
     planner.setFocus(undefined);
     setPanel(undefined);
+    confirmChange(focus.title + ' · ' + Number(value) + ' min added to ' + date);
     if (item) cue('worked');
   }
 
   return (
     <View style={{ gap: 12 }}>
-      <Label color={colors.muted}>Tracked {clock(Math.floor(elapsedMs / 1000))} · {date}</Label>
+      <Label color={colors.muted} style={{ textAlign: 'center' }}>Tracked {clock(Math.floor(elapsedMs / 1000))} on {date}</Label>
       <View style={row}>
         <Label weight="bold" style={{ flex: 1 }}>Minutes to add</Label>
         <TextInput
@@ -185,12 +187,16 @@ export function FocusReview({ focus }: { focus: Focus }) {
           onChangeText={text => planner.setFocus({ ...focus, reviewMinutes: text.replace(/\D/g, '') })}
         />
       </View>
-      {problem ? <Label color={colors.gold} accessibilityRole="alert">{problem}</Label> : (
+      {problem ? <Label color={colors.gold} accessibilityRole="alert">{problem}</Label> : !Number(value) ? (
         <Label color={colors.muted} size={14}>
-          {entry?.note === 'Rest' ? 'Saving replaces rest with ' : 'New daily total · '}{total} min
+          {suggestedMinutes ? 'Enter at least 1 minute to save.' : 'Less than a minute tracked. Enter whole minutes to log or discard this session.'}
+        </Label>
+      ) : (
+        <Label color={colors.muted} size={14}>
+          {entry?.note === 'Rest' ? 'Replaces rest on ' + date + ' with ' : date + ' total after saving · '}{total} min
         </Label>
       )}
-      <Action title="Save time" icon="check" primary disabled={!!problem || !Number(value)} onPress={save} />
+      <Action title={day === shift.day ? 'Save time' : 'Save to ' + date} icon="check" primary disabled={!!problem || !Number(value)} onPress={save} />
     </View>
   );
 }

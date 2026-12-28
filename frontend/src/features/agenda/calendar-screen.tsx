@@ -11,6 +11,7 @@ import { router } from 'expo-router';
 import { AmountSheet } from './measure';
 import { useSession } from '../session';
 import { newKey } from '@/services/connected';
+import { focusMission, focusSummary, type Focus } from './focus';
 import { RoutineCalendar } from './routine-calendar';
 import { RoutineEditor, templates } from './routine-editor';
 import { ReminderButton } from './reminder-button';
@@ -28,12 +29,30 @@ const dayLabel = (day: string) => new Date(day + 'T12:00:00').toLocaleDateString
   weekday: 'long', month: 'long', day: 'numeric',
 });
 
+function CalendarTimer({ focus, day }: { focus: Focus; day: string }) {
+  const { openMission } = useSession();
+  const { date, detail, action } = focusSummary(focus, day);
+  return (
+    <Button onPress={() => openMission(focusMission(focus).id)}
+      accessibilityLabel={action + ' · ' + focus.title + ', ' + date + ', ' + detail}
+      style={[horizontal, { gap: 10, paddingHorizontal: 13, paddingVertical: 10, backgroundColor: soft, borderRadius: 14 }]}>
+      <Icon name="clock" size={21} color={colors.gold} />
+      <View style={s.flex}>
+        <Text style={s.name}>{focus.title}</Text>
+        <Text style={s.sub}>{date} · {detail}</Text>
+      </View>
+      <Text style={s.tool}>{action}</Text>
+      <Icon name="right" size={14} color={colors.blue} />
+    </Button>
+  );
+}
+
 export function ShiftBoard({ tab, setTab, toTop }: {
   tab: ShiftView;
   setTab: (next: ShiftView) => void;
   toTop: () => void;
 }) {
-  const { shift, planner, pins, setPins, roster, onDuty, preferences, prefer, error, missions, openMission, appearance, reload } = useSession();
+  const { shift, planner, confirmChange, pins, setPins, roster, onDuty, preferences, prefer, error, missions, openMission, appearance, reload } = useSession();
   const pinned = onDuty.filter(m => pins.includes(m.id));
   const { day, journal, weekdays } = shift;
   const { routines, focus, hydrated, preferenceError, cloud, reminders } = planner;
@@ -42,7 +61,7 @@ export function ShiftBoard({ tab, setTab, toTop }: {
   const [selection, select] = useState<string>();
   const [showPace, setShowPace] = useState(false);
   const [editor, setEditor] = useState<{ initial?: Routine }>();
-  const [notice, setNotice] = useState<{ text: string; undo?: { row: AgendaRow; date: string } }>();
+  const [notice, setNotice] = useState<{ text: string; undo?: { row: AgendaRow; date: string; amount: number; rest: boolean } }>();
   const date = selection ?? day;
   const month = tab === 'Month';
   const home = tab === 'Today' || month;
@@ -71,7 +90,7 @@ export function ShiftBoard({ tab, setTab, toTop }: {
     setEditor(undefined);
     const first = firstScheduled(item);
     openDate(first > day && !item.archived ? first : day);
-    setNotice({ text: item.title + (item.archived ? ' archived' : ' saved') });
+    confirmChange(item.title + (item.archived ? ' archived' : ' saved'));
   }
   function edit(item: Routine) {
     if (focus?.id === item.id) {
@@ -88,7 +107,7 @@ export function ShiftBoard({ tab, setTab, toTop }: {
     if (checked && !amount) { setNotice(undefined); return; }
     const message = asRest ? 'Rest recorded' : !amount ? 'Entry cleared'
       : item.goal.unit === 'Check' ? 'Done' : amount + ' ' + unitName(item.goal, amount);
-    setNotice({ text: item.title + ' · ' + message, undo: { row, date } });
+    setNotice({ text: item.title + ' · ' + message, undo: { row, date, amount, rest: asRest } });
   }
   function dismiss() {
     // Use this render's shift so undo also reverses newly awarded demo practice.
@@ -102,7 +121,11 @@ export function ShiftBoard({ tab, setTab, toTop }: {
     }
     setNotice(undefined);
   }
-  const feedback = notice && (
+  // A timer can add minutes after a manual log. Never undo over the newer total.
+  const undo = notice?.undo;
+  const current = undo && journal.entries[undo.date]?.[undo.row.item.id];
+  const unchanged = !undo || ((current?.amount ?? 0) === undo.amount && (current?.note === 'Rest') === undo.rest);
+  const feedback = notice && unchanged && (
     <View style={s.notice}>
       <Text accessibilityLiveRegion="polite" numberOfLines={2} style={[s.flex, s.groupLabel]}>{notice.text}</Text>
       <SmallAction label={notice.undo ? 'Undo' : 'Close'} action={dismiss} />
@@ -122,7 +145,7 @@ export function ShiftBoard({ tab, setTab, toTop }: {
   }
   function added(title: string, first: string) {
     openDate(first);
-    notify(first === day ? title + ' added to today' : title + ' starts ' + new Date(first + 'T12:00:00').toLocaleDateString('en', { month: 'short', day: 'numeric' }));
+    confirmChange(first === day ? title + ' added to today' : title + ' starts ' + new Date(first + 'T12:00:00').toLocaleDateString('en', { month: 'short', day: 'numeric' }));
   }
   return (
     <View style={s.body}>
@@ -142,7 +165,7 @@ export function ShiftBoard({ tab, setTab, toTop }: {
             </Button>
           </>
         ) : (
-          <Text style={[s.title, { flex: 1, paddingVertical: 8 }]}>{tab === 'Add' ? 'Add to ' + (date === day ? 'today' : selected.toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' })) : tab === 'Review' ? 'Review' : 'Manage'}</Text>
+          <Text style={[s.title, { flex: 1, paddingVertical: 8 }]}>{tab === 'Add' ? 'Add to ' + (date === day ? 'today' : selected.toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' })) : tab === 'Review' ? 'Progress' : 'Manage'}</Text>
         )}
         {hydrated && (home || tab === 'Routines') && date >= day && (
           <Button accessibilityLabel="Add to calendar" onPress={() => changeTab('Add')}
@@ -171,6 +194,7 @@ export function ShiftBoard({ tab, setTab, toTop }: {
               onSelect={next => { select(next === day ? undefined : next); setNotice(undefined); }}
               onPick={month ? openDate : undefined} stats={d => dayStats(rowsOn(d), assignmentsOn(missions, d, day))} />
           )}
+          {home && date === day && focus && <CalendarTimer focus={focus} day={day} />}
           {tab === 'Add' ? (
             <>
               {!error && <HabitForm kind="academy" start={date} onAdded={added} />}
@@ -178,7 +202,7 @@ export function ShiftBoard({ tab, setTab, toTop }: {
                 <Icon name="missions" color={colors.blue} size={22} />
                 <View style={s.flex}>
                   <Text style={s.name}>Add a task or checklist</Text>
-                  <Text style={s.sub}>One time or repeating</Text>
+                  <Text style={s.sub}>One task, with optional steps</Text>
                 </View>
                 <Icon name="right" color={colors.blue} size={16} />
               </Button>
@@ -269,15 +293,18 @@ export function ShiftBoard({ tab, setTab, toTop }: {
               <View style={s.heading}>
                 <View style={s.flex}>
                   <Text style={s.groupLabel}>{date > day ? total + ' planned' : rest === total ? 'Rest day' :
-                    done + ' of ' + (total - rest) + ' done' + (rest ? ' · ' + rest + ' resting' : '')}</Text>
+                    'Checklist · ' + done + ' of ' + (total - rest) + ' done' + (rest ? ' · ' + rest + ' resting' : '')}</Text>
                   {date <= day && total > rest && (
                     <View style={s.track}><View style={[s.progress, { width: `${100 * done / (total - rest)}%` }]} /></View>
                   )}
                 </View>
                 {date === day && hasPace && (
-                  <Pressable accessibilityRole="button" accessibilityLabel={'Today’s pace, ' + shift.pace}
+                  <Pressable accessibilityRole="button" accessibilityLabel={'Daily goals, ' + shift.pace}
                     accessibilityState={{ expanded: showPace }} onPress={() => setShowPace(!showPace)} style={s.mode}>
-                    <Text style={s.modeText}>{shift.pace} day {showPace ? '⌃' : '⌄'}</Text>
+                    <View style={[horizontal, { gap: 4 }]}>
+                      <Text style={s.modeText}>{shift.pace === 'Regular' ? 'Goals' : shift.pace + ' goals'}</Text>
+                      <Icon name={showPace ? 'up' : 'down'} color={accent} size={15} />
+                    </View>
                   </Pressable>
                 )}
               </View>
@@ -292,7 +319,7 @@ export function ShiftBoard({ tab, setTab, toTop }: {
                       </Pressable>
                     ))}
                   </View>
-                  <Text style={s.sub}>Light aims for your minimum. Stretch aims higher where you’ve set a stretch goal. Tomorrow starts fresh.</Text>
+                  <Text style={s.sub}>For today only, Light uses your minimum and Stretch uses your higher goal when available.</Text>
                 </View>
               )}
               {date === day && (preferences.coaching ?? viewMode === 'Coach') && coachHiddenOn !== day && !focus && (
@@ -358,7 +385,7 @@ export function ShiftBoard({ tab, setTab, toTop }: {
           </Button>
           <Button onPress={() => changeTab('Review')} style={[horizontal, center, s.flex]}>
             <Icon name="calendar" color={colors.blue} size={16} />
-            <Text style={s.tool}>Review</Text>
+            <Text style={s.tool}>Progress</Text>
           </Button>
         </View>
       )}

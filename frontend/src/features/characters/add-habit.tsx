@@ -27,8 +27,8 @@ const input = {
 
 type Kind = 'jail' | 'academy';
 
-export function AddHabit({ kind }: { kind: Kind }) {
-  const { appearance, motion, busy } = useSession();
+export function AddHabit({ kind, onAdded }: { kind: Kind; onAdded: () => void }) {
+  const { motion, busy, confirmChange, shift } = useSession();
   const [open, setOpen] = useState(false);
   const jail = kind === 'jail';
   function close() { if (!busy) setOpen(false); }
@@ -40,7 +40,7 @@ export function AddHabit({ kind }: { kind: Kind }) {
       }]}>
         <Icon name="plus" size={20} color={colors.ink} />
         <Label weight="heavy" color={colors.ink}>
-          {appearance.minimal ? 'Add habit' : jail ? 'Add habit to avoid' : 'Add habit to practice'}
+          Add habit
         </Label>
       </Button>
       {open && (
@@ -48,7 +48,12 @@ export function AddHabit({ kind }: { kind: Kind }) {
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={[center, { flex: 1, backgroundColor: '#0a1420cc', padding: 14 }]}>
             <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, width: '100%', maxWidth: 420, borderRadius: 22 }}>
-              <HabitForm kind={kind} onAdded={close} cancel={close} />
+              <HabitForm kind={kind} cancel={close} onAdded={(title, first) => {
+                setOpen(false);
+                onAdded();
+                const date = new Date(first + 'T12:00:00').toLocaleDateString('en', { month: 'short', day: 'numeric' });
+                confirmChange(title + (first === shift.day ? ' added to today’s checklist' : ' starts ' + date));
+              }} />
             </ScrollView>
           </KeyboardAvoidingView>
         </Modal>

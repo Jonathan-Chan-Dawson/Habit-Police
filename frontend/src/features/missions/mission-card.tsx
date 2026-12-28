@@ -828,7 +828,7 @@ export function MissionCard({
         paddingTop: 4,
       }}
     >
-      <View style={[row, { gap: 6 }]}>
+      {!focus && <View style={[row, { gap: 6 }]}>
         <Icon name={marker.icon} size={22} color={marker.color} />
         <Label
           weight="heavy"
@@ -843,7 +843,7 @@ export function MissionCard({
             : status.toUpperCase()}
         </Label>
         <Label size={13} color={colors.muted}>
-          {focus ? 'Focus timer' : plan
+          {plan
             ? 'Session'
             : connected
               ? m.plan && !m.memberId
@@ -854,13 +854,13 @@ export function MissionCard({
               : 'Demo'}
           {m.minutes && !expired && !m.startedAt ? ' · ' + duration : ''}
         </Label>
-      </View>
+      </View>}
       {!!title && (
         <Label weight="bold" size={15} color={marker.color}>
           {title}
         </Label>
       )}
-      <Label weight="heavy" size={20}>
+      <Label weight="heavy" size={20} style={focus ? { textAlign: 'center' } : undefined}>
         {m.title}
       </Label>
       {scheduled && details && (
@@ -999,7 +999,7 @@ export function MissionCard({
                 >
                   <Icon name="check" size={21} color={colors.ink} />
                   <Label weight="heavy" color={colors.ink}>
-                    Finish
+                    {focus ? 'Review time' : 'Finish'}
                   </Label>
                 </Button>
               )}
@@ -1073,7 +1073,9 @@ export function MissionCard({
         )}
       {focus ? (
         <>
-          <Action title="Discard" onPress={() => setPhase('cancel')} />
+          <Button onPress={() => setPhase('cancel')} style={center}>
+            <Label weight="bold" size={14} color={colors.muted}>Discard session</Label>
+          </Button>
           {phase === 'cancel' && (
             <ConfirmDialog
               title="Discard this session?"

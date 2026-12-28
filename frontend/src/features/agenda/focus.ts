@@ -62,6 +62,16 @@ export function readFocus(focus: Focus, now = Date.now()) {
   };
 }
 
+// A timer belongs to its start date even when the same task is due again today.
+export function focusSummary(focus: Focus, today: string, now = Date.now()) {
+  const { status, suggestedMinutes } = readFocus(focus, now);
+  const date = focus.day === today ? 'Today'
+    : new Date(focus.day + 'T12:00:00').toLocaleDateString('en', { month: 'short', day: 'numeric' });
+  const detail = status === 'review' ? (suggestedMinutes ? suggestedMinutes + ' min tracked' : 'Under 1 min tracked')
+    : focus.minutes + ' min timer · ' + (status === 'paused' ? 'Paused' : 'Running');
+  return { date, detail, action: status === 'review' ? 'Review' : 'View timer' };
+}
+
 export function changeFocus(focus: Focus, action: 'pause' | 'resume' | 'finish', now = Date.now()): Focus {
   const { elapsedMs, status } = readFocus(focus, now);
   if (focus.status === 'review') return focus;

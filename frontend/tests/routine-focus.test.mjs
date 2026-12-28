@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
-  changeFocus, focusMission, focusSchema, readFocus, resolveFocusConflict, startFocus,
+  changeFocus, focusMission, focusSchema, focusSummary, readFocus, resolveFocusConflict, startFocus,
 } from '../src/features/agenda/focus.ts';
 import { timerLeft } from '../src/services/timer.ts';
 import { available, shiftGroup } from '../src/services/attempt.ts';
@@ -9,6 +9,17 @@ import { available, shiftGroup } from '../src/services/attempt.ts';
 const start = Date.parse('2026-12-31T23:58:00Z');
 const session = startFocus('deep-work', 'Deep work', '2026-12-31', 5, start);
 const restore = (focus) => focusSchema.parse(JSON.parse(JSON.stringify(focus)));
+
+test('calendar separates today’s timer from a previous day still awaiting review', () => {
+  assert.deepEqual(focusSummary(session, '2026-12-31', start), {
+    date: 'Today', detail: '5 min timer · Running', action: 'View timer',
+  });
+  assert.deepEqual(focusSummary(session, '2027-01-01', start + 301_000), {
+    date: 'Dec 31', detail: '5 min tracked', action: 'Review',
+  });
+  const short = changeFocus(session, 'finish', start + 21_000);
+  assert.equal(focusSummary(short, '2026-12-31', start + 22_000).detail, 'Under 1 min tracked');
+});
 
 test('a missed tick or a reload counts elapsed time across midnight and caps it at expiry', () => {
   const afterReload = restore(session);

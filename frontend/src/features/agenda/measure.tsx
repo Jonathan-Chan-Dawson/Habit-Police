@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Modal, ScrollView, TextInput, View, type ViewStyle } from 'react-native';
 import { Button, Label, center, row } from '@/components/ui';
+import { Icon } from '@/components/art/symbols';
 import { colors } from '@/constants/precinct';
 import type { Member } from '@/services/precinct';
 import { useSession } from '../session';
@@ -18,7 +19,7 @@ export function Meter({
   options?: () => void;
   expanded?: boolean;
 }) {
-  const { shift } = useSession();
+  const { shift, confirmChange } = useSession();
   const [edit, setEdit] = useState(false);
   const g = shift.goal(m.id),
     entry = shift.entry(m.id);
@@ -49,14 +50,17 @@ export function Meter({
         {!rest && step > 0 && (
           <Button
             accessibilityLabel={'Add ' + step + ' to ' + m.habit}
-            onPress={() => shift.logAmount(m, shift.day, n + step)}
+            onPress={() => {
+              shift.logAmount(m, shift.day, n + step);
+              confirmChange(m.habit + ' · ' + (n + step) + ' ' + unitName(g, n + step));
+            }}
             style={[
               center,
               { minWidth: 44, paddingHorizontal: 7, borderRadius: 13, backgroundColor: mint },
             ]}
           >
-            <Label color={colors.ink} weight="heavy">
-              +{step}
+            <Label size={14} color={colors.ink} weight="heavy">
+              +{step} {unitName(g, step)}
             </Label>
           </Button>
         )}
@@ -67,7 +71,7 @@ export function Meter({
             style={[center, { width: 44 }]}
             onPress={options}
           >
-            <Label color={colors.blue}>•••</Label>
+            <Icon name={expanded ? 'up' : 'down'} color={colors.blue} size={20} />
           </Button>
         )}
       </View>
@@ -97,7 +101,7 @@ export function AmountSheet({
   day: string;
   close: () => void;
 }) {
-  const { shift, connected, motion, appearance } = useSession();
+  const { shift, connected, motion, appearance, confirmChange } = useSession();
   const original = shift.journal.entries[day]?.[member.id];
   const goal = original?.goal ?? shift.journal.goals[member.id] ?? basic;
   const [amount, setAmount] = useState(String(original?.amount ?? 0));
@@ -113,6 +117,7 @@ export function AmountSheet({
       shift.dismissPromotion();
     }
     shift.logAmount(member, day, value, rest);
+    confirmChange(member.habit + ' · ' + (rest ? 'Rest recorded' : !value ? 'Entry cleared' : binary ? 'Done' : value + ' ' + unitName(goal, value)));
     close();
   }
   return (
@@ -199,6 +204,7 @@ export function AmountSheet({
                 style={[center, chip]}
                 onPress={() => {
                   shift.configure(member.id, editGoal);
+                  confirmChange(member.habit + (original ? ' · Goal updated for tomorrow' : ' · Goal updated'));
                   close();
                 }}
               >

@@ -88,7 +88,7 @@ export function RoutineEditor({
     start: day < today ? today : day, days: [], once: true, goal: basic,
   });
   const [repeat, setRepeat] = useState(() => frequency(item));
-  const [advanced, expand] = useState(!!initial);
+  const [advanced, expand] = useState(false);
   const [showDate, setShowDate] = useState(false);
   const [archive, setArchive] = useState(false);
   const { title, once, start, days, goal } = item;
@@ -107,7 +107,7 @@ export function RoutineEditor({
       : !result.success && title.trim() ? 'Enter a time like 09:30 or 1730, or leave it blank.'
         : '';
   const date = new Date(start + 'T12:00:00');
-  const kind = once ? 'task' : 'routine';
+  const kind = once ? 'task' : 'repeating task';
   const action = initial ? 'Save changes' : 'Add ' + kind;
   const valid = result.success && !problem;
   const change = (patch: Partial<Routine>) => setItem((old) => ({ ...old, ...patch }));
@@ -120,7 +120,7 @@ export function RoutineEditor({
           <View style={s.sheet} accessibilityViewIsModal>
             <View style={s.header}>
               <Text accessibilityRole="header" style={s.heading}>
-                {archive ? 'Archive ' + kind + '?' : initial ? 'Edit ' + kind : 'New task'}
+                {archive ? 'Archive ' + kind + '?' : initial ? 'Edit task' : 'New task'}
               </Text>
               <Pressable accessibilityRole="button" onPress={back} style={s.link}>
                 <Text style={s.linkText}>Cancel</Text>
@@ -147,9 +147,53 @@ export function RoutineEditor({
                   style={{ flexShrink: 1 }}
                 >
                   <View style={s.row}>
-                    <Choice label="Repeat" active={!once} onPress={() => { change({ once: false }); expand(true); }} />
-                    <Choice label="One-time task" active={once} onPress={() => change({ once: true })} />
+                    <Choice label="Once" active={once} onPress={() => change({ once: true })} />
+                    <Choice label="Repeating" active={!once} onPress={() => change({ once: false })} />
                   </View>
+                  {!once && (
+                    <View style={s.group}>
+                      <View style={s.row}>
+                        {repeats.map((r) => (
+                          <Choice key={r} label={r === 'Flexible' ? 'Days per week' : r} active={r === repeat} onPress={() => setRepeat(r)} />
+                        ))}
+                      </View>
+                      {custom && (
+                        <View style={s.seven}>
+                          {weekdays.map((_, i) => {
+                            const n = (i + (sunday ? 0 : 1)) % 7;
+                            const selected = days.includes(n);
+                            return (
+                              <Choice
+                                key={n}
+                                compact
+                                label={weekdays[n].slice(0, 2)}
+                                name={weekdays[n]}
+                                active={selected}
+                                onPress={() => change({ days: selected ? days.filter((d) => d !== n) : [...days, n] })}
+                              />
+                            );
+                          })}
+                        </View>
+                      )}
+                      {weekly && (
+                        <>
+                          <Text style={s.caption}>How many days each week?</Text>
+                          <View style={s.seven}>
+                            {[1, 2, 3, 4, 5, 6, 7].map((n) => (
+                              <Choice
+                                key={n}
+                                compact
+                                label={String(n)}
+                                name={n + (n === 1 ? ' day' : ' days') + ' per week'}
+                                active={plannedGoal.weekly === n}
+                                onPress={() => change({ goal: { ...goal, weekly: n } })}
+                              />
+                            ))}
+                          </View>
+                        </>
+                      )}
+                    </View>
+                  )}
                   <View style={s.group}>
                     <Text style={s.label}>{'Name · ' + date.toLocaleDateString('en', { month: 'short', day: 'numeric' })}</Text>
                     <TextInput
@@ -167,13 +211,13 @@ export function RoutineEditor({
                       {item.steps && <StepList items={item.steps.map(text => ({ text, done: false }))}
                         change={next => change({ steps: next.length ? next.map(step => step.text) : undefined })} />}
                       {!item.steps && <Pressable accessibilityRole="button" onPress={() => change({ steps: [''] })} style={s.link}>
-                        <Text style={s.linkText}>+ Add checklist</Text>
+                        <Text style={s.linkText}>+ Add checklist steps</Text>
                       </Pressable>}
                     </View>
                   )}
                   <Pressable accessibilityRole="button" accessibilityState={{ expanded: advanced }}
                     onPress={() => expand(!advanced)} style={s.link}>
-                    <Text style={s.linkText}>{advanced ? 'Hide options' : 'Schedule, reminder & goal  ⌄'}</Text>
+                    <Text style={s.linkText}>{advanced ? 'Hide options' : item.steps?.length ? 'Date, time & reminder  ⌄' : 'Date, reminder & goal  ⌄'}</Text>
                   </Pressable>
                   {advanced && <>
                   <View style={s.group}>
@@ -233,51 +277,6 @@ export function RoutineEditor({
                       </>
                     )}
                   </View>
-                  {!once && (
-                    <View style={s.group}>
-                      <Text style={s.label}>Repeat</Text>
-                      <View style={s.row}>
-                        {repeats.map((r) => (
-                          <Choice key={r} label={r} active={r === repeat} onPress={() => setRepeat(r)} />
-                        ))}
-                      </View>
-                      {custom && (
-                        <View style={s.seven}>
-                          {weekdays.map((_, i) => {
-                            const n = (i + (sunday ? 0 : 1)) % 7;
-                            const selected = days.includes(n);
-                            return (
-                              <Choice
-                                key={n}
-                                compact
-                                label={weekdays[n].slice(0, 2)}
-                                name={weekdays[n]}
-                                active={selected}
-                                onPress={() => change({ days: selected ? days.filter((d) => d !== n) : [...days, n] })}
-                              />
-                            );
-                          })}
-                        </View>
-                      )}
-                      {weekly && (
-                        <>
-                          <Text style={s.caption}>How many days each week?</Text>
-                          <View style={s.seven}>
-                            {[1, 2, 3, 4, 5, 6, 7].map((n) => (
-                              <Choice
-                                key={n}
-                                compact
-                                label={String(n)}
-                                name={n + (n === 1 ? ' day' : ' days') + ' per week'}
-                                active={plannedGoal.weekly === n}
-                                onPress={() => change({ goal: { ...goal, weekly: n } })}
-                              />
-                            ))}
-                          </View>
-                        </>
-                      )}
-                    </View>
-                  )}
                   <View style={s.group}>
                     <Text style={s.label}>Time of day</Text>
                     <View style={s.row}>
@@ -287,12 +286,12 @@ export function RoutineEditor({
                     </View>
                   </View>
                   {!item.steps?.length && <View style={s.group}>
-                    <Text style={s.label}>Track by</Text>
+                    <Text style={s.label}>Track progress by</Text>
                     <View style={s.row}>
                       {units.map((unit) => (
                         <Choice
                           key={unit}
-                          label={unit === 'Check' ? 'Check off' : unit}
+                          label={unit === 'Check' ? 'Check off' : unit === 'Minutes' ? 'Minutes / timer' : unit}
                           active={unit === goal.unit}
                           onPress={() => {
                             if (unit !== goal.unit) {

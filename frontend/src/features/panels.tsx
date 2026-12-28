@@ -115,7 +115,7 @@ export function Panels() {
             ? 'Review report'
             : panel === 'Context'
               ? 'Attach context'
-              : mission && selected?.id.startsWith('focus:') ? 'Focus' : panel;
+              : mission && selected?.id.startsWith('focus:') ? 'Focus timer' : panel;
   const full = dispatch || panel === 'Context';
   // Keep the mission flow anchored as people switch between the list, editor and timer.
   const sheet = width < 600 && !fullscreen && (dispatch || mission || editing);
@@ -332,7 +332,8 @@ export function Panels() {
                       return (
                         <Button key={mode} accessibilityState={{ selected }}
                           onPress={() => changeView(mode)}
-                          style={[center, { flex: 1, borderRadius: 12, backgroundColor: selected ? colors.gold : 'transparent' }]}>
+                          style={[row, center, { flex: 1, gap: 5, borderRadius: 12, backgroundColor: selected ? colors.gold : 'transparent' }]}>
+                          {selected && <Icon name="check" color={colors.ink} size={16} />}
                           <Label size={14} weight="heavy" color={selected ? colors.ink : colors.paper}>{mode}</Label>
                         </Button>
                       );
