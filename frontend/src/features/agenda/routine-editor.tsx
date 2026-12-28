@@ -15,31 +15,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StepList } from '../missions/mission-editor';
 import { normalizeTime } from './reminders';
 import { useSession } from '../session';
-import { localDay } from '@/services/attempt';
-import { newKey } from '@/services/connected';
 import { accent, ink, line, muted, paper, soft, surface } from './theme';
 import { basic, goalSchema, units } from './model';
 import { RoutineCalendar } from './routine-calendar';
 import { blocks, routineSchema, type Routine } from './routines';
-
-export const templates = [
-  {
-    title: 'Deep work', detail: '25 min on weekdays', block: 'Morning', days: [1, 2, 3, 4, 5],
-    goal: { ...basic, unit: 'Minutes', target: 25, minimum: 5, stretch: 50 },
-  },
-  {
-    title: 'Read', detail: '10 pages each night', block: 'Evening', days: [],
-    goal: { ...basic, unit: 'Pages', target: 10, minimum: 3, stretch: 20 },
-  },
-  {
-    title: 'Take a walk', detail: '20 min, 3 days a week', block: 'Afternoon', days: [],
-    goal: { ...basic, unit: 'Minutes', target: 20, minimum: 5, weekly: 3 },
-  },
-  {
-    title: 'Plan tomorrow', detail: 'Check off each night', block: 'Evening', days: [],
-    goal: basic,
-  },
-] satisfies (Pick<Routine, 'title' | 'block' | 'days' | 'goal'> & { detail: string })[];
 
 const weekdays = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const repeats = ['Daily', 'Pick days', 'Flexible'] as const;
@@ -73,20 +52,16 @@ function Choice({
 }
 
 export function RoutineEditor({
-  initial, day, today = localDay(new Date()), sunday = false, onSave, onClose,
+  initial, today, sunday = false, onSave, onClose,
 }: {
-  initial?: Routine;
-  day: string;
-  today?: string;
+  initial: Routine;
+  today: string;
   sunday?: boolean;
   onSave: (item: Routine) => void;
   onClose: () => void;
 }) {
   const { planner: { reminders } } = useSession();
-  const [item, setItem] = useState<Routine>(() => initial ?? {
-    id: 'routine-' + newKey(), title: '', block: 'Anytime', time: '',
-    start: day < today ? today : day, days: [], once: true, goal: basic,
-  });
+  const [item, setItem] = useState<Routine>(initial);
   const [repeat, setRepeat] = useState(() => frequency(item));
   const [advanced, expand] = useState(false);
   const [showDate, setShowDate] = useState(false);
@@ -107,8 +82,7 @@ export function RoutineEditor({
       : !result.success && title.trim() ? 'Enter a time like 09:30 or 1730, or leave it blank.'
         : '';
   const date = new Date(start + 'T12:00:00');
-  const kind = once ? 'task' : 'repeating task';
-  const action = initial ? 'Save changes' : 'Add ' + kind;
+  const action = 'Save changes';
   const valid = result.success && !problem;
   const change = (patch: Partial<Routine>) => setItem((old) => ({ ...old, ...patch }));
   const back = () => archive ? setArchive(false) : onClose();
@@ -120,16 +94,16 @@ export function RoutineEditor({
           <View style={s.sheet} accessibilityViewIsModal>
             <View style={s.header}>
               <Text accessibilityRole="header" style={s.heading}>
-                {archive ? 'Archive ' + kind + '?' : initial ? 'Edit task' : 'New task'}
+                {archive ? 'Archive this item?' : 'Edit item'}
               </Text>
               <Pressable accessibilityRole="button" onPress={back} style={s.link}>
                 <Text style={s.linkText}>Cancel</Text>
               </Pressable>
             </View>
-            {archive && initial ? (
+            {archive ? (
               <View style={s.content}>
                 <Text style={s.body} numberOfLines={2}>{initial.title}</Text>
-                <Text style={s.body}>This {initial.once ? 'task' : 'routine'} will leave your plan. Past entries will stay in the calendar.</Text>
+                <Text style={s.body}>This item will leave your plan. Past entries will stay in the calendar.</Text>
                 <Pressable
                   accessibilityRole="button"
                   onPress={() => onSave({ ...initial, archived: true })}
@@ -147,7 +121,7 @@ export function RoutineEditor({
                   style={{ flexShrink: 1 }}
                 >
                   <View style={s.row}>
-                    <Choice label="Once" active={once} onPress={() => change({ once: true })} />
+                    <Choice label="Just once" active={once} onPress={() => change({ once: true })} />
                     <Choice label="Repeating" active={!once} onPress={() => change({ once: false })} />
                   </View>
                   {!once && (
@@ -200,7 +174,7 @@ export function RoutineEditor({
                       accessibilityLabel="Name"
                       value={title}
                       onChangeText={(text) => change({ title: text })}
-                      placeholder={once ? 'Return library books' : 'Read after dinner'}
+                      placeholder="Name"
                       placeholderTextColor={muted}
                       returnKeyType="done"
                       style={s.input}
@@ -326,9 +300,9 @@ export function RoutineEditor({
                     )}
                   </View>}
                   </>}
-                  {initial && !initial.archived && (
+                  {!initial.archived && (
                     <Pressable accessibilityRole="button" onPress={() => setArchive(true)} style={s.link}>
-                      <Text style={s.danger}>Archive {initial.once ? 'task' : 'routine'}</Text>
+                      <Text style={s.danger}>Archive item</Text>
                     </Pressable>
                   )}
                 </ScrollView>
@@ -369,8 +343,6 @@ const s = StyleSheet.create({
   group: { gap: 8 },
   label: { fontSize: 14, fontFamily: typeface.bold, color: ink },
   caption: { fontFamily: typeface.body, fontSize: 13, color: muted, lineHeight: 18 },
-  template: { flexBasis: '46%', flexGrow: 1, backgroundColor: soft, paddingVertical: 10, paddingHorizontal: 12, borderRadius: 12, gap: 3 },
-  templateTitle: { fontFamily: typeface.bold, color: accent, fontSize: 15 },
   input: { fontFamily: typeface.body, fontSize: 16, color: ink, borderWidth: 1, borderColor: line, backgroundColor: paper, minHeight: 46, borderRadius: 11, paddingHorizontal: 11, paddingVertical: 10 },
   date: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 },
   amount: { gap: 6, flexGrow: 1, flexBasis: 72 },

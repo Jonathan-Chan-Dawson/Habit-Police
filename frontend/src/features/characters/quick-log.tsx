@@ -178,7 +178,7 @@ export function QuickLog({
   const actionLabel = action + (earnsXp ? ' · +25 XP' : '') + ' · ' + m.habit;
   const detail = [
     calendar && reminderTime,
-    measured && !rest && (amount + ' / ' + goal.target + ' ' + unitName(goal, goal.target)),
+    measured && !rest && (amount + ' of ' + goal.target + ' ' + unitName(goal, goal.target)),
     measured && shift.light && !rest && !achieved(entry) && !!goal.minimum && 'Min ' + goal.minimum,
     measured && connected && achieved(entry) && !filed && 'File practice',
     !jail && rest && 'Rest today',
@@ -194,6 +194,16 @@ export function QuickLog({
       style={[center, { width: 44 }]}
     >
       <Icon name={more ? 'up' : 'down'} size={20} color={compact ? colors.muted : ink} />
+    </Button>
+  );
+  const increment = step > 0 && (
+    <Button accessibilityLabel={'Add ' + step + ' ' + unitName(goal, step) + ' to ' + m.habit}
+      onPress={() => {
+        shift.logAmount(m, shift.day, amount + step);
+        confirmChange(m.habit + ' · ' + (amount + step) + ' ' + unitName(goal, amount + step));
+      }}
+      style={[center, { minWidth: 44, backgroundColor: ink + '16', borderRadius: 12, paddingHorizontal: 9 }]}>
+      <Label weight="bold" size={14} color={ink}>{calendar ? 'Log ' : '+'}{step} {unitName(goal, step)}</Label>
     </Button>
   );
   const canUndo = shift.canUndo(m);
@@ -270,16 +280,7 @@ export function QuickLog({
             </Button>
           ) : (
             <>
-              {step > 0 && (
-                <Button accessibilityLabel={'Add ' + step + ' ' + unitName(goal, step) + ' to ' + m.habit}
-                  onPress={() => {
-                    shift.logAmount(m, shift.day, amount + step);
-                    confirmChange(m.habit + ' · ' + (amount + step) + ' ' + unitName(goal, amount + step));
-                  }}
-                  style={[center, { minWidth: 44, backgroundColor: ink + '16', borderRadius: 12, paddingHorizontal: 9 }]}>
-                  <Label weight="bold" size={14} color={ink}>+{step} {unitName(goal, step)}</Label>
-                </Button>
-              )}
+              {!calendar && increment}
               {options}
             </>
           )}
@@ -380,6 +381,7 @@ export function QuickLog({
             borderColor: divider,
           }}
         >
+          {calendar && increment}
           {calendar && children}
           {roster && jail && !names && m.stage !== 'Jailbreak' && (
             <Label size={13} color={colors.muted}>Case status · {m.stage}</Label>

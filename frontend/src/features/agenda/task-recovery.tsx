@@ -20,7 +20,7 @@ export function TaskRecovery({ archived = false, edit, notify }: Props) {
   const [open, expand] = useState(false);
   const items = recoveryItems(planner.routines, journal, day, archived);
   if (!items.length) return null;
-  const heading = archived ? 'Archive' : 'Unfinished tasks';
+  const heading = archived ? 'Archive' : 'Unfinished items';
   return (
     <View style={s.card}>
       <Pressable

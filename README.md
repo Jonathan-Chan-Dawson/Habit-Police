@@ -18,9 +18,9 @@ We built Habit Police for the moment after a plan falls apart. Giving oversleepi
 
 [Run this version locally](#run-locally). Tap the date by Bean to open today’s checklist. Choose **Month** to browse dates. Tap **Habit Police** to go home.
 
-1. Choose **Add**, then enter a name or choose an existing habit. **Build a habit** is selected by default. Choose **Cut back** to track a habit you want to reduce. Open the schedule for specific days, goals or a reminder. A task can have checklist steps, a repeating schedule and a reminder. Allow notifications on each device.
-2. Pick a day to see its habits, tasks and missions. Open a mission to use its usual checklist and timer. For a goal measured in minutes, expand the row and tap **Start … min timer**. It uses the same timer controls. Review the elapsed time before logging it.
-3. Open **Progress** for the last 7, 30 or 365 days. Tap an entry to see its date in Calendar.
+1. Tap **Add to today** on an empty day, or **Add** above an existing list. Enter a name, choose **Every day** or **Just once**, and tap **Add to list**. You can also choose a habit you already track.
+2. Expand **Options** for individual days, reminders, goals or checklist steps. Use **I want to cut back** for a habit you want to reduce. The calendar shows your scheduled items first, followed by anything you can do anytime. Unscheduled missions stay in Dispatch until you start them.
+3. Tap a circle to check something off. Expand a minutes goal to log time or start the timer. Choose **View progress** to review the last 7, 30 or 365 days. Use the settings icon to manage your list.
 
 Choose **Detective** or **Minimal** in the menu. Both use the same progress. In Settings you can customize Minimal’s artwork, character names and colors, or turn on **Proactive coaching** for one daily suggestion in either mode.
 

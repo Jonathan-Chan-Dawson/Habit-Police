@@ -183,6 +183,7 @@ export function Screen({
   area = 'hq',
   back = false,
   onBack,
+  headerAction,
   scrollRef,
   offline,
   backdrop,
@@ -194,6 +195,7 @@ export function Screen({
   area?: Area;
   back?: boolean;
   onBack?: () => void;
+  headerAction?: ReactNode;
   backdrop?: ReactNode;
   offline?: ReactNode;
   // Stays in place below the scrolling content.
@@ -207,7 +209,7 @@ export function Screen({
   const { width, fontScale } = useWindowDimensions();
   // Static web previews have no viewport yet. Keep the loading header identical on first paint.
   const showLabel =
-    !!data &&
+    !headerAction && !!data &&
     Math.min(width, column.maxWidth) >=
       (title.length > 12 ? 450 : missionCount ? 410 : 384) * Math.max(1, fontScale) &&
     missionCount < 100;
@@ -269,7 +271,7 @@ export function Screen({
           >
             {title}
           </Label>
-          <Button
+          {headerAction ?? <Button
             style={[
               center,
               row,
@@ -311,7 +313,7 @@ export function Screen({
                 </Label>
               </View>
             )}
-          </Button>
+          </Button>}
         </View>
         <ScrollView
           ref={scrollRef}

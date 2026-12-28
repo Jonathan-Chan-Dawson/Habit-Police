@@ -14,7 +14,7 @@ export const field = {
   paddingHorizontal: 11,
 };
 
-export function GoalEditor({ value, change }: { value: Goal; change: (goal: Goal) => void }) {
+export function GoalEditor({ value, change, allowWeekly = true }: { value: Goal; allowWeekly?: boolean; change: (goal: Goal) => void }) {
   const [more, expand] = useState(value.unit !== 'Check' || !!value.weekly);
   const { unit, weekly } = value;
   const valid = goalSchema.safeParse(value).success;
@@ -106,7 +106,7 @@ export function GoalEditor({ value, change }: { value: Goal; change: (goal: Goal
               </Label>
             </>
           )}
-          <Button
+          {allowWeekly && <Button
             accessibilityRole="switch"
             accessibilityState={{ checked: !!weekly }}
             onPress={() => change({ ...value, weekly: weekly ? 0 : 3 })}
@@ -116,7 +116,7 @@ export function GoalEditor({ value, change }: { value: Goal; change: (goal: Goal
               Flexible days per week
             </Label>
             <Label color={colors.blue}>{weekly ? 'On' : 'Off'}</Label>
-          </Button>
+          </Button>}
           {!!weekly && (
             <View style={[row, { gap: 4, flexWrap: 'wrap' }]}>
               {[1, 2, 3, 4, 5, 6, 7].map((n) => (

@@ -1,7 +1,8 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { ScrollView } from 'react-native';
-import { Screen } from '@/components/ui';
+import { ScrollView, View } from 'react-native';
+import { Icon } from '@/components/art/symbols';
+import { Button, Screen, center } from '@/components/ui';
 import { ShiftBoard, type ShiftView } from '@/features/agenda/calendar-screen';
 
 export default function CalendarScreen() {
@@ -18,7 +19,12 @@ export default function CalendarScreen() {
   const calendar = <ShiftBoard tab={tab} setTab={show}
     toTop={() => scroll.current?.scrollTo({ y: 0, animated: false })} />;
   return (
-    <Screen title="Habit Police" back onBack={home ? undefined : () => show(lastView)} scrollRef={scroll} offline={calendar}>
+    <Screen title="Habit Police" back headerAction={home ? (
+      <Button accessibilityLabel="Manage calendar" style={[center, { width: 44 }]} onPress={() => show('Routines')}>
+        <Icon name="settings" size={22} />
+      </Button>
+    ) : <View style={{ width: 44 }} />
+    } onBack={home ? undefined : () => show(lastView)} scrollRef={scroll} offline={calendar}>
       {calendar}
     </Screen>
   );

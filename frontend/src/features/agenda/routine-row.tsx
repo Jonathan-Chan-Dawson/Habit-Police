@@ -22,8 +22,9 @@ export function SmallAction({ label, action, name, primary = false }: {
   );
 }
 
-export function RoutineRow({ row, date, edit, log }: {
+export function RoutineRow({ row, time, date, edit, log }: {
   row: AgendaRow;
+  time: string;
   date: string;
   edit: (item: Routine) => void;
   log: (row: AgendaRow, amount: number, rest?: boolean, checked?: number[]) => void;
@@ -51,8 +52,8 @@ export function RoutineRow({ row, date, edit, log }: {
   const checked = entry?.checked ?? (done ? steps.map((_, i) => i) : []);
   const timed = planner.focus?.id === item.id && planner.focus.day === date;
   const info = [
-    !!steps.length && checked.length + ' of ' + steps.length + ' steps',
-    item.time || (binary && item.block !== 'Anytime' && item.block),
+    !!steps.length && checked.length + ' of ' + steps.length + (steps.length === 1 ? ' step' : ' steps'),
+    time || (item.block !== 'Anytime' && item.block),
     !habit && (filed ? 'Incident filed' : entry?.note ?? 'Check in'),
     habit && rest && 'Rest',
     habit && !binary && !rest && (future ? '' : amount + ' of ') + target + ' ' + unitName(goal, target),
@@ -61,7 +62,6 @@ export function RoutineRow({ row, date, edit, log }: {
   ].filter(Boolean).join(' · ');
   const details = [
     !member && !weekly && !item.once && schedule(item),
-    !binary && !item.time && item.block !== 'Anytime' && item.block,
     !rest && aim !== target && amount < aim && pace + ' goal ' + aim,
     !binary && label === 'Extra' && 'Stretch met',
     !binary && label === 'Done' && 'Target met',
@@ -102,10 +102,6 @@ export function RoutineRow({ row, date, edit, log }: {
             {!!info && <Text style={s.detail}>{info}</Text>}
           </View>
         </Pressable>
-        {canLog && !binary && !rest && next > 0 && (
-          <SmallAction label={'+' + next + ' ' + unitName(goal, next)} name={'Add ' + next + ' ' + unitName(goal, next) + ' to ' + title}
-            action={() => record(amount + next)} />
-        )}
         <Pressable accessibilityRole="button" accessibilityLabel={'Options for ' + title}
           accessibilityState={{ expanded: open }} onPress={toggle} style={s.more}>
           <Icon name={open ? 'up' : 'down'} color={muted} size={20} />
@@ -125,6 +121,11 @@ export function RoutineRow({ row, date, edit, log }: {
           {habit && filed && <Text style={s.detail}>Journal edits leave your filed practice unchanged.</Text>}
           {canLog && !binary && (
             <View style={s.buttons}>
+              {!editing && !rest && next > 0 && (
+                <SmallAction primary label={'Log ' + next + ' ' + unitName(goal, next)}
+                  name={'Add ' + next + ' ' + unitName(goal, next) + ' to ' + title}
+                  action={() => record(amount + next)} />
+              )}
               {!editing && !member && unit === 'Minutes' && today && <FocusButton row={row} />}
               <SmallAction label={editing ? 'Cancel' : 'Edit total'} action={() => { setValue(String(amount)); setEditing(!editing); }} />
             </View>
@@ -153,7 +154,7 @@ export function RoutineRow({ row, date, edit, log }: {
               </>
             )}
             {!member && !item.archived && date >= shift.day && (
-              <SmallAction label={item.once ? 'Edit task' : 'Edit routine'} action={() => edit(item)} />
+              <SmallAction label="Edit item" action={() => edit(item)} />
             )}
           </View>
           {member && <SmallAction label={'Open ' + (appearance.names ? member.name : member.habit)} action={() => router.push({ pathname: '/character', params: { id: member.id } })} />}
@@ -176,7 +177,7 @@ export function FocusButton({ row: { item, entry } }: { row: AgendaRow }) {
   }
   const label = existing ? 'View timer' : 'Start ' + minutes + ' min timer';
   return (
-    <SmallAction label={label} primary
+    <SmallAction label={label}
         name={existing ? 'View timer for ' + existing.title : 'Start focus for ' + item.title}
         action={() => {
           if (existing) return openMission(existing.id);

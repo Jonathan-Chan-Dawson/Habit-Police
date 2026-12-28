@@ -1,6 +1,8 @@
 import { normalizeTime } from '../agenda/reminders';
+import { StepList } from '../missions/mission-editor';
+import { newKey } from '@/services/connected';
 import { firstScheduled } from '../agenda/routines';
-import { basic, goalSchema } from '../agenda/model';
+import { basic, goalSchema, unitName } from '../agenda/model';
 import { GoalEditor } from '../agenda/goal-editor';
 import { habits, HabitBadge } from './habits';
 import { Icon } from '@/components/art/symbols';
@@ -71,7 +73,7 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
   const [kind, setKind] = useState(initialKind);
   const [goal, setGoal] = useState(basic);
   const jail = kind === 'jail';
-  const { cue, motion, roster, connected, cases, createCharacter, busy, uncertain, shift, pins, planner: { reminders }, appearance } =
+  const { cue, motion, roster, connected, cases, createCharacter, busy, uncertain, shift, pins, planner: { reminders, save: saveItem }, appearance } =
     useSession();
   const { minimal, names, portraits } = appearance;
   const faces: Face[] = connected
@@ -85,6 +87,11 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
   const [customize, expand] = useState(false);
   const [days, select] = useState<number[]>([]);
   const [all, showAll] = useState(false);
+  const [once, setOnce] = useState(false);
+  const [steps, setSteps] = useState<string[]>([]);
+  const checklist = steps.map(text => text.trim()).filter(Boolean);
+  const personal = once || !!checklist.length;
+  const target = once ? { ...goal, weekly: 0 } : goal;
   const [browse, setBrowse] = useState(false);
   const [customFace, setCustomFace] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -101,13 +108,13 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
   const [name, setName] = useState('');
   const [portrait, setFace] = useState<Face>();
   const face = portrait ?? faces[0];
-  const duplicate = roster.find(
+  const duplicate = personal ? undefined : roster.find(
     (member) => member.kind === kind && member.habit.toLowerCase() === habit.trim().toLowerCase(),
   );
-  const available = start ? roster.filter(m => m.kind === kind && !m.archived && !pins.includes(m.id)
+  const available = start && !once && !steps.length ? roster.filter(m => !m.archived && !pins.includes(m.id)
     && m.habit.toLowerCase().includes(habit.trim().toLowerCase())) : [];
   const reuse = duplicate && available.includes(duplicate);
-  const ready = validTime && goalSchema.safeParse(goal).success && (!duplicate || reuse) && /[\p{L}\p{N}]/u.test(habit);
+  const ready = (!steps.length || !!checklist.length) && validTime && goalSchema.safeParse(target).success && (!duplicate || reuse) && /[\p{L}\p{N}]/u.test(habit);
 
   async function suggest() {
     if (!ready || blocked || !cases?.suggestCharacter) return;
@@ -128,9 +135,14 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
       think(false);
     }
   }
-  function choose(title: string, nextKind = kind) {
-    const switching = nextKind !== kind;
-    if (switching) {
+  function choose(title: string, nextKind = kind, single = once) {
+    const exact = start && !single && !steps.length
+      ? roster.filter(m => !m.archived && m.habit.toLowerCase() === title.trim().toLowerCase())
+      : [];
+    if (nextKind === kind && (title !== habit || once) && exact.length === 1) {
+      nextKind = exact[0].kind;
+    }
+    if (nextKind !== kind) {
       setKind(nextKind);
       setName('');
       setFace(undefined);
@@ -138,15 +150,15 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
       setGoal(basic);
       expand(false);
       setBrowse(false);
-      showAll(false);
     }
-    const match = start && roster.find(m => m.kind === nextKind && !m.archived && !pins.includes(m.id) && m.habit.toLowerCase() === title.trim().toLowerCase());
+    const match = exact.find(m => m.kind === nextKind && !pins.includes(m.id));
     if (match !== duplicate && (match || reuse)) {
       setGoal(match ? shift.goal(match.id) : basic);
       select(match ? shift.weekdays[match.id] ?? [] : []);
       setTime(match ? reminders.times['habit:' + match.id] ?? '' : '');
     }
     setHabit(title);
+    showAll(false);
     fail('');
   }
   async function save() {
@@ -160,7 +172,17 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
         fail('Alerts are off. Allow notifications or clear the reminder to continue.');
         return;
       }
-      const selectedDays = goal.weekly ? [] : days;
+      const selectedDays = once || goal.weekly ? [] : days;
+      if (personal) {
+        saveItem({
+          id: 'routine-' + newKey(), title: habit.trim(), start: date, once,
+          days: selectedDays, goal: target, block: 'Anytime', time: reminder,
+          reminder: !!reminder, steps: checklist.length ? checklist : undefined,
+        });
+        cue('watch');
+        onAdded(habit.trim(), firstScheduled({ start: date, days: selectedDays }));
+        return;
+      }
       let id: string | undefined;
       if (duplicate && reuse) {
         id = duplicate.id;
@@ -185,57 +207,89 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
     }
   }
 
+  const suggestions = available.slice(0, all ? available.length : 3).map(m => (
+    <Button key={m.id} accessibilityLabel={'Use existing habit ' + m.habit}
+      disabled={blocked} onPress={() => choose(m.habit, m.kind)}
+      style={[row, { gap: 8, paddingHorizontal: 10, borderRadius: 12, backgroundColor: '#ffffff09' }]}>
+      <Label size={15} weight="bold" style={{ flex: 1 }}>{m.habit}</Label>
+      <Label size={13} color={palette[m.kind].accent}>{m.kind === 'jail' ? 'Cut back' : 'Build'}</Label>
+    </Button>
+  ));
   const frequency = goal.weekly ? goal.weekly + ' days a week'
     : !days.length || days.length === 7 ? 'Every day'
     : days.slice().sort((a, b) => a - b).map(i => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i]).join(', ');
+  const summary = [!once && frequency !== 'Every day' && frequency, reminder,
+    target.unit !== 'Check' && target.target + ' ' + unitName(target, target.target),
+    !!checklist.length && checklist.length + (checklist.length === 1 ? ' step' : ' steps'),
+    jail && start && 'Cut back'].filter(Boolean).join(' · ');
   return (
-    <>
-    {start && (
-      <View style={[row, { gap: 5, backgroundColor: colors.ink, padding: 4, borderRadius: 15 }]}>
-        {(['academy', 'jail'] as const).map(k => (
-          <Button key={k} disabled={blocked} accessibilityState={{ selected: k === kind }}
-            onPress={() => choose(habit, k)}
-            style={[center, { flex: 1, backgroundColor: k === kind ? theme.panel : 'transparent', borderRadius: 12 }]}>
-            <Label size={15} weight="bold" color={k === kind ? theme.accent : colors.muted}>
-              {k === 'academy' ? 'Build a habit' : 'Cut back'}
-            </Label>
-          </Button>
-        ))}
-      </View>
-    )}
-    <View style={{ padding: 14, gap: 9, borderRadius: 18, backgroundColor: theme.panel }}>
+    <View style={{ padding: 14, gap: 10, borderRadius: 18, backgroundColor: start ? '#1d2e46' : theme.panel }}>
       {!start && <Label size={20} weight="heavy">{jail ? 'Habit to reduce' : 'Habit to build'}</Label>}
-      <TextInput accessibilityLabel="Habit" value={habit} onChangeText={choose} editable={!blocked}
-        placeholder={jail ? 'Habit name, e.g. Late scrolling' : 'Habit name, e.g. Morning walk'}
+      <TextInput accessibilityLabel={start ? 'Name' : 'Habit'} value={habit} onChangeText={value => choose(value)} editable={!blocked}
+        placeholder={start ? 'What do you want to do?' : jail ? 'Habit to reduce' : 'Habit to build'}
         placeholderTextColor={colors.muted} maxLength={40} returnKeyType="done" style={input} />
-      {!!available.length && !duplicate && (
-        <View style={{ flexDirection: 'row', flexWrap: all ? 'wrap' : 'nowrap', gap: 6 }}>
-          {available.slice(0, all ? available.length : 2).map(m => (
-            <Button key={m.id} accessibilityLabel={'Use existing habit ' + m.habit}
-              disabled={blocked} onPress={() => choose(m.habit)} style={[center, { flexShrink: 1, backgroundColor: '#ffffff0e', paddingHorizontal: 10, borderRadius: 12 }]}>
-              <Label numberOfLines={all ? undefined : 1} size={14} color={theme.accent} weight="bold">{m.habit}</Label>
-            </Button>
-          ))}
-          {available.length > 2 && <Button accessibilityState={{ expanded: all }} onPress={() => showAll(!all)} style={{ paddingHorizontal: 6 }}>
-            <Label size={14} color={colors.blue}>{all ? 'Less' : 'All ' + available.length}</Label>
-          </Button>}
+      {start && (
+        <View style={[row, { gap: 4, padding: 4, borderRadius: 14, backgroundColor: colors.ink }]}>
+          {[false, true].map(single => {
+            const active = single === once;
+            return (
+              <Button key={String(single)} disabled={blocked} accessibilityState={{ selected: active }}
+                onPress={() => {
+                  if (active) return;
+                  setOnce(single);
+                  choose(habit, single ? 'academy' : kind, single);
+                }}
+                style={[center, { flex: 1, backgroundColor: active ? '#254545' : 'transparent', borderRadius: 11 }]}>
+                <Label weight="bold" size={15} color={active ? palette.academy.accent : colors.muted}>
+                  {single ? 'Just once' : days.length && days.length < 7 || goal.weekly ? 'Repeating' : 'Every day'}
+                </Label>
+              </Button>
+            );
+          })}
+        </View>
+      )}
+      {!!available.length && !duplicate && !!habit.trim() && (
+        <View style={{ gap: 4 }}>
+          <Label size={13} color={colors.muted}>Your habits</Label>
+          {suggestions}
         </View>
       )}
       {duplicate && <Label size={14} color={reuse ? theme.accent : colors.gold}>
-        {duplicate.archived ? 'Archived. Restore from Manage.' : reuse ? 'Already in your roster. Your progress stays with it.'
+        {duplicate.archived ? 'Archived. Restore from Manage.' : reuse ? 'Using your existing habit.'
           : pins.includes(duplicate.id) ? 'This habit is already on your calendar.' : 'Already in your roster. Add it from Calendar.'}
       </Label>}
-      <Button accessibilityState={{ expanded: schedule }} accessibilityLabel={'Schedule and goal, ' + frequency}
-        onPress={() => showSchedule(!schedule || !validTime)} style={[row, { paddingHorizontal: 4 }]}>
+      <Button accessibilityState={{ expanded: schedule }} accessibilityLabel={start ? 'Options' : 'Schedule and goal, ' + frequency}
+        onPress={() => showSchedule(!schedule || !validTime || !goalSchema.safeParse(target).success || (!!steps.length && !checklist.length))} style={[row, { paddingHorizontal: 4 }]}>
         <Icon name="calendar" color={theme.accent} size={19} />
-        <Label weight="bold" size={15} style={{ flex: 1 }}>{frequency}{reminder ? ' · ' + reminder : ''}</Label>
-        <Label weight="bold" size={13} color={theme.accent}>{schedule ? 'Done' : jail ? 'Schedule' : 'Schedule & goal'}</Label>
+        <Label weight="bold" size={15} style={{ flex: 1 }}>
+          {start ? summary || 'Options' : frequency + (reminder ? ' · ' + reminder : '')}
+        </Label>
+        <Label weight="bold" style={{ maxWidth: '60%' }} size={13} color={colors.blue}>
+          {schedule ? 'Done' : start ? summary ? 'Edit' : once ? 'Steps, reminder' : 'Days, reminder & more' : jail ? 'Schedule' : 'Schedule & goal'}
+        </Label>
         <Icon name={schedule ? 'up' : 'down'} size={14} color={theme.accent} />
       </Button>
       {schedule && (
         <>
-          {!goal.weekly && <DayPicker days={days} select={select} />}
-          {!jail && <GoalEditor value={goal} change={setGoal} />}
+          {start && !once && !steps.length && !reuse && (
+            <Button accessibilityRole="switch" accessibilityState={{ checked: jail }} onPress={() => choose(habit, jail ? 'academy' : 'jail')} style={row}>
+              <Label weight="bold" size={14} style={{ flex: 1 }}>I want to cut back</Label>
+              <Label color={jail ? theme.accent : colors.muted}>{jail ? 'On' : 'Off'}</Label>
+            </Button>
+          )}
+          {!once && !goal.weekly && <DayPicker days={days} select={select} />}
+          {!jail && !steps.length && <GoalEditor value={target} change={setGoal} allowWeekly={!once} />}
+          {start && !jail && !reuse && goal.unit === 'Check' && (steps.length ? (
+            <>
+              <StepList items={steps.map(text => ({ text, done: false }))} change={items => setSteps(items.map(item => item.text))} />
+              {!checklist.length && <Label size={13} color={colors.muted}>Enter a step or remove the empty row.</Label>}
+            </>
+          ) : (
+            <Button onPress={() => setSteps([''])} style={row}>
+              <Icon name="plus" color={colors.blue} size={17} />
+              <Label weight="bold" size={14} color={colors.blue}>Add steps</Label>
+            </Button>
+          ))}
           <View style={row}>
             <Label size={14} weight="bold" style={{ flex: 1 }}>Reminder (optional)</Label>
             <TextInput accessibilityLabel="Reminder time, 24-hour clock" value={time} onChangeText={v => { setTime(v); fail(''); }}
@@ -246,7 +300,7 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
           {validTime && !!reminder && !reminders.enabled && <Label size={13} color={colors.muted}>Saving will ask for notification permission.</Label>}
         </>
       )}
-      {!connected && <Label size={13} color={colors.muted}>Demo habits last for this session.</Label>}
+      {!connected && !personal && <Label size={13} color={colors.muted}>Demo habits last for this session.</Label>}
       {!!error && <Label accessibilityRole="alert" color={colors.gold}>{error}</Label>}
       <View style={[row, { gap: 8 }]}>
         {cancel && <Button disabled={blocked} onPress={cancel} style={{ paddingHorizontal: 9 }}>
@@ -256,12 +310,21 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
           flex: 1, backgroundColor: ready && !blocked ? theme.accent : '#ffffff12', borderRadius: 13,
         }]}>
           <Label weight="heavy" color={ready && !blocked ? colors.ink : colors.muted}>
-            {saving ? 'Saving…' : reuse ? 'Add to calendar' : 'Add habit'}
+            {saving ? 'Saving…' : start ? 'Add to list' : 'Add habit'}
           </Label>
         </Button>
       </View>
-      {!reuse && <>
-        {(!start || !available.length) && (!habit.trim() || browse) && !duplicate && <>
+      {!!available.length && !habit.trim() && (
+        <View style={{ gap: 4 }}>
+          <Button onPress={() => showAll(!all)} accessibilityState={{ expanded: all }} style={[row, center]}>
+            <Label size={14} weight="bold" color={colors.blue}>{all ? 'Hide habits' : 'Choose from my habits'}</Label>
+            <Icon name={all ? 'up' : 'down'} size={14} color={colors.blue} />
+          </Button>
+          {all && suggestions}
+        </View>
+      )}
+      {!reuse && !start && <>
+        {!start && (!habit.trim() || browse) && !duplicate && <>
           <Button
             style={[row, { justifyContent: 'space-between' }]}
             onPress={() => setBrowse(!browse)}
@@ -374,7 +437,6 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
         )}
       </>}
     </View>
-    </>
   );
 }
 

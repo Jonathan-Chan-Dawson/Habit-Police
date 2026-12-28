@@ -10,10 +10,9 @@ import { useAccess } from '../auth/gate';
 import { router } from 'expo-router';
 import { AmountSheet } from './measure';
 import { useSession } from '../session';
-import { newKey } from '@/services/connected';
 import { focusMission, focusSummary, type Focus } from './focus';
 import { RoutineCalendar } from './routine-calendar';
-import { RoutineEditor, templates } from './routine-editor';
+import { RoutineEditor } from './routine-editor';
 import { ReminderButton } from './reminder-button';
 import { RoutineReview } from './routine-review';
 import { CoachHint } from './coach-hint';
@@ -59,8 +58,7 @@ export function ShiftBoard({ tab, setTab, toTop }: {
   const { leaveDemo } = useAccess();
   const { sunday, viewMode, coachHiddenOn } = preferences;
   const [selection, select] = useState<string>();
-  const [showPace, setShowPace] = useState(false);
-  const [editor, setEditor] = useState<{ initial?: Routine }>();
+  const [editor, setEditor] = useState<Routine>();
   const [notice, setNotice] = useState<{ text: string; undo?: { row: AgendaRow; date: string; amount: number; rest: boolean } }>();
   const date = selection ?? day;
   const month = tab === 'Month';
@@ -70,11 +68,14 @@ export function ShiftBoard({ tab, setTab, toTop }: {
   const rows = rowsOn(date);
   const assignments = assignmentsOn(missions, date, day);
   const list = dailyList(rows, assignments, reminders.times);
+  const split = list.findIndex(part => part.order === '24:00');
+  const groups = split > 0
+    ? [{ label: 'Scheduled', items: list.slice(0, split) }, { label: 'Anytime', items: list.slice(split) }]
+    : [{ label: '', items: list }];
   const { total, done, rest } = dayStats(rows, assignments);
   const active = activeRoutines(routines, day);
-  const hasPace = shift.pace !== 'Regular' || rows.some(({ item }) => item.goal.minimum || item.goal.stretch);
+  const hasPace = tab === 'Routines' && (shift.pace !== 'Regular' || rowsOn(day).some(({ item }) => item.goal.minimum || item.goal.stretch));
   const changeTab = (next: ShiftView) => {
-    setShowPace(false);
     setNotice(undefined);
     setTab(next);
   };
@@ -94,11 +95,11 @@ export function ShiftBoard({ tab, setTab, toTop }: {
   }
   function edit(item: Routine) {
     if (focus?.id === item.id) {
-      setNotice({ text: 'Finish or discard your focus session before editing this routine.' });
+      setNotice({ text: 'Finish or discard the timer before editing this item.' });
       toTop();
       return;
     }
-    setEditor({ initial: routines[item.id].at(-1) });
+    setEditor(routines[item.id].at(-1));
   }
   function log(row: AgendaRow, amount: number, asRest = false, checked?: number[]) {
     const { item, member } = row;
@@ -165,9 +166,9 @@ export function ShiftBoard({ tab, setTab, toTop }: {
             </Button>
           </>
         ) : (
-          <Text style={[s.title, { flex: 1, paddingVertical: 8 }]}>{tab === 'Add' ? 'Add to ' + (date === day ? 'today' : selected.toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' })) : tab === 'Review' ? 'Progress' : 'Manage'}</Text>
+          <Text style={[s.title, { flex: 1, paddingVertical: 8 }]}>{tab === 'Add' ? 'Add to ' + (date === day ? 'today' : selected.toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' })) : tab === 'Review' ? 'Progress' : 'Manage calendar'}</Text>
         )}
-        {hydrated && (home || tab === 'Routines') && date >= day && (
+        {hydrated && home && total > 0 && date >= day && (
           <Button accessibilityLabel="Add to calendar" onPress={() => changeTab('Add')}
             style={[horizontal, center, { backgroundColor: colors.gold, borderRadius: 15, paddingHorizontal: 12, gap: 4 }]}>
             <Icon name="plus" color={colors.ink} size={16} />
@@ -194,24 +195,28 @@ export function ShiftBoard({ tab, setTab, toTop }: {
               onSelect={next => { select(next === day ? undefined : next); setNotice(undefined); }}
               onPick={month ? openDate : undefined} stats={d => dayStats(rowsOn(d), assignmentsOn(missions, d, day))} />
           )}
-          {home && date === day && focus && <CalendarTimer focus={focus} day={day} />}
+          {home && date === day && focus && focus.day === day && <CalendarTimer focus={focus} day={day} />}
           {tab === 'Add' ? (
-            <>
-              {!error && <HabitForm kind="academy" start={date} onAdded={added} />}
-              <Button accessibilityLabel="Add a task" style={[s.card, s.option]} onPress={() => setEditor({})}>
-                <Icon name="missions" color={colors.blue} size={22} />
-                <View style={s.flex}>
-                  <Text style={s.name}>Add a task or checklist</Text>
-                  <Text style={s.sub}>One task, with optional steps</Text>
-                </View>
-                <Icon name="right" color={colors.blue} size={16} />
-              </Button>
-              <Templates day={date} add={save} />
-            </>
+            <HabitForm kind="academy" start={date} onAdded={added} />
           ) : tab === 'Review' ? (
             <RoutineReview openDate={openDate} />
           ) : tab === 'Routines' ? (
             <>
+              {hasPace && (
+                <View style={s.group}>
+                  <Text style={s.name}>Today’s goals</Text>
+                  <View style={s.heading}>
+                    {paces.map(pace => (
+                      <Pressable key={pace} accessibilityRole="button" accessibilityState={{ selected: pace === shift.pace }}
+                        style={[s.mode, s.pace, pace === shift.pace && s.on]} onPress={() => shift.setPace(pace)}>
+                        <Text style={[s.modeText, pace === shift.pace && { color: surface }]}>{pace}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+                  <Text style={s.sub}>Light uses your minimum. Stretch uses your higher goal when available. Resets tomorrow.</Text>
+                </View>
+              )}
+              {!!(active.length || pinned.length) && <Text style={s.name}>On your list</Text>}
               {!!pinned.length && (
                 <View style={s.card}>
                   {pinned.map((m, i) => (
@@ -222,8 +227,11 @@ export function ShiftBoard({ tab, setTab, toTop }: {
                         {shift.starts[m.id] > day && <Text style={s.sub}>Starts {dayLabel(shift.starts[m.id])}</Text>}
                       </View>
                       <ReminderButton member={m} />
-                      <SmallAction label="Unpin" name={'Unpin ' + m.habit}
-                        action={() => setPins(old => old.filter(id => id !== m.id))} />
+                      <SmallAction label="Remove" name={'Remove ' + m.habit + ' from calendar'}
+                        action={() => {
+                          setPins(old => old.filter(id => id !== m.id));
+                          confirmChange(m.habit + ' removed from calendar');
+                        }} />
                     </View>
                   ))}
                 </View>
@@ -254,7 +262,7 @@ export function ShiftBoard({ tab, setTab, toTop }: {
                   })}
                 </View>
               )}
-              <Text style={s.sub}>Routine changes apply from today. Earlier check-ins stay on your calendar.</Text>
+              {!!active.length && <Text style={s.sub}>Changes apply from today. Earlier check-ins stay on your calendar.</Text>}
               <TaskRecovery archived edit={edit} notify={notify} />
               <View style={s.heading}>
                 <Text style={s.groupLabel}>Week starts on</Text>
@@ -267,8 +275,8 @@ export function ShiftBoard({ tab, setTab, toTop }: {
                     action={() => reminders.toggle(!reminders.enabled)} />
                 </View>
                 <Text style={s.sub}>{reminders.problem || (Platform.OS === 'web'
-                  ? 'Use the bell on a habit or mission, or set a time on a task. Keep this tab open for alerts.'
-                  : 'Use the bell for habits and missions, or choose a time on a task. Times follow this device.')}</Text>
+                  ? 'Set a reminder in Options when adding an item. Keep this tab open for alerts.'
+                  : 'Set a reminder in Options when adding an item. Times follow this device.')}</Text>
                 <View style={s.heading}>
                   <Text style={[s.groupLabel, { flex: 1 }]}>Cloud backup · {cloud.status}</Text>
                   {cloud.available && <SmallAction label="Sync now" action={() => cloud.sync()} />}
@@ -298,98 +306,92 @@ export function ShiftBoard({ tab, setTab, toTop }: {
                     <View style={s.track}><View style={[s.progress, { width: `${100 * done / (total - rest)}%` }]} /></View>
                   )}
                 </View>
-                {date === day && hasPace && (
-                  <Pressable accessibilityRole="button" accessibilityLabel={'Daily goals, ' + shift.pace}
-                    accessibilityState={{ expanded: showPace }} onPress={() => setShowPace(!showPace)} style={s.mode}>
-                    <View style={[horizontal, { gap: 4 }]}>
-                      <Text style={s.modeText}>{shift.pace === 'Regular' ? 'Goals' : shift.pace + ' goals'}</Text>
-                      <Icon name={showPace ? 'up' : 'down'} color={accent} size={15} />
-                    </View>
-                  </Pressable>
-                )}
               </View>
-              {date === day && showPace && hasPace && (
-                <View style={s.group}>
-                  <View style={s.heading}>
-                    {paces.map(pace => (
-                      <Pressable key={pace} accessibilityRole="button" accessibilityState={{ selected: pace === shift.pace }}
-                        style={[s.mode, s.pace, pace === shift.pace && s.on]}
-                        onPress={() => { shift.setPace(pace); setShowPace(false); }}>
-                        <Text style={[s.modeText, pace === shift.pace && { color: surface }]}>{pace}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                  <Text style={s.sub}>For today only, Light uses your minimum and Stretch uses your higher goal when available.</Text>
-                </View>
-              )}
               {date === day && (preferences.coaching ?? viewMode === 'Coach') && coachHiddenOn !== day && !focus && (
                 <CoachHint openDate={openDate} dismiss={() => prefer({ coachHiddenOn: day })} />
               )}
-              <View style={s.card}>
-                {list.map((part, i) => {
-                  if ('mission' in part) {
-                    const m = part.mission;
-                    const status = !m.active ? 'Finished' : m.pausedAt || m.local?.pausedAt ? 'Paused' : m.startedAt ? 'In progress' : '';
-                    return (
-                      <View key={'mission:' + m.id} style={[horizontal, { paddingHorizontal: 14 }, !!i && s.divider]}>
-                        <Button onPress={() => openMission(m.id)} style={[horizontal, s.flex, { gap: 12, paddingVertical: 10 }]}>
-                          <Icon name={m.active ? 'target' : 'check'} color={m.active ? colors.gold : accent} size={22} />
-                          <View style={s.flex}>
-                            <Text style={s.name}>{m.title}</Text>
-                            <Text style={s.sub}>{[part.time, 'Mission', status, m.minutes ? m.minutes + ' min' : ''].filter(Boolean).join(' · ')}</Text>
+              {groups.map(group => (
+                <View key={group.label} style={s.group}>
+                  {!!group.label && <Text style={s.label}>{group.label}</Text>}
+                  <View style={s.card}>
+                    {group.items.map((part, i) => {
+                      if ('mission' in part) {
+                        const m = part.mission;
+                        const status = !m.active ? 'Finished' : m.pausedAt || m.local?.pausedAt ? 'Paused' : m.startedAt ? 'In progress' : '';
+                        return (
+                          <View key={'mission:' + m.id} style={[horizontal, { paddingHorizontal: 14 }, !!i && s.divider]}>
+                            <Button onPress={() => openMission(m.id)} style={[horizontal, s.flex, { gap: 12, paddingVertical: 10 }]}>
+                              <Icon name={m.active ? 'target' : 'check'} color={m.active ? colors.gold : accent} size={22} />
+                              <View style={s.flex}>
+                                <Text style={s.name}>{m.title}</Text>
+                                <Text style={s.sub}>{[part.time, 'Mission', status, m.minutes ? m.minutes + ' min' : ''].filter(Boolean).join(' · ')}</Text>
+                              </View>
+                              <Icon name="right" color={colors.muted} size={14} />
+                            </Button>
+                            <ReminderButton mission={m} />
                           </View>
-                          <Icon name="right" color={colors.muted} size={14} />
-                        </Button>
-                        <ReminderButton mission={m} />
-                      </View>
-                    );
-                  }
-                  const { row } = part;
-                  const { member, item } = row;
-                  return (
-                    <View key={date + item.id} style={i ? s.divider : undefined}>
-                      {member && date === day && !member.archived ? (
-                        <QuickLog member={member} calendar>
-                          <View style={[horizontal, { flexWrap: 'wrap', gap: 8 }]}>
-                            <SmallAction label="Habit details" name={'Open ' + member.habit}
-                              action={() => router.push({ pathname: '/character', params: { id: member.id } })} />
-                            {item.goal.unit === 'Minutes' && <FocusButton row={row} />}
-                          </View>
-                        </QuickLog>
-                      ) : (
-                        <RoutineRow row={row} date={date} log={log} edit={edit} />
-                      )}
-                      {feedbackId === item.id && feedback}
-                    </View>
-                  );
-                })}
-              </View>
+                        );
+                      }
+                      const { row } = part;
+                      const { member, item } = row;
+                      return (
+                        <View key={date + item.id} style={i ? s.divider : undefined}>
+                          {member && date === day && !member.archived ? (
+                            <QuickLog member={member} calendar>
+                              <View style={[horizontal, { flexWrap: 'wrap', gap: 8 }]}>
+                                <SmallAction label="Habit details" name={'Open ' + member.habit}
+                                  action={() => router.push({ pathname: '/character', params: { id: member.id } })} />
+                                {item.goal.unit === 'Minutes' && <FocusButton row={row} />}
+                              </View>
+                            </QuickLog>
+                          ) : (
+                            <RoutineRow row={row} time={part.time} date={date} log={log} edit={edit} />
+                          )}
+                          {feedbackId === item.id && feedback}
+                        </View>
+                      );
+                    })}
+                  </View>
+                </View>
+              ))}
             </>
           ) : (
-            <View style={[s.card, s.empty]}>
-              <Text style={s.name}>{date < day ? 'No entries for this day' : active.length || pinned.length ? 'Nothing scheduled' : 'Add your first habit'}</Text>
-              {date >= day && <Text style={s.sub}>Tap + Add to plan a habit or task.</Text>}
+            <View style={[center, { gap: 12, paddingHorizontal: 18, paddingVertical: 32 }]}>
+              <View style={[center, { backgroundColor: surface, width: 58, height: 58, borderRadius: 29 }]}>
+                <Icon name="missions" color={accent} size={30} />
+              </View>
+              <Text style={s.title}>{date < day ? 'No entries for this day' : date === day ? 'Your list is clear' : 'Nothing planned yet'}</Text>
+              {date >= day && <>
+                <Text style={[s.sub, { textAlign: 'center' }]}>Add one thing to check off. You can repeat it on other days.</Text>
+                <Button accessibilityLabel="Add to calendar" onPress={() => changeTab('Add')}
+                  style={[horizontal, center, { backgroundColor: colors.gold, paddingHorizontal: 22, gap: 5, borderRadius: 14, marginTop: 6 }]}>
+                  <Icon name="plus" color={colors.ink} size={18} />
+                  <Text style={s.add}>{date === day ? 'Add to today' : 'Add to ' + selected.toLocaleDateString('en', { month: 'short', day: 'numeric' })}</Text>
+                </Button>
+              </>}
             </View>
           )}
           {home && date < day && onDuty.some(m => m.kind === 'academy' && !rows.some(row => row.item.id === m.id)) && (
             <PastEntry date={date} />
           )}
+          {home && date === day && focus && focus.day !== day && (
+            <View style={s.group}>
+              <Text style={s.label}>Earlier timer</Text>
+              <CalendarTimer focus={focus} day={day} />
+            </View>
+          )}
           {home && date === day && <TaskRecovery edit={edit} notify={notify} />}
         </>
       )}
-      {home && (
-        <View style={[horizontal, center, { gap: 16 }]}>
-          <Button onPress={() => { select(undefined); changeTab('Routines'); }} style={[horizontal, center, s.flex]}>
-            <Icon name="settings" color={colors.blue} size={16} />
-            <Text style={s.tool}>Manage</Text>
-          </Button>
+      {home && (!!total || !!Object.keys(journal.entries).length) && (
+        <View style={[horizontal, center]}>
           <Button onPress={() => changeTab('Review')} style={[horizontal, center, s.flex]}>
             <Icon name="calendar" color={colors.blue} size={16} />
-            <Text style={s.tool}>Progress</Text>
+            <Text style={s.tool}>View progress</Text>
           </Button>
         </View>
       )}
-      {editor && <RoutineEditor initial={editor.initial} day={date} today={day} sunday={sunday}
+      {editor && <RoutineEditor initial={editor} today={day} sunday={sunday}
         onClose={() => setEditor(undefined)} onSave={save} />}
     </View>
   );
@@ -407,34 +409,6 @@ function PastEntry({ date }: { date: string }) {
       <SmallAction label={open ? 'Cancel' : 'Log a missed practice'} action={() => toggle(!open)} />
       {open && (member ? <AmountSheet key={date} member={member} day={date} close={() => select(undefined)} />
         : missing.map(m => <SmallAction key={m.id} label={m.habit} action={() => select(m.id)} />))}
-    </View>
-  );
-}
-
-function Templates({ day, add }: { day: string; add: (item: Routine) => void }) {
-  const { planner } = useSession();
-  const [expanded, expand] = useState(false);
-  const choices = templates.filter(t => !activeRoutines(planner.routines, day).some(item => item.title === t.title));
-  if (!choices.length) return null;
-  return (
-    <View style={s.group}>
-      <Button style={[horizontal, center]} accessibilityState={{ expanded }} onPress={() => expand(!expanded)}>
-        <Text style={s.tool}>Routine templates</Text>
-        <Icon name={expanded ? 'up' : 'down'} color={colors.blue} size={14} />
-      </Button>
-      {expanded && <View style={s.card}>
-        {choices.map(({ title, detail, ...item }, i) => (
-          <Pressable accessibilityRole="button" accessibilityLabel={'Add ' + title + ', ' + detail}
-            key={title} style={({ pressed }) => [s.option, !!i && s.divider, pressed && s.pressed]}
-            onPress={() => add({ ...item, title, id: 'routine-' + newKey(), start: day, once: false, time: '' })}>
-            <View style={s.flex}>
-              <Text style={s.name}>{title}</Text>
-              <Text style={s.sub}>{detail}</Text>
-            </View>
-            <Text style={s.arrow}>+</Text>
-          </Pressable>
-        ))}
-      </View>}
     </View>
   );
 }

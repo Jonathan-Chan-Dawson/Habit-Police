@@ -269,17 +269,18 @@ test('weekly game pins hide after quota and reappear on the chosen week boundary
   assert.deepEqual(ids(agenda('2027-01-04', { journal })), ['walk']);
 });
 
-test('Calendar places each mission once and skips focus proxies and cancelled attempts', () => {
+test('Calendar leaves unscheduled missions in Dispatch and shows scheduled or started work once', () => {
   const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const due = (id, day) => ({ id, active: true, plan: { when: day + ' 12:00', zone } });
   const missions = [
     due('late', monday), due('next', wednesday), { id: 'open', active: true },
+    { id: 'started', active: true, startedAt: monday + 'T10:00:00Z' },
     { id: 'ran', active: false, finishedOn: monday },
     { id: 'focus:read', active: true }, { id: 'cancelled', active: false, finishedOn: monday, cancelled: true },
   ];
   const list = date => assignmentsOn(missions, date, tuesday);
   assert.deepEqual(list(monday).map(m => m.id), ['ran']);
-  assert.deepEqual(list(tuesday).map(m => m.id), ['late', 'open']);
+  assert.deepEqual(list(tuesday).map(m => m.id), ['late', 'started']);
   assert.deepEqual(list(wednesday).map(m => m.id), ['next']);
   assert.deepEqual(dayStats([], list(monday)), { done: 1, rest: 0, started: 0, total: 1 });
 });
