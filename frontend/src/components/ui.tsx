@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { type ReactNode, useId } from 'react';
+import { type ReactNode, type Ref, useId } from 'react';
 import { Image } from 'expo-image';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
 import {
@@ -42,7 +42,7 @@ export function Button({
   onPress,
   silent = false,
   ...props
-}: Omit<PressableProps, 'style'> & { style?: StyleProp<ViewStyle>; silent?: boolean }) {
+}: Omit<PressableProps, 'style'> & { ref?: Ref<React.ComponentRef<typeof View>>; style?: StyleProp<ViewStyle>; silent?: boolean }) {
   const { withClick } = useSession();
   return (
     <Pressable

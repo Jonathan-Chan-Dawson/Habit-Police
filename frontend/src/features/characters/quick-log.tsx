@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Icon } from '@/components/art/symbols';
 import { Animated, View } from 'react-native';
 import { Button, Label, ConfirmDialog, center, row } from '@/components/ui';
@@ -104,8 +104,15 @@ export function QuickLog({
     planner: { reminders },
   } = useSession();
   const reminderTime = reminders.times['habit:' + m.id];
+  const trigger = useRef<React.ComponentRef<typeof View>>(null);
   const more = habitMenu?.id === m.id;
-  const openMenu = () => setHabitMenu({ id: m.id, calendar, afterSave });
+  function openMenu() {
+    if (more) return setHabitMenu(undefined);
+    trigger.current?.measureInWindow((x, y, width, height) => {
+      if (!width || !height) return;
+      setHabitMenu({ id: m.id, calendar, afterSave, anchor: { right: x + width, top: y, bottom: y + height } });
+    });
+  }
   const [confirm, ask] = useState(false);
   const [award, announce] = useState<{ best: number; level: number; day: string }>();
   const [full, celebrate] = useState(false);
@@ -181,11 +188,11 @@ export function QuickLog({
     roster?.detail,
   ].filter(Boolean).join(' · ');
   const options = (
-    <Button accessibilityLabel={'Options for ' + m.habit} accessibilityState={{ expanded: more }}
+    <Button ref={trigger} accessibilityLabel={'Options for ' + m.habit} accessibilityState={{ expanded: more }}
       onPress={openMenu}
-      style={[row, { gap: 4, paddingHorizontal: 10, borderRadius: 13, backgroundColor: ink + '16' }]}>
+      style={[row, { gap: 4, paddingHorizontal: 10, borderRadius: 13, backgroundColor: ink + (more ? '2b' : '16') }]}>
       <Label size={14} weight="bold" color={ink}>Options</Label>
-      <Icon name="down" size={14} color={ink} />
+      <Icon name={more ? 'up' : 'down'} size={14} color={ink} />
     </Button>
   );
   const divider = jail ? '#f5bd682f' : '#84f2c42b';
@@ -229,26 +236,27 @@ export function QuickLog({
             </View>
           </Button>
           {jail ? (
-            <Button accessibilityLabel={actionLabel} accessibilityState={{ expanded: more }}
+            <Button ref={trigger} accessibilityLabel={actionLabel} accessibilityState={{ expanded: more }}
               disabled={!!busy} onPress={primary}
-              style={[row, { gap: 4, maxWidth: '46%', paddingHorizontal: 8, borderRadius: 13, backgroundColor: statusColor + '16' }]}>
+              style={[row, { gap: 4, maxWidth: '46%', paddingHorizontal: 8, borderRadius: 13, backgroundColor: statusColor + (more ? '2b' : '16') }]}>
               {status === 'Avoided' && <Icon name="check" size={15} color={statusColor} />}
               <Label weight="bold" size={14} color={statusColor} style={{ flexShrink: 1 }}>
                 {busy === m.id ? 'Saving…' : status === 'It happened' ? 'Did it' : action}
               </Label>
-              <Icon name="down" size={14} color={statusColor} />
+              <Icon name={more ? 'up' : 'down'} size={14} color={statusColor} />
             </Button>
           ) : options}
         </View>
       ) : measured ? (
         <View style={[row, { gap: 10, padding: 10 }]}>
           {children}
-          <Meter member={m} expanded={more} options={openMenu} />
+          <Meter member={m} expanded={more} options={openMenu} optionsRef={trigger} />
         </View>
       ) : (
         <View style={[row, { gap: children ? 10 : 0, padding: children ? 10 : 0 }]}>
           {children}
           <Button
+            ref={disclosure ? trigger : undefined}
             accessibilityLabel={actionLabel}
             accessibilityState={disclosure ? { expanded: more } : undefined}
             disabled={!!busy}
@@ -290,7 +298,7 @@ export function QuickLog({
                 )}
               </>
             )}
-            {disclosure && <Icon name="down" color={ink} size={17} />}
+            {disclosure && <Icon name={more ? 'up' : 'down'} color={ink} size={17} />}
           </Button>
           {!disclosure && (
             <>

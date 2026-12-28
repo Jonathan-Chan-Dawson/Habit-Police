@@ -75,6 +75,13 @@ import type {
 import { onFile } from '@/services/guidance';
 
 export const sections = ['Missions', 'Police Report', 'Case History'] as const;
+export type HabitMenuTarget = {
+  id: string;
+  calendar: boolean;
+  afterSave?: () => void;
+  anchor: { right: number; top: number; bottom: number };
+};
+
 export type Panel =
   | (typeof sections)[number]
   | 'Mission'
@@ -106,7 +113,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [previewEntrance, setPreviewEntrance] = useState<string>();
   const [testDays, setTestDays] = useState(0);
   // The menu outlives its row when a filter or a calendar change moves the habit.
-  const [habitMenu, setHabitMenu] = useState<{ id: string; calendar: boolean; afterSave?: () => void }>();
+  const [habitMenu, setHabitMenu] = useState<HabitMenuTarget>();
   const [panel, changePanel] = useState<Panel>();
   // Chat style overlays HQ. Replacing the current panel would unmount the exchange.
   const [choosingStyle, setChoosingStyle] = useState(false);

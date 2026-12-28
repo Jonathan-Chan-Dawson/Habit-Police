@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type Ref } from 'react';
 import { Modal, ScrollView, TextInput, View, type ViewStyle } from 'react-native';
 import { Button, Label, center, row } from '@/components/ui';
 import { Icon } from '@/components/art/symbols';
@@ -13,10 +13,12 @@ const chip: ViewStyle = { paddingHorizontal: 13, borderRadius: 13, backgroundCol
 export function Meter({
   member: m,
   options,
+  optionsRef,
   expanded,
 }: {
   member: Member;
   options?: () => void;
+  optionsRef?: Ref<React.ComponentRef<typeof View>>;
   expanded?: boolean;
 }) {
   const { shift, confirmChange } = useSession();
@@ -66,6 +68,7 @@ export function Meter({
         )}
         {options && (
           <Button
+            ref={optionsRef}
             accessibilityLabel={'Options for ' + m.habit}
             accessibilityState={{ expanded }}
             style={[center, { width: 44 }]}

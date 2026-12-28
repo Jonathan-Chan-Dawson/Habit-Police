@@ -1,18 +1,18 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/art/symbols';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
 import type { Member, Suspect } from '@/services/precinct';
-import { useSession } from '../session';
+import { type HabitMenuTarget, useSession } from '../session';
 import { trainedOn } from '../academy/demo-progress';
 import { AmountSheet } from '../agenda/measure';
 import { achieved, nextStep, unitName } from '../agenda/model';
 import { ReminderButton } from '../agenda/reminder-button';
 import { FocusButton } from '../agenda/routine-row';
 import { DayPicker } from './add-habit';
-import { CasePortrait } from './identity';
 
 const choices = [
   { value: 'Avoided', label: 'Avoided', detail: 'I stayed clear of it.', color: '#83e6c8' },
@@ -79,8 +79,8 @@ function CheckIn({ member, afterSave }: { member: Suspect; afterSave?: () => voi
               disabled={locked || !!busy} onPress={() => choose(value)}
               style={[s.item, !!index && s.divider, selected && { backgroundColor: color + '1e' }]}>
               <View style={s.copy}>
-                <Label weight="heavy" color={selected ? color : colors.paper}>{label}</Label>
-                <Label size={13} color={colors.muted}>{detail}</Label>
+                <Label weight="heavy" size={15} color={selected ? color : colors.paper}>{label}</Label>
+                <Label size={13} color={colors.muted}>{selected && !locked ? 'Tap again to clear' : detail}</Label>
               </View>
               <View style={[center, s.mark, selected && { backgroundColor: color, borderColor: color }]}>
                 {selected && <Icon name="check" size={16} color={colors.ink} />}
@@ -89,9 +89,8 @@ function CheckIn({ member, afterSave }: { member: Suspect; afterSave?: () => voi
           );
         })}
       </View>
-      {!!status && <Label accessibilityLiveRegion="polite" color={colors.muted} size={13} style={{ textAlign: 'center' }}>
-        {locked ? connected ? 'Report filed. This check-in is permanent.' : 'Linked to a recovery mission. This check-in is locked.'
-          : 'Tap the selected answer again to clear it.'}
+      {locked && <Label accessibilityLiveRegion="polite" color={colors.muted} size={13} style={{ textAlign: 'center' }}>
+        {connected ? 'Report filed. This check-in is permanent.' : 'Linked to a recovery mission. This check-in is locked.'}
       </Label>}
     </>
   );
@@ -131,7 +130,7 @@ function CalendarActions({ member, calendar, close }: { member: Member; calendar
       {tip && <Label size={15} style={s.note}>{member.tip || 'What could you put out of reach for a minute?'}</Label>}
       {pinned && days && (
         <View style={s.list}>
-          <View style={{ padding: 10 }}>
+          <View style={{ padding: 6 }}>
             {weekly ? <Label size={14}>Flexible schedule · {weekly} days per week</Label> :
               <DayPicker days={shift.weekdays[id] ?? []} select={value => shift.setWeekdays(old => ({ ...old, [id]: value }))} />}
             <View style={row}>
@@ -157,8 +156,14 @@ function CalendarActions({ member, calendar, close }: { member: Member; calendar
   );
 }
 
-export function HabitMenu({ id, calendar, afterSave }: { id: string; calendar: boolean; afterSave?: () => void }) {
-  const { roster, shift, setHabitMenu, caseFailure, busy, motion, connected, cue, logPractice, appearance } = useSession();
+export function HabitMenu({ id, calendar, afterSave, anchor }: HabitMenuTarget) {
+  const { roster, shift, setHabitMenu, caseFailure, busy, connected, cue, logPractice, appearance } = useSession();
+  const { width, height, fontScale } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  useEffect(() => {
+    const resize = Dimensions.addEventListener('change', () => setHabitMenu(undefined));
+    return () => resize.remove();
+  }, [setHabitMenu]);
   const [editing, edit] = useState(false);
   const [confirm, ask] = useState(false);
   const member = roster.find(m => m.id === id);
@@ -177,91 +182,94 @@ export function HabitMenu({ id, calendar, afterSave }: { id: string; calendar: b
   const jail = member.kind === 'jail';
   const small = status === 'Small step';
   const credited = !jail && (member.source === 'server' ? member.lastPractice === shift.day : trainedOn(id, shift.today));
+  // Keep the button visible. Only open upward when the first actions would be cut off.
+  const gap = 8;
+  const below = height - anchor.bottom - insets.bottom - gap - 8;
+  const above = anchor.top - insets.top - gap - 8;
+  const up = below < (jail ? 224 : 172) * fontScale && above > below;
+  const menuWidth = Math.min(282 * Math.max(1, fontScale), width - insets.left - insets.right - 16);
+  const left = Math.max(insets.left + 8, Math.min(anchor.right, width - insets.right - 8) - menuWidth);
+  const position = up ? { bottom: height - anchor.top + gap } : { top: anchor.bottom + gap };
   return (
-    <Modal transparent animationType={motion ? 'fade' : 'none'} onRequestClose={close}>
-      <View style={s.shade}>
-        <Pressable style={StyleSheet.absoluteFill} accessible={false} focusable={false} onPress={close} />
-        <ScrollView accessibilityViewIsModal style={s.sheet} contentContainerStyle={{ padding: 16, gap: 12 }}
-          keyboardShouldPersistTaps="handled">
-          <View style={row}>
-            <CasePortrait member={member} size={40} />
-            <View style={s.copy}>
-              <Label color={colors.muted} size={13} weight="bold">{jail ? 'Today’s check-in' : 'Habit options'}</Label>
-              <Label accessibilityRole="header" weight="heavy" size={19}>{member.habit}</Label>
-            </View>
-            <Button accessibilityLabel="Close habit menu" style={[center, { width: 44 }]} onPress={close}>
-              <Icon name="close" size={21} color={colors.muted} />
-            </Button>
-          </View>
-          {jail ? <CheckIn member={member} afterSave={afterSave} /> : (
-            <View style={s.list}>
-              {!!step && (
-                <Button style={s.item} onPress={() => shift.logAmount(member, shift.day, amount + step)}>
-                  <Icon name="plus" color={colors.gold} size={19} />
+    <Modal transparent animationType="none" onRequestClose={close} statusBarTranslucent>
+      <View style={{ flex: 1 }}>
+        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close habit menu" onPress={close} />
+        <View style={[s.dropdown, position, { left, width: menuWidth, maxHeight: up ? above : below }]}>
+          <View pointerEvents="none" style={[s.pointer, up ? { bottom: -5 } : { top: -5 }]} />
+          <ScrollView accessibilityLabel={member.habit} style={s.scroll} contentContainerStyle={{ padding: 7, gap: 7 }}
+            keyboardShouldPersistTaps="handled">
+            {jail ? <CheckIn member={member} afterSave={afterSave} /> : (
+              <View style={s.list}>
+                {!!step && (
+                  <Button style={s.item} onPress={() => shift.logAmount(member, shift.day, amount + step)}>
+                    <Icon name="plus" color={colors.gold} size={19} />
+                    <View style={s.copy}>
+                      <Label weight="bold">Log {step} {unitName(goal, step)}</Label>
+                      <Label color={colors.muted} size={13}>{amount} of {goal.target} {unitName(goal, goal.target)}</Label>
+                    </View>
+                  </Button>
+                )}
+                {today && goal.unit === 'Minutes' && <View style={{ paddingHorizontal: 10, paddingBottom: 6 }}>
+                  <FocusButton row={today} />
+                </View>}
+                {!measured && !filed && !small && (
+                  <Button style={s.item} disabled={!!busy} onPress={() => {
+                    shift.annotate(id, 'Small step');
+                    cue('tick');
+                  }}>
+                    <Icon name="target" color="#89edd0" size={20} />
+                    <View style={s.copy}>
+                      <Label weight="bold">Log a small step</Label>
+                      <Label color={colors.muted} size={13}>Save progress without checking it off.</Label>
+                    </View>
+                  </Button>
+                )}
+                {measured && connected && achieved(entry) && !filed && (
+                  <Button style={s.item} disabled={!!busy} onPress={async () => {
+                    if (!confirm) return ask(true);
+                    ask(false);
+                    if (await logPractice(id)) afterSave?.();
+                  }}>
+                    <Label style={s.wrap}>{confirm ? 'Confirm permanent practice report' : 'File practice'}</Label>
+                  </Button>
+                )}
+                {canUndo && <Button style={s.item} disabled={!!busy} onPress={() => shift.undo(member)}>
+                  <Icon name="undo" color={colors.blue} size={19} />
                   <View style={s.copy}>
-                    <Label weight="bold">Log {step} {unitName(goal, step)}</Label>
-                    <Label color={colors.muted} size={13}>{amount} of {goal.target} {unitName(goal, goal.target)}</Label>
+                    <Label weight="bold">{small ? 'Clear small step' : 'Undo today’s practice'}</Label>
+                    {filed && <Label size={13} color={colors.muted}>
+                      {credited ? 'Your training credit stays.' : appearance.showXP ? 'Restores your previous XP and streak.' : 'Restores your previous streak.'}
+                    </Label>}
                   </View>
+                </Button>}
+                {filed && !canUndo && <Label color={colors.muted} size={14} style={s.note}>Today’s practice is on your record.</Label>}
+                <Button style={[s.item, s.divider]} onPress={() => edit(true)}>
+                  <Icon name="settings" size={19} color={colors.blue} />
+                  <Label weight="bold" style={{ flex: 1 }}>{measured ? 'Edit amount, goal or rest day' : 'Goal or rest day'}</Label>
+                  <Icon name="right" size={16} color={colors.muted} />
                 </Button>
-              )}
-              {today && goal.unit === 'Minutes' && <View style={{ paddingHorizontal: 10, paddingBottom: 6 }}>
-                <FocusButton row={today} />
-              </View>}
-              {!measured && !filed && !small && (
-                <Button style={s.item} disabled={!!busy} onPress={() => {
-                  shift.annotate(id, 'Small step');
-                  cue('tick');
-                }}>
-                  <Icon name="target" color="#89edd0" size={20} />
-                  <View style={s.copy}>
-                    <Label weight="bold">Log a small step</Label>
-                    <Label color={colors.muted} size={13}>Save progress without checking it off.</Label>
-                  </View>
-                </Button>
-              )}
-              {measured && connected && achieved(entry) && !filed && (
-                <Button style={s.item} disabled={!!busy} onPress={async () => {
-                  if (!confirm) return ask(true);
-                  ask(false);
-                  if (await logPractice(id)) afterSave?.();
-                }}>
-                  <Label style={s.wrap}>{confirm ? 'Confirm permanent practice report' : 'File practice'}</Label>
-                </Button>
-              )}
-              {canUndo && <Button style={s.item} disabled={!!busy} onPress={() => shift.undo(member)}>
-                <Icon name="undo" color={colors.blue} size={19} />
-                <View style={s.copy}>
-                  <Label weight="bold">{small ? 'Clear small step' : 'Undo today’s practice'}</Label>
-                  {filed && <Label size={13} color={colors.muted}>
-                    {credited ? 'Your training credit stays.' : appearance.showXP ? 'Restores your previous XP and streak.' : 'Restores your previous streak.'}
-                  </Label>}
-                </View>
-              </Button>}
-              {filed && !canUndo && <Label color={colors.muted} size={14} style={s.note}>Today’s practice is on your record.</Label>}
-              <Button style={[s.item, s.divider]} onPress={() => edit(true)}>
-                <Icon name="settings" size={19} color={colors.blue} />
-                <Label weight="bold" style={{ flex: 1 }}>{measured ? 'Edit amount, goal or rest day' : 'Goal or rest day'}</Label>
-                <Icon name="right" size={16} color={colors.muted} />
-              </Button>
-              {editing && <AmountSheet member={member} day={shift.day} close={() => edit(false)} />}
-            </View>
-          )}
-          {!!goal.weekly && <Label color={colors.muted} size={13}>{shift.week(id)} of {goal.weekly} days this week</Label>}
-          {saving && <Label color={colors.muted}>Saving…</Label>}
-          {caseFailure?.id === id && <Label color={colors.gold}>{caseFailure.text}</Label>}
-          <CalendarActions member={member} calendar={calendar} close={close} />
-        </ScrollView>
+                {editing && <AmountSheet member={member} day={shift.day} close={() => edit(false)} />}
+              </View>
+            )}
+            {!!goal.weekly && <Label color={colors.muted} size={13}>{shift.week(id)} of {goal.weekly} days this week</Label>}
+            {saving && <Label color={colors.muted}>Saving…</Label>}
+            {caseFailure?.id === id && <Label color={colors.gold}>{caseFailure.text}</Label>}
+            <CalendarActions member={member} calendar={calendar} close={close} />
+          </ScrollView>
+        </View>
       </View>
     </Modal>
   );
 }
 
 const s = StyleSheet.create({
-  shade: { ...center, flex: 1, paddingHorizontal: 14, paddingVertical: 40, backgroundColor: '#060d1bce' },
-  sheet: { flexGrow: 0, width: '100%', maxWidth: 378, borderRadius: 22, backgroundColor: '#1d2e46',
-    borderWidth: 1, borderColor: '#3c506e' },
-  list: { borderRadius: 15, overflow: 'hidden', backgroundColor: '#142339' },
-  item: { ...row, minHeight: 54, paddingVertical: 11, paddingHorizontal: 14 },
+  dropdown: { position: 'absolute', borderRadius: 17, backgroundColor: '#23354e',
+    borderWidth: 1, borderColor: '#475e7a', boxShadow: '0 5px 16px #030b1c66' },
+  pointer: { position: 'absolute', right: 22, width: 10, height: 10, transform: [{ rotate: '45deg' }],
+    backgroundColor: '#23354e', borderColor: '#475e7a', borderWidth: 1 },
+  scroll: { flexGrow: 0, borderRadius: 16, backgroundColor: '#23354e' },
+  list: { borderRadius: 11, overflow: 'hidden', backgroundColor: '#18283f' },
+  item: { ...row, minHeight: 48, paddingVertical: 7, paddingHorizontal: 11 },
   copy: { flex: 1, gap: 2 },
   mark: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#7589a5' },
   divider: { borderTopWidth: 1, borderColor: '#ffffff14' },
