@@ -15,19 +15,16 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/art/symbols';
-import { SeasonScene } from '@/components/art/season-scene';
 
 import { Button, Label, ListLink, row, center } from '@/components/ui';
 import { colors, column } from '@/constants/precinct';
 import { useSession } from './session';
-import { useOpenChat } from './chat/chat-screen';
 import { AccountMenu } from './auth/menu-entry';
 import { VisitorAccess } from './settings/visitor-access';
 import { MissionCard } from './missions/mission-card';
 import { MissionEditor } from './missions/mission-editor';
 
 export function Panels() {
-  const openChat = useOpenChat();
   const {
     panel: currentPanel,
     changeView,
@@ -35,8 +32,6 @@ export function Panels() {
     detective,
     modeLabel,
     preferences,
-    preferencesReady,
-    prefer,
     choosingStyle: picker,
     setChoosingStyle,
     cue,
@@ -71,7 +66,7 @@ export function Panels() {
   const editing = panel === 'Mission editor';
   function close() {
     cue('exit');
-    if (mission && sound) return showSound(false);
+    if (sound) return showSound(false);
     if (picker) return setChoosingStyle(false);
     if (!editing) return setPanel(undefined);
     if (picking) return setPicking(false);
@@ -110,7 +105,7 @@ export function Panels() {
   const menu = panel === 'Menu';
   const dispatch = panel === 'Missions' || panel === 'Case History' || panel === 'Police Report';
   const title =
-    mission && sound
+    (mission || menu) && sound
       ? 'Sound & music'
       : editing && picking
         ? 'Choose your team'
@@ -120,7 +115,7 @@ export function Panels() {
             ? 'Review report'
             : panel === 'Context'
               ? 'Attach context'
-              : panel;
+              : mission && selected?.id.startsWith('focus:') ? 'Focus' : panel;
   const full = dispatch || panel === 'Context';
   // Keep the mission flow anchored as people switch between the list, editor and timer.
   const sheet = width < 600 && !fullscreen && (dispatch || mission || editing);
@@ -158,12 +153,11 @@ export function Panels() {
                 borderBottomRightRadius: 0,
                 borderBottomWidth: 0,
               }),
-              height: full
+              maxHeight: full
                 ? sheet
                   ? Math.min(height * 0.9, height - top - 12)
                   : Math.min(730, height * 0.9, height - top - bottom - 24)
-                : undefined,
-              maxHeight: '100%',
+                : '100%',
               paddingHorizontal: width < 370 ? 10 : width < 480 ? 14 : 18,
               paddingTop: 10,
               paddingBottom: fullscreen || sheet ? bottom + 14 : 14,
@@ -194,7 +188,7 @@ export function Panels() {
             <View style={[row, { flex: 1 }]}>
               <Icon
                 name={
-                  panel === 'Dev tools'
+                  sound ? 'sound' : panel === 'Dev tools'
                     ? 'calendar'
                     : dispatch || editing || panel === 'Mission'
                       ? 'missions'
@@ -241,7 +235,7 @@ export function Panels() {
               accessibilityLabel="Close"
               accessibilityHint={
                 sound
-                  ? 'Return to mission'
+                  ? menu ? 'Return to menu' : 'Return to mission'
                   : panel === 'Mission'
                     ? 'Close the workspace without stopping the mission'
                     : undefined
@@ -261,7 +255,7 @@ export function Panels() {
             <MissionEditor />
           ) : (
             <ScrollView
-              key={panel}
+              key={menu && sound ? 'audio' : panel}
               showsVerticalScrollIndicator={!dispatch}
               keyboardShouldPersistTaps="handled"
             >
@@ -291,12 +285,12 @@ export function Panels() {
                     ) : (
                       <Label>Mission unavailable</Label>
                     )}
-                    <Button style={[row, center]} onPress={() => setPanel('Missions')}>
+                    {!selected?.id.startsWith('focus:') && <Button style={[row, center]} onPress={() => setPanel('Missions')}>
                       <Icon name="missions" color={colors.blue} size={18} />
                       <Label color={colors.blue} weight="bold">
                         All missions
                       </Label>
-                    </Button>
+                    </Button>}
                   </View>
                 </View>
               ) : panel === 'Jail' || panel === 'Academy' ? (
@@ -305,6 +299,13 @@ export function Panels() {
                 <ComposerPanel />
               ) : DevTools && panel === 'Dev tools' ? (
                 <DevTools />
+              ) : menu && sound ? (
+                <View style={{ gap: 14 }}>
+                  <SoundControls />
+                  <Button style={[center, { backgroundColor: '#2b4161', borderRadius: 15 }]} onPress={() => showSound(false)}>
+                    <Label color={colors.blue} weight="heavy">Back to menu</Label>
+                  </Button>
+                </View>
               ) : menu ? (
                 <>
                   <Button
@@ -337,9 +338,7 @@ export function Panels() {
                       );
                     })}
                   </View>
-                  <Label size={13} color={colors.muted} style={{ marginBottom: 10 }}>
-                    Minimal puts habit names first. Customize it in Settings.
-                  </Label>
+                  <View style={{ height: 8 }} />
                   {planner.preferenceError && (
                     <Label color="#ffab92">Couldn’t save the mode on this device.</Label>
                   )}
@@ -358,17 +357,9 @@ export function Panels() {
                     />
                   )}
                   <ListLink
-                    icon={<Icon name="ask" color={colors.blue} />}
-                    title="Chat with Bean"
-                    onPress={() => {
-                      cue('exit');
-                      openChat();
-                    }}
-                  />
-                  <ListLink
-                    icon={<Icon name="missions" color={colors.blue} />}
-                    title="Dispatch"
-                    onPress={() => setPanel('Missions')}
+                    icon={<Icon name="sound" color={colors.blue} />}
+                    title="Sound & music"
+                    onPress={() => showSound(true)}
                   />
                   <ListLink
                     icon={<Icon name="settings" />}
@@ -379,31 +370,6 @@ export function Panels() {
                     }}
                   />
                   <AccountMenu />
-                  {preferencesReady && !preferences.backgroundHintDismissed && (
-                    <View style={[row, { overflow: 'hidden', borderRadius: 16, marginTop: 8, backgroundColor: '#101c30' }]}>
-                      <SeasonScene season="Off" height={88} motion={false} />
-                      <View style={{ position: 'absolute', inset: 0, backgroundColor: '#08152999' }} />
-                      <Button
-                        accessibilityLabel="Try the new backgrounds"
-                        style={{ flex: 1, padding: 12, gap: 3 }}
-                        onPress={() => {
-                          prefer({ backgroundHintDismissed: true });
-                          close();
-                          router.push('/settings');
-                        }}
-                      >
-                        <Label color={colors.gold} size={12} weight="heavy">HQ · JAIL · ACADEMY</Label>
-                        <Label weight="heavy">Try the new backgrounds ›</Label>
-                      </Button>
-                      <Button
-                        accessibilityLabel="Dismiss background tip"
-                        style={[center, { width: 44 }]}
-                        onPress={() => prefer({ backgroundHintDismissed: true })}
-                      >
-                        <Icon name="close" size={18} />
-                      </Button>
-                    </View>
-                  )}
                 </>
               ) : panel === 'Demo & AI' ? (
                 <VisitorAccess />

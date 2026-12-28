@@ -138,8 +138,8 @@ function useSessionState(service: PrecinctService, owner: string) {
   const hqBean = useRef<React.ComponentRef<typeof View>>(null);
   const [launching, setLaunching] = useState(path === '/');
   const { cue, withClick, stopAlarmSound } = usePrecinctAudio(
-    quiet ? { ...preferences, effects: 0 } : preferences,
-    quiet || launching || path === '/welcome',
+    quiet && !preferences.minimalAudio ? { ...preferences, effects: 0 } : preferences,
+    (quiet && !preferences.minimalAudio) || launching || path === '/welcome',
   );
   const chatOwner = service.mode + ':' + owner;
   const encounters = useEncounterClock(chatOwner);
@@ -1178,7 +1178,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     setPicking,
     discard,
     setDiscard,
-    missionCount: new Set(active.map((m) => m.id)).size,
+    missionCount: new Set(active.filter(m => !m.id.startsWith('focus:')).map(m => m.id)).size,
     caseLog: [...new Map<string, CaseEvent>(log.map((e) => [e.id, e])).values()].sort((a, b) =>
       (b.at ?? '').localeCompare(a.at ?? ''),
     ),

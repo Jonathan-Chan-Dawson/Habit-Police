@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { reconcileSteps } from '../src/features/agenda/routines.ts';
-import { activity, agendaFor, assignmentsOn, completed, dayStats, schedule } from '../src/features/agenda/schedule.ts';
+import { activity, agendaFor, assignmentsOn, completed, dailyList, dayStats, schedule } from '../src/features/agenda/schedule.ts';
 import { startFocus } from '../src/features/agenda/focus.ts';
 import { basic, changePace, journalSchema, nextStep, paceFor, record, suggestedGoal, unitName } from '../src/features/agenda/model.ts';
 import { orderedStorage, personalOnly, workspace, WorkspaceConflict } from '../src/services/workspace.ts';
@@ -285,4 +285,19 @@ test('partial checklists survive reload, follow reordered steps and reset each d
   assert.equal(agenda(tuesday, plan)[0].entry, undefined);
   const reduced = reconcileSteps(edited, monday, next, { ...item, steps: ['Walk'] });
   assert.equal(reduced.entries[monday].read.amount, 1);
+});
+
+test('the checklist interleaves tasks, habit reminders and missions without jumping on completion', () => {
+  const rows = [
+    { item: { ...read, id: 'any', block: 'Anytime', time: '' } },
+    { item: { ...read, id: 'early', time: '06:30' }, entry: checked },
+    { item: { ...read, id: 'walk', time: '' }, member: walk },
+    { item: { ...read, id: 'late', block: 'Evening', time: '' } },
+  ];
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const missions = [{ id: 'mission', active: true, plan: { when: monday + ' 12:00', zone } }];
+  const list = dailyList(rows, missions, { 'habit:walk': '09:30' });
+  assert.deepEqual(list.map(x => x.mission?.id ?? x.row.item.id), ['early', 'walk', 'mission', 'late', 'any']);
+  assert.deepEqual(list.map(x => x.time), ['06:30', '09:30', '12:00', '', '']);
+  assert.equal(rows[0].item.id, 'any');
 });

@@ -107,10 +107,14 @@ export function MemberLink({ member: m }: { member: Member }) {
   const { minimal, portraits, names, showXP } = appearance;
   const label = names ? m.name : m.habit;
   const pinned = pins.includes(m.id);
+  function togglePin() {
+    cue(pinned ? 'tick' : 'watch');
+    setPins((old) => (pinned ? old.filter((id) => id !== m.id) : [...old, m.id]));
+  }
   const pin = (
     <Button
-      accessibilityLabel={pinned ? 'Remove ' + label + ' from Today’s Shift' : 'Show ' + label + ' in Today’s Shift'}
-      accessibilityHint={pinned ? "Keep the habit in the roster" : "Show at HQ on scheduled days"}
+      accessibilityLabel={pinned ? 'Remove ' + label + ' from calendar' : 'Add ' + label + ' to calendar'}
+      accessibilityHint={pinned ? 'Keep the habit in the roster' : 'Include in Today’s Shift on scheduled days'}
       accessibilityState={{ selected: pinned }}
       style={[
         center,
@@ -123,13 +127,10 @@ export function MemberLink({ member: m }: { member: Member }) {
           backgroundColor: pinned ? (m.kind === 'jail' ? colors.ink : '#ffcd5d26') : 'transparent',
         },
       ]}
-      onPress={() => {
-        cue(pinned ? 'tick' : 'watch');
-        setPins((old) => (pinned ? old.filter((id) => id !== m.id) : [...old, m.id]));
-      }}
+      onPress={togglePin}
     >
       <Icon
-        name="watch"
+        name="calendar"
         size={19}
         color={pinned ? colors.gold : !minimal && m.kind === 'jail' ? colors.ink : colors.muted}
       />
@@ -140,7 +141,6 @@ export function MemberLink({ member: m }: { member: Member }) {
     router.push({ pathname: '/character', params: { id: m.id } });
   }
   if (minimal) {
-    const { accent, panel } = palette[m.kind];
     const weekly = shift.goal(m.id).weekly;
     const days = shift.weekdays[m.id];
     const schedule = weekly ? (weekly === 1 ? 'Once a week' : weekly + ' days a week') : days?.length && days.length < 7
@@ -148,19 +148,13 @@ export function MemberLink({ member: m }: { member: Member }) {
       : 'Daily';
     const detail = [names && m.name, m.kind === 'jail' && m.stage, pinned && schedule].filter(Boolean).join(' · ');
     return (
-      <View style={{ borderRadius: 16, overflow: 'hidden', backgroundColor: panel }}>
-        <Button onPress={openFile} style={[row, { padding: 14, minHeight: 56, paddingRight: 56 }]}>
-          {portraits && <CasePortrait member={m} size={44} />}
-          <View style={{ flex: 1, gap: 3 }}>
-            <Label size={17} weight="heavy">{m.habit}</Label>
-            {!!detail && <Label size={13} color={colors.muted}>{detail}</Label>}
-            {m.kind === 'academy' && showXP && <Progress member={m} />}
-          </View>
-          <Icon name="right" color={accent} size={14} />
-        </Button>
-        {pin}
-        <QuickLog member={m} integrated />
-      </View>
+      <QuickLog member={m} roster={{
+        open: openFile,
+        pin: togglePin,
+        detail,
+        portrait: portraits && <CasePortrait member={m} size={40} />,
+        progress: m.kind === 'academy' && showXP && <Progress member={m} />,
+      }} />
     );
   }
   if (m.kind === 'jail')
@@ -532,7 +526,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
               detail={
                 'Removes this file from ' +
                 title +
-                ' and your Watchlist. ' +
+                ' and your calendar. ' +
                 (jail
                   ? 'Case status stays on file. A confirmed recurrence can still trigger a jailbreak.'
                   : 'Training history stays on file. Practice still counts.') +
@@ -559,7 +553,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
               <View key={String(watched)} style={{ gap: 10 }}>
                 {(watched || group.length !== visible.length) && (
                   <View style={[row, { gap: 6, marginTop: 3 }]}>
-                    {watched && <Icon name="watch" size={16} color={colors.gold} />}
+                    {watched && <Icon name="calendar" size={16} color={colors.gold} />}
                     <Label
                       accessibilityRole="header"
                       size={12}
@@ -567,18 +561,19 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
                       style={{ letterSpacing: 1.2 }}
                       color={watched ? colors.gold : colors.muted}
                     >
-                      {watched ? 'WATCHLIST' : minimal ? 'OTHER HABITS' : jail ? 'OTHER SUSPECTS' : 'OTHER RECRUITS'} ·{' '}
+                      {watched ? 'ON CALENDAR' : minimal ? 'OTHER HABITS' : jail ? 'OTHER SUSPECTS' : 'OTHER RECRUITS'} ·{' '}
                       {group.length}
                     </Label>
                     <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
                   </View>
                 )}
-                {group.map((m) => (
-                  <MemberLink
-                    key={m.id}
-                    member={m.kind === 'jail' ? { ...m, stage: stageOf(m) as typeof m.stage } : m}
-                  />
-                ))}
+                <View style={minimal ? { borderRadius: 16, overflow: 'hidden' } : { gap: 10 }}>
+                  {group.map((m, index) => (
+                    <View key={m.id} style={minimal && index ? { borderTopWidth: 1, borderColor: colors.line } : undefined}>
+                      <MemberLink member={m.kind === 'jail' ? { ...m, stage: stageOf(m) as typeof m.stage } : m} />
+                    </View>
+                  ))}
+                </View>
               </View>
             );
           })}

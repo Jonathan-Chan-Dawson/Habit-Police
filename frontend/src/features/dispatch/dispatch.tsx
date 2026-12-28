@@ -1,5 +1,4 @@
 import { recordDay, type CaseEvent } from '@/services/precinct';
-import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { View, useWindowDimensions } from 'react-native';
 import { router } from 'expo-router';
 import { Icon } from '@/components/art/symbols';
@@ -14,7 +13,7 @@ import { MissionCard, MissionLibrary, MissionOutcome } from '../missions/mission
 
 export function DispatchTabs() {
   const { width, fontScale } = useWindowDimensions();
-  const inline = width / fontScale >= 480;
+  const showIcon = width / fontScale >= 440;
   const { panel, setPanel } = useSession();
   return (
     <View
@@ -23,8 +22,7 @@ export function DispatchTabs() {
     >
       {sections.map((section) => {
         const active = section === panel;
-        const tint =
-          section === 'Missions' ? '#8cc4ff' : section === 'Police Report' ? '#ffd178' : '#83e5ce';
+        const tint = colors.blue;
         return (
           <Button
             key={section}
@@ -35,54 +33,26 @@ export function DispatchTabs() {
             style={[
               center,
               {
-                flex: !inline && section === 'Missions' ? 0.84 : 1,
+                flex: 1,
                 paddingVertical: 5,
-                flexDirection: inline ? 'row' : 'column',
-                gap: inline ? 6 : 2,
+                flexDirection: 'row',
+                gap: 6,
                 borderRadius: 14,
                 backgroundColor: active ? tint + '22' : 'transparent',
               },
             ]}
           >
-            <Svg width={22} height={21} viewBox="0 0 36 34">
-              {section === 'Missions' ? (
-                <>
-                  <Path
-                    d="M18 2L32 7v9q0 11-14 16Q4 27 4 16V7Z"
-                    fill="#3868a8"
-                    stroke={tint}
-                    strokeWidth={2}
-                  />
-                  <Path d="M18 7l3 6 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z" fill="#ffd178" />
-                </>
-              ) : section === 'Police Report' ? (
-                <>
-                  <Rect x="6" y="4" width="24" height="28" rx="4" fill="#bb783e" />
-                  <Rect x="8" y="6" width="20" height="23" rx="2" fill="#ffefcf" />
-                  <Rect x="12" y="2" width="12" height="7" rx="2" fill="#ffbd50" />
-                  <Path
-                    d="M12 14h12m-12 5h12m-12 5h7"
-                    stroke="#765038"
-                    strokeWidth={2}
-                    strokeLinecap="round"
-                  />
-                </>
-              ) : (
-                <>
-                  <Path d="M2 11V8q0-3 3-3h9l4 4h13q3 0 3 3v15H2z" fill="#389e92" />
-                  <Path d="M1 12h34l-3 17H4z" fill={tint} />
-                  <Circle cx={20} cy={21} r={9} fill="#153c4a" stroke="#f6edcb" strokeWidth={2} />
-                  <Path d="M20 16v5l4 2" stroke="#fff3d5" strokeWidth={2} strokeLinecap="round" />
-                </>
-              )}
-            </Svg>
+            {showIcon && (
+              <Icon name={section === 'Missions' ? 'target' : section === 'Police Report' ? 'missions' : 'history'}
+                color={active ? tint : colors.muted} size={17} />
+            )}
             <Label
               size={13}
               weight={active ? 'heavy' : 'bold'}
               color={active ? tint : colors.muted}
               style={{ textAlign: 'center' }}
             >
-              {section}
+              {section === 'Missions' ? section : section === 'Police Report' ? 'Reports' : 'History'}
             </Label>
           </Button>
         );

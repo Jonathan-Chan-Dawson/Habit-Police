@@ -2,7 +2,7 @@
 
 ## V5 daily planner
 
-In HQ, tap the date beside **Today’s Shift** to open Calendar (`/planner`). Select a day to see its check-ins, tasks and scheduled missions. Tap **Habit Police** to go home. **Detective** and **Minimal** keep the same navigation and share progress. In Settings, customize Minimal’s colors, art, names and levels.
+Tap **Today’s Shift** for the daily checklist. The date beside Bean opens the month. Both use Calendar (`/planner`). On short screens the date sits next to the shift. Select a day to see its check-ins, tasks and scheduled missions. Tap **Habit Police** to go home. **Detective** and **Minimal** keep the same navigation and share progress. In Settings, customize Minimal’s colors, art, names and levels. Turn **Show Officer Bean at HQ** off for a shield. **Menu → Sound & music** controls audio. Minimal stays quiet unless you enable audio in that mode.
 
 The demo saves personal routines locally. Its game progress resets on reload. Demo entries stay separate from signed-in accounts. In connected mode, file practice and reports from HQ or the roster to update server records.
 
@@ -13,9 +13,9 @@ For pinned habits and missions, use the reminder bell. For personal routines, se
 ### Check the planner
 
 1. Open **HQ → Calendar → Add → Plan tomorrow**. In **Today**, tap its checkbox, then **Undo**. Add a one-time task on a future date in **Calendar**. Select the date and verify the task appears only on its due date. Future dates allow planning only.
-2. Add **Take a walk** for three days a week. Choose **Regular day → Light** for its five-minute minimum. Logging the minimum counts once toward the weekly goal. **Stretch** uses a higher goal where one is set. The pace resets at local midnight. Edit the target in **Calendar → Manage** and check that older entries retain their original goals. Times order items within a block. Alerts are optional.
-3. On today’s walk, start **Focus**, pause and wait for the local save. Reload, resume and finish after at least one active minute. Review the total and tap **Save time**. Timer expiry also opens review. Saved minutes go to the session’s starting date, even across midnight.
-4. In Academy, use the eye on a recruit to pin its habit. Log practice on the shift and check the roster. Switch to Minimal from the menu and verify the same progress. Reload the demo and verify that the personal plan survives while the sample practice resets.
+2. Add **Take a walk** for three days a week. Choose **Regular day → Light** for its five-minute minimum. Logging the minimum counts once toward the weekly goal. **Stretch** uses a higher goal where one is set. The pace resets at local midnight. Edit the target in **Calendar → Manage** and check that older entries retain their original goals. Tasks, habit reminders and scheduled missions share a single time-ordered list. An explicit time overrides a daypart. Unscheduled items follow. Alerts are optional.
+3. On today’s walk, open **•••**, start **Focus**, pause and wait for the local save. Reload, resume and finish after at least one active minute. Review the total and tap **Save time**. Timer expiry also opens review. Saved minutes go to the session’s starting date, even across midnight.
+4. In Academy, tap the calendar icon to pin a recruit’s habit. In Minimal, tap **•••** and choose **Add to calendar**. Log practice on the shift and check the roster. Switch to Minimal from the menu and verify the same progress. Reload the demo and verify that the personal plan survives while the sample practice resets.
 5. Open **Review**, select 7, 30 or 365 days and expand a habit. Tap a dated entry to open it in **Calendar**. Practice days count each day with a minimum or full target once. One-time tasks have their own section.
 6. **Today → Unfinished tasks** holds open one-time tasks past their due date. Move one to today or choose a new date. Earlier entries remain on their original dates. Restore archived items in **Calendar → Manage → Archive**.
 7. Enable **Proactive coaching** under Settings. Open Calendar and dismiss the suggestion for today. Check that it stays dismissed after switching modes.
@@ -50,7 +50,7 @@ a report. Guided mode asks both questions up front.
 
 Start at HQ → Today’s Shift → Choose from my department. Select Studying and
 Procrastination together. The picker excludes archived and already pinned habits.
-The eye on a roster card changes visibility without deleting history. Existing
+Pinning a habit adds it to Calendar. Unpinning keeps its history. Existing
 weekday choices still apply. Use New for an independent task.
 
 | Check | Session demo | Connected |
@@ -466,7 +466,7 @@ In **Settings → Sound & music**, set effects to **60%** and music to **35%**. 
 
 ### Dispatch and mission editing
 
-- In Today, check the running timer and the same shift totals shown at HQ. The featured mission shows the timer and first unchecked step when present. Continue opens the workspace. Check in lists pending habits. Under Logged today, tap a row to see its details and Undo when available. Tap a portrait to open the file. Undo reverses local notes and demo practice. A demo sighting can be undone until a recovery mission depends on it. Connected reports need server support for reversal.
+- Dispatch → Missions contains assignments. Check **Today**, **Upcoming** and **Past**. The featured mission shows its timer and first unchecked step. Open Calendar for daily tasks and habit check-ins. Expand an item for details, corrections or timer controls.
 
 - Open Dispatch and expand Police Report to see seven days of Field Notes. Checkmarks show days with eligible check-ins. Case History separates sample activity from dated events. The Missions filter narrows history. The shield tab returns to your assignments.
 - In Missions, create a mission with an objective and two checklist steps. Use the three dots to move the second step up. Choose First step only to preview the shorter plan. Keep original cancels the change. Use just this step replaces the objective and checklist while keeping the team. Start the mission and check the step to show 1/1.

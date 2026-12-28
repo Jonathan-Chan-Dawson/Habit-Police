@@ -16,10 +16,10 @@ We built Habit Police for the moment after a plan falls apart. Giving oversleepi
 
 ## Try the V5 planner
 
-[Run this version locally](#run-locally). Start at HQ and tap the date beside **Today’s Shift** to open **Calendar**. Tap **Habit Police** to go home.
+[Run this version locally](#run-locally). Tap **Today’s Shift** at HQ for today’s checklist. Tap the date near Bean to open the month in **Calendar**. Tap **Habit Police** to go home.
 
 1. Use **Add** to pin an existing habit, track a new one or create a task. A task can have checklist steps, a repeating schedule and a reminder. Allow notifications on each device.
-2. Pick a day to see its habits, tasks and missions. Open a mission to use its usual checklist and timer. For a goal measured in minutes, **Focus** uses the same timer controls. Review the elapsed time before logging it.
+2. Pick a day to see its habits, tasks and missions. Open a mission to use its usual checklist and timer. For a goal measured in minutes, open the item’s **•••** options and tap **Focus**. It uses the same timer controls. Review the elapsed time before logging it.
 3. Open **Review** for the last 7, 30 or 365 days. Tap an entry to see its date in Calendar.
 
 Choose **Detective** or **Minimal** in the menu. Both use the same progress. In Settings you can customize Minimal’s artwork, character names and colors, or turn on **Proactive coaching** for one daily suggestion in either mode.
@@ -52,14 +52,14 @@ Open the [public demo](https://habit-police.vercel.app/) on a phone or desktop. 
 
 ### Train Captain Focus
 
-Open **Academy** and tap **Log practice** under **Captain Focus**. Watch the XP bar and streak change, then return to **HQ → Today’s Shift** to find the entry in Dispatch. The sample recruit starts one practice away from leveling up.
+Open **Academy** and tap **Log practice** under **Captain Focus**. Watch the XP bar and streak change, then return to **HQ → Today’s Shift** to find the practice in Calendar. The sample recruit starts one practice away from leveling up.
 
 [Watch the promotion · 15 seconds, silent MP4](https://raw.githubusercontent.com/Jonathan-Chan-Dawson/Habit-Police/main/docs/showcase/training.mp4)
 
 ### Make it your own
 
 - **File a report.** Choose **Smart Bean → File a report** and try “I kept scrolling instead of studying.” Review the suggested case and decide whether to open it. Ordinary chat stays separate from a filed report.
-- **Chat with Bean.** Open **Menu → Chat with Bean** to ask how the game works or request a joke. Nothing is filed. The demo uses prepared answers until you connect live AI.
+- **Chat with Bean.** Tap the blue speech bubble at HQ to ask how the game works or request a joke. Nothing is filed. The demo uses prepared answers until you connect live AI.
 - **Plan a lighter day.** Set a reading target of ten pages with a three-page minimum. Use **Light day** when three is realistic. The calendar distinguishes rest from an unrecorded day.
 - **Check the outcome.** In Dispatch, revisit a mission and record how it went. Finishing a timer alone doesn’t tell Bean whether the idea helped.
 - **Find Santa Bean.** Open **Menu → Settings → Appearance & accessibility → Seasonal touches → Christmas**. The screenshots show this theme with the illustrated backgrounds enabled.

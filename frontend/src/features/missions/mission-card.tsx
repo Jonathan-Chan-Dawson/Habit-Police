@@ -1,6 +1,3 @@
-import { AddHabit } from '../characters/add-habit';
-import { QuickLog } from '../characters/quick-log';
-import { ScheduledTasks } from './scheduled-tasks';
 import { ChecklistStep } from './checklist-step';
 import { Timer, FocusReview } from './mission-timer';
 import { changeFocus } from '../agenda/focus';
@@ -312,86 +309,6 @@ function CompletedGroup({ title, count, children }: {
   );
 }
 
-function ShiftPicker({ empty, collapsed = false }: { empty: boolean; collapsed?: boolean }) {
-  const [expanded, setExpanded] = useState(false);
-  const { roster, pins, setPins, cue, appearance } = useSession();
-  const [picking, show] = useState(false);
-  const [chosen, choose] = useState<string[]>([]);
-  const options = roster.filter((m) => !m.archived && !pins.includes(m.id));
-  if (collapsed && !expanded) {
-    return (
-      <Button onPress={() => setExpanded(true)} accessibilityState={{ expanded: false }}
-        style={[row, center, { gap: 6 }]}>
-        <Icon name="plus" color={colors.blue} size={17} />
-        <Label weight="bold" color={colors.blue}>Add another habit</Label>
-      </Button>
-    );
-  }
-  return (
-    <View style={{ backgroundColor: '#253955', borderRadius: 18, padding: 16, gap: 8 }}>
-      {empty && <Label color={colors.gold} weight="heavy" size={13}>TODAY’S SHIFT</Label>}
-      <View style={row}>
-        <Label weight="heavy" size={19} style={{ flex: 1 }}>
-          {picking ? 'Choose your habits' : 'Add a habit to your shift'}
-        </Label>
-        {collapsed && !picking && (
-          <Button accessibilityLabel="Hide habit choices" onPress={() => setExpanded(false)}
-            style={[center, { width: 44 }]}>
-            <Icon name="up" color={colors.blue} size={18} />
-          </Button>
-        )}
-      </View>
-      {picking ? (
-        <>
-          <Label color={colors.muted} size={14}>
-            Selected habits will appear on their scheduled days. Tap the eye on a roster card to remove them.
-          </Label>
-          {options.map((m) => {
-            const selected = chosen.includes(m.id);
-            return (
-              <Button key={m.id} accessibilityRole="checkbox" accessibilityState={{ checked: selected }}
-                accessibilityLabel={appearance.names ? m.habit + ' · ' + m.name : m.habit}
-                onPress={() => choose((old) => selected ? old.filter((id) => id !== m.id) : [...old, m.id])}
-                style={[row, { padding: 8, borderRadius: 13, gap: 10, backgroundColor: selected ? '#17504a' : '#192941' }]}>
-                <CasePortrait member={m} size={38} />
-                <View style={{ flex: 1 }}>
-                  <Label weight="bold">{m.habit}</Label>
-                  {appearance.names && <Label size={13} color={colors.muted}>{m.name}</Label>}
-                </View>
-                <Icon name={selected ? 'check' : 'plus'} color={selected ? '#89edd0' : colors.muted} size={19} />
-              </Button>
-            );
-          })}
-          <Button disabled={!chosen.length} onPress={() => {
-            setPins((old) => Array.from(new Set([...old, ...chosen])));
-            cue('watch');
-            show(false);
-            choose([]);
-          }} style={[center, { borderRadius: 13, backgroundColor: chosen.length ? colors.gold : colors.line }]}>
-            <Label weight="heavy" color={colors.ink}>Add to Shift{chosen.length ? ' · ' + chosen.length : ''}</Label>
-          </Button>
-          <Button onPress={() => { choose([]); show(false); }} style={center}><Label>Cancel</Label></Button>
-        </>
-      ) : (
-        <>
-          {!!options.length && (
-            <Button onPress={() => show(true)} style={[center, { borderRadius: 13, backgroundColor: '#183c39' }]}>
-              <Label weight="heavy" color="#83e5ce">Choose from my department</Label>
-            </Button>
-          )}
-          <View style={[row, { alignItems: 'stretch', gap: 10, flexWrap: 'wrap' }]}>
-            <AddHabit kind="academy" compact />
-            <AddHabit kind="jail" compact />
-          </View>
-          {empty && <Label color={colors.muted} size={14}>
-            For a one-time task, tap + New above.
-          </Label>}
-        </>
-      )}
-    </View>
-  );
-}
-
 export function MissionLibrary({
   member,
   suggestion,
@@ -401,7 +318,7 @@ export function MissionLibrary({
   member?: Member;
   suggestion?: Plan;
 }) {
-  const { appearance, shift, planner, openMission, setPanel, missions, editPlan, roster, featured, connected } =
+  const { shift, openMission, missions, editPlan, roster, featured, connected } =
     useSession();
   const escaped = roster.find(
     (m): m is Suspect =>
@@ -411,7 +328,7 @@ export function MissionLibrary({
   const past = page === (member ? 1 : 2);
   const upcoming = !member && page === 1;
   const today = !member && page === 0;
-  const list = missions.filter((m) => !member || linked(m, member.id));
+  const list = missions.filter((m) => !m.id.startsWith('focus:') && (!member || linked(m, member.id)));
   const open = list
     .filter((m) => m.active && (member || (shiftGroup(m, shift.today) === 'upcoming') === upcoming))
     .sort(
@@ -455,17 +372,13 @@ export function MissionLibrary({
     showRecovery && !member && connected
       ? unique.find((m) => available(m) && !m.local && m.memberId === escaped.id)
       : undefined;
-  const pending = shift.watched.filter((m) => !shift.recorded.includes(m));
-  const checkIns = [...pending, ...shift.recorded];
-  const personal = today && planner.personal.length > 0;
-  const compactPicker = personal || checkIns.length > 0 || shift.completed.length > 0;
   const remaining = shown.filter((m) => m !== priority && m !== recoveryMission);
   return (
     <View style={{ gap: 10 }}>
       {member && <MissionOutcome memberId={member.id} />}
       {priority && <MissionCard key={priority.id} mission={priority} showMember={false} />}
       <View style={[row, { gap: 6 }]}>
-        {(member ? ['Open', 'History'] : ['Today', 'Upcoming', 'History']).map((label, i) => (
+        {(member ? ['Open', 'History'] : ['Today', 'Upcoming', 'Past']).map((label, i) => (
           <Button
             key={label}
             accessibilityState={{ selected: page === i }}
@@ -505,24 +418,17 @@ export function MissionLibrary({
           </Label>
         </Button>
       </View>
-      {today && (personal || checkIns.length > 0 || open.length > 0 || shift.completed.length > 0) && (
-        <View
-          style={[row, { flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 4, gap: 5 }]}
-        >
-          <Label weight="heavy" size={19}>
-            Today’s shift
-          </Label>
-          <Label weight="bold" size={14} color={colors.muted}>
-            {shift.summary}
-          </Label>
-        </View>
-      )}
-      {personal && <ScheduledTasks />}
       {today && featured && remaining.includes(featured) && (
         <MissionCard mission={featured} spotlight />
       )}
-      {today && !compactPicker && (
-        <ShiftPicker empty={!open.length} />
+      {today && !open.length && !showRecovery && !shift.completed.length && (
+        <View style={[center, { paddingVertical: 22, gap: 6 }]}>
+          <Icon name="target" color={colors.blue} size={30} />
+          <Label weight="heavy">No missions today</Label>
+          <Label size={14} color={colors.muted} style={{ textAlign: 'center' }}>
+            Choose New to plan a mission. Daily habits and tasks are in Calendar.
+          </Label>
+        </View>
       )}
       {upcoming && !open.length && (
         <Label color={colors.muted}>No later assignments. Choose New to schedule one.</Label>
@@ -568,43 +474,6 @@ export function MissionLibrary({
           <MissionCard key={m.id} mission={m} showMember={!member} />
         ))}
 
-      {/* Keep check-ins in one keyed list so a promotion stays visible as its row moves. */}
-      {today &&
-        checkIns.map((m, i) => {
-          const logged = i >= pending.length;
-          return (
-            <View key={m.id} style={{ gap: 8 }}>
-              {(i === 0 || i === pending.length) && (
-                <View style={[row, { gap: 7, marginTop: 5 }]}>
-                  <Icon
-                    name={logged ? 'check' : 'missions'}
-                    size={18}
-                    color={logged ? '#83e5ce' : colors.gold}
-                  />
-                  <Label size={16} weight="heavy">
-                    {logged ? 'Logged today' : 'Check in'}
-                  </Label>
-                  <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
-                </View>
-              )}
-              <QuickLog key="entry" member={m}>
-                <Button
-                  accessibilityLabel={'Open ' + (appearance.names ? m.name : m.habit)}
-                  style={[center, { width: 46, borderRadius: 12, overflow: 'hidden' }]}
-                  onPress={() => {
-                    setPanel(undefined);
-                    router.push({ pathname: '/character', params: { id: m.id } });
-                  }}
-                >
-                  <CasePortrait member={m} size={46} />
-                </Button>
-              </QuickLog>
-            </View>
-          );
-        })}
-      {today && compactPicker && (
-        <ShiftPicker empty={false} collapsed />
-      )}
       {past && sampleHistory}
       {!past && unique.length < open.length && (
         <Action

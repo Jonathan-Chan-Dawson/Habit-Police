@@ -1,4 +1,5 @@
-import { typeface } from '@/constants/precinct';
+import { Icon } from '@/components/art/symbols';
+import { colors, typeface } from '@/constants/precinct';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
@@ -28,7 +29,7 @@ export function RoutineRow({ row, date, edit, log }: {
   log: (row: AgendaRow, amount: number, rest?: boolean, checked?: number[]) => void;
 }) {
   const { item, entry, member, filed } = row;
-  const { shift, appearance, preferences, connected } = useSession();
+  const { shift, appearance, preferences, connected, planner } = useSession();
   const { id, goal, title } = item;
   const { unit, target, weekly } = goal;
   const amount = entry?.amount ?? 0;
@@ -47,21 +48,24 @@ export function RoutineRow({ row, date, edit, log }: {
   const next = nextStep(goal, amount, pace);
   const steps = item.steps ?? [];
   const checked = entry?.checked ?? (done ? steps.map((_, i) => i) : []);
+  const timed = planner.focus?.id === item.id && planner.focus.day === date;
   const info = [
     !!steps.length && checked.length + '/' + steps.length + ' steps',
-    item.time && (item.reminder ? 'Reminder ' + item.time : item.time),
-    item.once && 'One time',
+    item.time || (item.block !== 'Anytime' && item.block),
+    timed && 'Timer',
     !habit && (filed ? 'Incident filed' : entry?.note ?? 'Check in'),
     habit && rest && 'Rest',
     habit && !binary && !rest && (future ? '' : amount + ' / ') + target + ' ' + unitName(goal, target),
-    !rest && aim !== target && amount < aim && pace + ' goal ' + aim,
     entry?.note === 'Small step' && 'Small step',
     !binary && label === 'Minimum' && 'Minimum met',
+  ].filter(Boolean).join(' · ');
+  const details = [
+    !rest && aim !== target && amount < aim && pace + ' goal ' + aim,
     !binary && label === 'Extra' && 'Stretch met',
     !binary && label === 'Done' && 'Target met',
     weekly > 0 && weekCount(shift.journal, id, date, preferences.sunday) + ' of ' + weekly + (weekly === 1 ? ' day this week' : ' days this week'),
     habit && filed && 'Practice filed',
-    member && !connected && 'Demo',
+    !member && item.reminder && 'Reminder ' + item.time,
   ].filter(Boolean).join(' · ');
   function toggle() {
     setValue(String(amount));
@@ -82,19 +86,18 @@ export function RoutineRow({ row, date, edit, log }: {
           accessibilityLabel={[title, info].filter(Boolean).join(', ')}
           onPress={check ? () => record(done ? 0 : 1) : toggle}
           style={({ pressed }) => [s.content, pressed && s.pressed]}>
-          {binary && habit && !future && !rest ? (
+          {check || done ? (
             <View style={[s.check, done && s.filled]}>
-              {done && <Text style={s.tick}>✓</Text>}
+              {done && <Icon name="check" size={17} color={surface} />}
             </View>
-          ) : null}
+          ) : (
+            <Icon name={rest ? 'pause' : steps.length ? 'missions' : binary ? 'calendar'
+              : unit === 'Minutes' ? 'clock' : unit === 'Pages' ? 'pages' : 'target'}
+              color={timed ? colors.gold : colors.blue} size={23} />
+          )}
           <View style={s.text}>
             <Text style={[s.title, done && binary && s.complete]}>{title}</Text>
             {!!info && <Text style={s.detail}>{info}</Text>}
-            {!binary && !rest && !future && (
-              <View style={s.track}>
-                <View style={[s.progress, { width: (Math.min(1, amount / target) * 100) + '%' as `${number}%` }]} />
-              </View>
-            )}
           </View>
         </Pressable>
         {canLog && !binary && !rest && next > 0 && (
@@ -103,7 +106,7 @@ export function RoutineRow({ row, date, edit, log }: {
         )}
         <Pressable accessibilityRole="button" accessibilityLabel={'Options for ' + title}
           accessibilityState={{ expanded: open }} onPress={toggle} style={s.more}>
-          <Text style={s.moreText}>{open ? '−' : '•••'}</Text>
+          <Icon name={open ? 'up' : 'more'} color={muted} size={20} />
         </Pressable>
       </View>
       {open && (
@@ -115,7 +118,8 @@ export function RoutineRow({ row, date, edit, log }: {
                 log(row, Number(next.length === steps.length), false, next);
               }} />
           ))}
-          {!member && <Text style={s.detail}>{schedule(item)} · {item.block}</Text>}
+          {!member && !weekly && <Text style={s.detail}>{schedule(item)}</Text>}
+          {!!details && <Text style={s.detail}>{details}</Text>}
           {member && !connected && <Text style={s.detail}>This demo habit resets on reload.</Text>}
           {habit && filed && <Text style={s.detail}>Journal edits leave your filed practice unchanged.</Text>}
           {canLog && !binary && (
@@ -129,6 +133,7 @@ export function RoutineRow({ row, date, edit, log }: {
             </View>
           )}
           <View style={s.buttons}>
+            {!member && unit === 'Minutes' && (today || timed) && <FocusButton row={row} />}
             {canLog && !item.once && !rest && !amount && (
               <SmallAction label="Rest" action={() => record(0, true)} />
             )}
@@ -148,7 +153,6 @@ export function RoutineRow({ row, date, edit, log }: {
           {member && <SmallAction label={'Open ' + (appearance.names ? member.name : member.habit)} action={() => router.push({ pathname: '/character', params: { id: member.id } })} />}
         </View>
       )}
-      {!member && today && unit === 'Minutes' && <FocusButton row={row} />}
     </View>
   );
 }
@@ -159,10 +163,11 @@ export function FocusButton({ row: { item, entry } }: { row: AgendaRow }) {
   if (entry?.note === 'Rest' || item.archived || amount >= maxAmount) return null;
   const aim = suggestedGoal(item.goal, shift.pace);
   const minutes = Math.min(9999, maxAmount - amount, amount < aim ? aim - amount : aim);
-  const existing = running ?? (planner.focus && focusMission(planner.focus));
+  const existing = planner.focus ? focusMission(planner.focus) : running;
+  const label = !existing ? 'Focus · ' + minutes + ' min'
+    : existing.id === 'focus:' + item.id ? 'View timer' : 'Timer in use';
   return (
-    <View style={s.focus}>
-      <SmallAction label={existing ? 'View timer' : 'Focus · ' + minutes + ' min'}
+    <SmallAction label={label}
         name={existing ? 'View timer for ' + existing.title : 'Start focus for ' + item.title}
         action={() => {
           if (existing) return openMission(existing.id);
@@ -170,31 +175,25 @@ export function FocusButton({ row: { item, entry } }: { row: AgendaRow }) {
           planner.setFocus(focus);
           openMission(focusMission(focus).id);
         }} />
-    </View>
   );
 }
 
 const s = StyleSheet.create({
-  wrap: { paddingHorizontal: 14, paddingVertical: 5 },
+  wrap: { paddingHorizontal: 14, paddingVertical: 3 },
   line: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  content: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 54, gap: 12, paddingVertical: 7 },
+  content: { flex: 1, flexDirection: 'row', alignItems: 'center', minHeight: 54, gap: 12, paddingVertical: 6 },
   text: { flex: 1, gap: 3 },
-  check: { width: 23, height: 23, borderRadius: 7, borderColor: '#81958f', borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  check: { width: 23, height: 23, borderRadius: 12, borderColor: accent, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   filled: { backgroundColor: accent, borderColor: accent },
-  tick: { color: surface, fontSize: 15, fontFamily: typeface.heavy, lineHeight: 18 },
   title: { fontSize: 16, color: ink, fontFamily: typeface.bold },
   complete: { textDecorationLine: 'line-through', color: muted },
   detail: { fontFamily: typeface.body, fontSize: 13, color: muted, lineHeight: 19 },
-  track: { height: 4, backgroundColor: line, borderRadius: 4, marginTop: 4 },
-  progress: { height: 4, backgroundColor: accent, borderRadius: 4 },
   more: { alignItems: 'center', justifyContent: 'center', width: 44, minHeight: 44, marginRight: -7 },
-  moreText: { color: muted, fontSize: 15, letterSpacing: 1, fontFamily: typeface.bold },
   details: { borderTopWidth: 1, borderColor: line, paddingVertical: 12, gap: 10 },
   buttons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
   action: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: soft, borderRadius: 12, paddingHorizontal: 13 },
   actionText: { color: accent, fontSize: 14, fontFamily: typeface.bold },
   primary: { backgroundColor: accent },
   pressed: { opacity: 0.65 },
-  input: { fontFamily: typeface.body, minHeight: 44, minWidth: 72, fontSize: 16, paddingHorizontal: 8, color: ink, borderColor: line, borderRadius: 10, borderWidth: 1 },
-  focus: { alignSelf: 'flex-start', marginBottom: 6 },
+  input: { fontFamily: typeface.body, minHeight: 44, width: 78, fontSize: 16, paddingHorizontal: 8, color: ink, borderColor: line, borderRadius: 10, borderWidth: 1 },
 });

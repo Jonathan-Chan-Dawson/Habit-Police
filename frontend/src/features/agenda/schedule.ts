@@ -15,6 +15,22 @@ export function assignmentsOn(missions: Mission[], date: string, today: string) 
   });
 }
 
+// Keep rows in place as people check them off. Explicit times take priority
+// over a general daypart, and unplanned work follows the scheduled items.
+export function dailyList(rows: AgendaRow[], missions: Mission[], times: Record<string, string> = {}) {
+  const byBlock = { Morning: '08:00', Afternoon: '13:00', Evening: '18:00', Anytime: '24:00' };
+  const items = rows.map(row => {
+    const time = row.member ? times['habit:' + row.item.id] ?? '' : row.item.time;
+    return { row, time, order: time || byBlock[row.item.block] };
+  });
+  const assignments = missions.map(mission => {
+    const due = missionDue(mission);
+    const time = due && Number.isFinite(due) ? new Date(due).toTimeString().slice(0, 5) : '';
+    return { mission, time, order: time || '24:00' };
+  });
+  return [...items, ...assignments].sort((a, b) => a.order.localeCompare(b.order));
+}
+
 export function dayStats(rows: AgendaRow[], missions: Mission[]) {
   const stats = activity(rows);
   stats.total += missions.length;

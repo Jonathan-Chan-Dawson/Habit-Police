@@ -1,4 +1,3 @@
-import { CalendarLink } from '../agenda/calendar-link';
 import { reportLabel } from '@/services/precinct';
 import { trace } from '@/services/trace';
 import { memberRef } from '../hq/composer';
@@ -482,7 +481,6 @@ export function ReportHistory() {
   const corrections = Object.entries(reviews).filter(([, v]) => v.correction);
   return (
     <View style={{ gap: 15, paddingBottom: 18 }}>
-      <CalendarLink />
       <View
         style={{
           borderRadius: 18,

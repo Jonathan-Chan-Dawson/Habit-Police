@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import { View } from 'react-native';
 import { Button, Label, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
@@ -6,7 +7,7 @@ import { QuickLog } from '../characters/quick-log';
 import { CasePortrait } from '../characters/identity';
 
 export function Today() {
-  const { shift, setPanel, pins } = useSession();
+  const { shift, pins } = useSession();
   const { watched, recorded, light } = shift;
   const open = watched.filter((m) => !recorded.includes(m));
   const list = light ? (open.length ? open : watched).slice(0, 1) : watched.slice(0, 2);
@@ -56,7 +57,7 @@ export function Today() {
           </Button>
         )}
         {watched.length > list.length && (
-          <Button onPress={() => setPanel('Missions')} style={{ justifyContent: 'center' }}>
+          <Button onPress={() => router.navigate('/planner')} style={{ justifyContent: 'center' }}>
             <Label size={14} weight="bold" color={colors.blue}>
               All {watched.length}
             </Label>

@@ -2,7 +2,7 @@ import { typeface } from '@/constants/precinct';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { localDay } from '@/services/attempt';
-import { accent, ink, line, muted, paper, soft, surface } from './theme';
+import { accent, ink, line, muted, soft, surface } from './theme';
 import { dateKey } from './model';
 
 type Counts = { total: number; done: number; started: number; rest: number };
@@ -192,7 +192,7 @@ export function RoutineCalendar({ today, selected, sunday, onSelect, onPick, sta
 }
 
 const styles = StyleSheet.create({
-  calendar: { gap: 4, backgroundColor: paper },
+  calendar: { gap: 4 },
   row: { flexDirection: 'row', alignItems: 'center' },
   title: {
     flex: 1,

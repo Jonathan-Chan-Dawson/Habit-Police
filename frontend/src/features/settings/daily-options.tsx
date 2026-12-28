@@ -32,14 +32,15 @@ export function MinimalOptions() {
         })}
       </View>
       {([
-        ['minimalPortraits', 'Show character art'],
+        ['minimalBean', 'Show Officer Bean at HQ'],
+        ['minimalPortraits', 'Show habit characters'],
         ['minimalNames', 'Show character names'],
         ['minimalXP', 'Show XP and levels'],
         ['minimalBackgrounds', 'Allow illustrated backgrounds'],
       ] as const).map(([key, title]) => (
         <View key={key} style={[row, { minHeight: 44 }]}>
           <Label style={{ flex: 1 }}>{title}</Label>
-          <Switch accessibilityLabel={title} value={!!preferences[key]} onValueChange={value => prefer({ [key]: value })} />
+          <Switch accessibilityLabel={title} value={preferences[key] ?? (key === 'minimalBean')} onValueChange={value => prefer({ [key]: value })} />
         </View>
       ))}
     </>

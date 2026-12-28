@@ -1,10 +1,12 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { ScrollView } from 'react-native';
 import { Screen } from '@/components/ui';
 import { ShiftBoard, type ShiftView } from '@/features/agenda/calendar-screen';
 
 export default function CalendarScreen() {
-  const [tab, setTab] = useState<ShiftView>('Month');
+  const { view } = useLocalSearchParams<{ view?: string }>();
+  const [tab, setTab] = useState<ShiftView>(view === 'month' ? 'Month' : 'Today');
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [lastView, setLastView] = useState<ShiftView>('Month');
   const home = tab === 'Month' || tab === 'Today';

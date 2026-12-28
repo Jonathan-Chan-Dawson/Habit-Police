@@ -230,9 +230,21 @@ function Volume({
 }
 
 export function SoundControls() {
-  const { preferences, prefer, cue } = useSession();
+  const { preferences, prefer, cue, appearance } = useSession();
+  const muted = appearance.minimal && !preferences.minimalAudio;
   return (
     <View style={{ gap: 10 }}>
+      {appearance.minimal && (
+        <View style={[row, { gap: 10 }]}>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Label weight="bold">Audio in Minimal</Label>
+            {muted && <Label size={13} color={colors.muted}>Effects, timer sounds and radio are off.</Label>}
+          </View>
+          <Switch accessibilityLabel="Audio in Minimal" value={!muted}
+            onValueChange={minimalAudio => prefer({ minimalAudio })} />
+        </View>
+      )}
+      {!muted && <>
       <Volume
         label="Sound effects"
         color={colors.gold}
@@ -252,7 +264,7 @@ export function SoundControls() {
         <View style={{ flex: 1, gap: 3 }}>
           <Label weight="bold">Mission timer alarm</Label>
           <Label size={13} color={colors.muted}>
-            {preferences.effects && preferences.viewMode === 'Detective'
+            {preferences.effects
               ? 'Repeats until you stop it. Keep the app open to hear it.'
               : 'Sound effects are muted. The timer alert will be silent.'}
           </Label>
@@ -304,6 +316,7 @@ export function SoundControls() {
           );
         })}
       </View>
+      </>}
     </View>
   );
 }
@@ -370,7 +383,7 @@ export function Settings() {
             <Switch
               accessibilityLabel={label + ' background'}
               value={preferences[key]}
-              onValueChange={(value) => prefer({ [key]: value, backgroundHintDismissed: true })}
+              onValueChange={(value) => prefer({ [key]: value })}
             />
           </View>
         ))}
@@ -464,7 +477,7 @@ export function Settings() {
                 <Switch
                   accessibilityLabel="Show scenery"
                   value={preferences.desk}
-                  onValueChange={(desk) => prefer({ desk, backgroundHintDismissed: true })}
+                  onValueChange={(desk) => prefer({ desk })}
                 />
               </View>
             <View style={[row, { flexWrap: 'wrap', gap: 7 }]}>

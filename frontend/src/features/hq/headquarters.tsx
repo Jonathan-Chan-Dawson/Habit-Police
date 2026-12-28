@@ -85,7 +85,7 @@ export function DepartmentPreview({ kind }: { kind: 'jail' | 'academy' }) {
 }
 
 // Keep the assignment strip when there is no room for the roster previews.
-function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean }) {
+function Briefing({ compact, stripOnly, floatDate }: { compact: boolean; stripOnly: boolean; floatDate: boolean }) {
   const {
     shift,
     running,
@@ -204,7 +204,7 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
           <Button
             onPress={() => {
               Keyboard.dismiss();
-              setPanel('Missions');
+              router.navigate('/planner');
             }}
             style={[
               row,
@@ -255,13 +255,13 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
           <Icon name="right" color={colors.blue} size={16} />
         </Button>
         )}
-        <CalendarLink compact />
+        {!floatDate && <CalendarLink compact />}
       </View>
     </View>
   );
 }
 
-function Bean({ size, room, visit: guest }: { size: number; room: number; visit?: Visit }) {
+function Bean({ size, room, visit: guest, floatDate }: { size: number; room: number; visit?: Visit; floatDate: boolean }) {
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const small = room < 260;
   const tight = room < 185;
@@ -284,7 +284,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
     setIntent,
     transitions,
     hqBean,
-    preferences: { humor, season, tapGame, desk },
+    preferences: { humor, season, tapGame, desk, minimalBean = true },
     name,
     failure,
   } = useSession();
@@ -443,7 +443,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
     if (playful && visits > 1) return dialogue.return[visits % dialogue.return.length];
     return humor === 'High' ? dialogue.greeting[1] : greeting;
   }
-  function shortcut(chat: boolean) {
+  function shortcut(chat: boolean, diameter: number) {
     const color = chat ? '#1675ED' : '#128846';
     return (
       <Button
@@ -465,16 +465,17 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
         style={[
           center,
           {
-            width: small ? 46 : 52,
-            height: small ? 46 : 52,
-            borderRadius: 26,
+            width: diameter,
+            height: diameter,
+            borderRadius: diameter / 2,
+            boxShadow: '0 3px 9px #05132555',
             backgroundColor: color,
             borderWidth: 1,
             borderColor: '#ffffff40',
           },
         ]}
       >
-        <Svg width={26} height={26} viewBox="0 0 24 24" accessible={false}>
+        <Svg width={diameter * 0.52} height={diameter * 0.52} viewBox="0 0 24 24" accessible={false}>
           <Path fill="#fff" d={chat
             ? 'M12 2C6 2 1.5 5.8 1.5 10.8c0 2.9 1.6 5.4 4.2 7-.2 1.4-1.2 2.9-2.2 3.9 2.5-.1 4.8-.9 6.4-2.2l2.1.2c6 0 10.5-3.9 10.5-8.9S18 2 12 2Z'
             : 'M6.5 1.9c.9-.2 1.6.2 2 1l1.8 4.2c.3.7.1 1.5-.5 2L8 10.6c1 2.1 3.3 4.5 5.5 5.5l1.5-1.9c.5-.6 1.3-.8 2-.5l4.2 1.9c.8.4 1.2 1.1 1 2l-.7 2.8c-.2.9-1.2 1.7-2.2 1.7C10 22.1 1.9 14 1.9 4.7c0-1 .7-2 1.7-2.2Z'} />
@@ -524,24 +525,51 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
                 ? 'Tap our visitor to hear their story.'
                 : 'Looks like we have backup!'
       : currentLine();
-  if (appearance.minimal) {
-    const badgeSize = small ? 72 : 104;
+  // Anchor the shortcuts to Bean, even when the scene fills the stage.
+  function shortcuts(portrait: number) {
+    const button = Math.round(Math.min(88, Math.max(48, portrait * 0.29 + 7)));
+    const offset = Math.max(button + 8, portrait * 0.38 + button * 0.18);
+    const dateSize = Math.round(Math.min(42, Math.max(32, portrait * 0.085 + 15)));
     return (
-      <View style={[center, { width: '100%', gap: small ? 8 : 14 }]}>
-        <View style={[row, center, { gap: 28 }]}>
-          {shortcut(true)}
+      <>
+        {floatDate && (
+          <View pointerEvents="box-none" style={{
+            position: 'absolute', top: '3%', zIndex: 4, width: Math.max(216, portrait + 64),
+            maxWidth: '100%', alignItems: 'flex-end',
+          }}>
+            <CalendarLink compact badgeSize={dateSize} />
+          </View>
+        )}
+        <View pointerEvents="box-none" style={[row, {
+          position: 'absolute', zIndex: 3, bottom: 0,
+          width: 2 * offset + button, maxWidth: '100%', justifyContent: 'space-between',
+        }]}>
+          {shortcut(true, button)}
+          {shortcut(false, button)}
+        </View>
+      </>
+    );
+  }
+  if (appearance.minimal) {
+    const diameter = Math.max(76, Math.min(room - 48, windowWidth * 0.52, minimalBean ? 232 : 152));
+    const span = Math.min(windowWidth - 44, Math.max(232, diameter + 90));
+    return (
+      <View style={[center, { gap: tight ? 4 : 12 }]}>
+        <View style={[center, { width: span, maxWidth: '100%', minHeight: floatDate ? 120 : 76 }]}>
           <Button accessibilityLabel="Talk to Officer Bean" onPress={() => setPanel('Bean chat')}
             disabled={pending || !!uncertain}
-            style={[center, { width: badgeSize, height: badgeSize }, !appearance.portraits && {
-              borderRadius: badgeSize / 2, backgroundColor: '#FFCF6610', borderWidth: 1, borderColor: '#FFCF6640',
+            style={[center, {
+              width: diameter, height: diameter, borderRadius: diameter / 2,
+              backgroundColor: minimalBean ? '#88BFFF12' : '#FFCF6610',
+              borderWidth: 1, borderColor: minimalBean ? '#88BFFF35' : '#FFCF6640',
             }]}>
-            {appearance.portraits ? <Officer size={badgeSize} motion={false} happy /> :
-              <Icon name="hq" color={colors.gold} size={small ? 44 : 64} />}
+            {minimalBean ? <Officer size={Math.round(diameter * 0.88)} motion={false} happy thinking={pending} /> :
+              <Icon name="hq" color={colors.gold} size={Math.round(diameter * 0.59)} />}
           </Button>
-          {shortcut(false)}
+          {shortcuts(diameter)}
         </View>
-        <Label size={small ? 16 : 19} weight="heavy">Officer Bean</Label>
-        {pending && <ThinkingNotes checking={!!uncertain} />}
+        {pending ? <ThinkingNotes checking={!!uncertain} /> :
+          <Label size={small ? 16 : 19} weight="heavy">Officer Bean</Label>}
       </View>
     );
   }
@@ -586,7 +614,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   const radio = palette.academy.accent;
   return (
     <>
-      <View style={[center, { width: decorated || classic ? '100%' : Math.max(235, size), maxWidth: '100%' }]}>
+      <View style={[center, { width: decorated || classic ? '100%' : Math.max(235, size + 64), maxWidth: '100%' }]}>
         {decorated && combo === 7 && motion && (
           <Spotlight tint="#ffcf65" motion height={size} burst />
         )}
@@ -625,22 +653,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
         {!tap && guest?.entrance === 'Peek' && (
           <Visitor visit={guest} size={size} motion={motion} />
         )}
-        <View
-          pointerEvents="box-none"
-          style={[
-            row,
-            {
-              position: 'absolute',
-              zIndex: 3,
-              bottom: 8,
-              width: '96%',
-              justifyContent: 'space-between',
-            },
-          ]}
-        >
-          {shortcut(true)}
-          {shortcut(false)}
-        </View>
+        {shortcuts(size)}
       </View>
       {tight && combo > 0 && (
         <View
@@ -833,6 +846,7 @@ export default function Headquarters() {
   // the centerline and give up the nameplate before hiding the stage entirely.
   const showBean = space >= 78 || available >= 400;
   const room = (stage || 280) / fontScale;
+  const floatDate = showBean && room >= 188 && !visit;
   const caption = room < 116 ? 0 : room < 185 ? 36 : room < 260 ? 58 : 84;
   const size = Math.max(80, Math.min(412, width * 0.94, (stage || 280) - caption * fontScale));
   return (
@@ -930,7 +944,7 @@ export default function Headquarters() {
       ) : (
         <>
           {space >= 135 * fontScale && !visit?.open && (
-            <Briefing compact={space < 325 * fontScale} stripOnly={space < 225 * fontScale || (preferences.showShift && !!shift.watched.length)} />
+            <Briefing floatDate={floatDate} compact={space < 325 * fontScale} stripOnly={space < 225 * fontScale || (preferences.showShift && !!shift.watched.length)} />
           )}
           {showBean && (
             <View
@@ -957,6 +971,7 @@ export default function Headquarters() {
                 />
               )}
               <Bean
+                floatDate={floatDate}
                 size={size}
                 room={room}
                 visit={visit?.open || size >= 124 ? visit : undefined}
