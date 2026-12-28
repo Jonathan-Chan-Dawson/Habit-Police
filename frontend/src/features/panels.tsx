@@ -20,11 +20,14 @@ import { SeasonScene } from '@/components/art/season-scene';
 import { Button, Label, ListLink, row, center } from '@/components/ui';
 import { colors, column } from '@/constants/precinct';
 import { useSession } from './session';
+import { useOpenChat } from './chat/chat-screen';
+import { AccountMenu } from './auth/menu-entry';
 import { VisitorAccess } from './settings/visitor-access';
 import { MissionCard } from './missions/mission-card';
 import { MissionEditor } from './missions/mission-editor';
 
 export function Panels() {
+  const openChat = useOpenChat();
   const {
     panel: currentPanel,
     changeView,
@@ -352,6 +355,14 @@ export function Panels() {
                     />
                   )}
                   <ListLink
+                    icon={<Icon name="ask" color={colors.blue} />}
+                    title="Chat with Bean"
+                    onPress={() => {
+                      cue('exit');
+                      openChat();
+                    }}
+                  />
+                  <ListLink
                     icon={<Icon name="missions" color={colors.blue} />}
                     title="Dispatch"
                     onPress={() => setPanel('Missions')}
@@ -364,6 +375,7 @@ export function Panels() {
                       router.push('/settings');
                     }}
                   />
+                  <AccountMenu />
                   {preferencesReady && !preferences.backgroundHintDismissed && (
                     <View style={[row, { overflow: 'hidden', borderRadius: 16, marginTop: 8, backgroundColor: '#101c30' }]}>
                       <SeasonScene season="Off" height={88} motion={false} />

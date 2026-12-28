@@ -85,6 +85,32 @@ class AskCreate(_LocalDay):
     follow_up_to: FollowUpTo | None = None
 
 
+class ChatMessage(BaseModel):
+    role: Literal["user", "bean"]
+    text: _text(2000)
+
+
+class ChatRequest(BaseModel):
+    """An open conversation, oldest message first. The app keeps it. The server stores nothing."""
+
+    messages: list[ChatMessage] = Field(min_length=1, max_length=20)
+    # One line per character, lead or open mission, as the player sees them in the app.
+    case_file: list[Annotated[str, Field(max_length=200)]] = Field(
+        default_factory=list, max_length=40
+    )
+
+    @field_validator("messages")
+    @classmethod
+    def ends_with_the_user(cls, messages: list[ChatMessage]) -> list[ChatMessage]:
+        if messages[-1].role != "user":
+            raise ValueError("the last message must be from the user")
+        return messages
+
+
+class ChatReply(BaseModel):
+    reply: str
+
+
 class MissionOffer(BaseModel):
     """A suggestion only. POST /characters/{id}/missions saves it."""
 

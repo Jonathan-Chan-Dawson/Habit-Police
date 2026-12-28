@@ -4,7 +4,7 @@ from collections.abc import Iterable
 from datetime import date, datetime, timedelta
 
 RANKS = ("recruit", "private", "corporal", "sergeant")
-_RANK_STREAKS = ((7, "sergeant"), (5, "corporal"), (3, "private"))
+RANK_STREAKS = ((7, "sergeant"), (5, "corporal"), (3, "private"))
 
 
 def qualifying_days(
@@ -52,7 +52,7 @@ def next_streak(streak: int, *, last_practice: date, today: date, practiced: boo
 
 
 def rank_for_streak(streak: int) -> str:
-    return next((rank for days, rank in _RANK_STREAKS if streak >= days), "recruit")
+    return next((rank for days, rank in RANK_STREAKS if streak >= days), "recruit")
 
 
 def next_rank(current: str, streak: int) -> str:

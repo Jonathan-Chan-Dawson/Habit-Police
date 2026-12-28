@@ -130,6 +130,7 @@ Paths below are relative to `src/`. Follow the
 | HQ layout and Officer Bean | `features/hq/headquarters.tsx`, `components/art/officer.tsx` |
 | Dialogue, waiting and reactions | `features/hq/thinking.tsx`, `features/hq/headquarters.tsx` |
 | Composer, Ask Bean, references and profile entry | `features/hq/composer.tsx`, `features/hq/conversation.tsx` |
+| Chat with Bean (game help and small talk) | `features/chat/`, `services/chat.ts` |
 | Officer preferences and Advanced | `features/settings/personal.tsx`, `services/preferences.ts` |
 | Mood labels, colors and expressions | `components/mood.tsx` |
 | Reply and history | `features/dispatch/reports.tsx`, `features/dispatch/dispatch.tsx` |
@@ -211,12 +212,12 @@ Advancing it grants no credit. Complete a connected mission for the suspect
 and choose “It worked” on each of three different days after a recurrence.
 Resetting the date or restarting the server leaves recorded progress intact.
 
-For shared use, the auth owner needs to pass an `account` prop to
-`SessionProvider` in `src/app/_layout.tsx`. Supply the signed-in user's
-`userId` and `getSession: () => supabase.auth.getSession()`. Update the prop on
-sign-in and sign-out. The adapter checks the current user on every protected
-request. Changing users resets history and drafts. Missing configuration blocks
-access. This branch does not include a sign-in screen.
+In shared mode, `src/features/auth/gate.tsx` shows the sign-in screen and passes the
+signed-in account to `SessionProvider`. Set `EXPO_PUBLIC_SUPABASE_URL` and
+`EXPO_PUBLIC_SUPABASE_KEY` (publishable key only). The adapter checks the current user
+on every protected request. Changing users resets history and drafts. Visitors can choose
+**Try the demo**, which uses sample data. Missing configuration never opens the demo by
+itself. Password reset is not built yet.
 
 ### Report lifecycle
 

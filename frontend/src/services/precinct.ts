@@ -274,7 +274,12 @@ export type Guidance = {
   goal: string;
   minutes: number;
 };
+// `onDevice` messages were answered by the app itself and are never sent to the AI.
+export type ChatMessage = { role: 'user' | 'bean'; text: string; onDevice?: boolean };
+export type ChatRequest = { messages: Pick<ChatMessage, 'role' | 'text'>[]; case_file: string[] };
 export interface PrecinctService {
+  // Open conversation about the game or anything else. Saves nothing.
+  chat?: (request: ChatRequest, signal: AbortSignal) => Promise<{ reply: string }>;
   guide?: (question: BeanQuestion, signal: AbortSignal) => Promise<Guidance>;
   cases?: CaseActions;
   mode: 'demo' | 'local' | 'shared' | 'test';

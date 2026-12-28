@@ -62,6 +62,7 @@ Open **Academy** and tap **Log practice** under **Captain Focus**. Watch the XP 
 ### Make it your own
 
 - **File a report.** Choose **Smart Bean → File a report** and try “I kept scrolling instead of studying.” Review the suggested case and decide whether to open it. Ordinary chat stays separate from a filed report.
+- **Chat with Bean.** Open **Menu → Chat with Bean** to ask how the game works or request a joke. Nothing is filed. The demo uses prepared answers until you connect live AI.
 - **Plan a lighter day.** Set a reading target of ten pages with a three-page minimum. Use **Light day** when three is realistic. The calendar distinguishes rest from an unrecorded day.
 - **Check the outcome.** In Dispatch, revisit a mission and record how it went. Finishing a timer alone doesn’t tell Bean whether the idea helped.
 - **Find Santa Bean.** Open **Menu → Settings → Appearance & accessibility → Seasonal touches → Christmas**. The screenshots show this theme with the illustrated backgrounds enabled.
@@ -122,9 +123,12 @@ Set `DATABASE_URL`, `SUPABASE_URL`, `DEV_MODE=false` and the `LLM_*` variables f
 account. Apply the migrations to a hosted Supabase project first, as described in
 [backend/README.md](backend/README.md).
 
-The site is built in demo mode. After sign-in is added, set
-`EXPO_PUBLIC_REPORT_MODE=shared` and `EXPO_PUBLIC_API_URL=https://<domain>/api`, then
-redeploy. These values are public and are fixed at build time.
+The site is built in demo mode by default. For accounts and saved reports, set
+`EXPO_PUBLIC_REPORT_MODE=shared`, `EXPO_PUBLIC_API_URL=https://<domain>/api`,
+`EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_KEY` (the publishable key, never
+the secret or `service_role` key), then redeploy. These values are public and are fixed
+at build time. In Supabase, set the Site URL to the deployed domain. Confirmation emails
+need custom SMTP, or turn off **Confirm email** for testing.
 
 ## Team and project links
 

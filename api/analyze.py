@@ -15,10 +15,11 @@ from starlette.concurrency import run_in_threadpool
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 from app.ai import judge
+from app.ai.chat import converse
 from app.ai.client import AIUnavailable, HabitAI, chat_options
 from app.ai.evidence import explicit_pattern, find_quote, guidance
 from app.ai.models import clean_question
-from app.schemas import BeanQuestion, FollowUpTo, Intent
+from app.schemas import BeanQuestion, ChatRequest, FollowUpTo, Intent
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +38,7 @@ def reply(status: int, **body):
     return JSONResponse(body, status_code=status, headers={"Cache-Control": "no-store"})
 
 
-def execute(key: str, note: Note | BeanQuestion):
+def execute(key: str, note: Note | BeanQuestion | ChatRequest):
     model = ChatOpenAI(
         model=judge.MODEL,
         api_key=key,
@@ -53,6 +54,8 @@ def execute(key: str, note: Note | BeanQuestion):
         retry_within=0,
         format_retry_window=10 if isinstance(note, BeanQuestion) else 0,
     )
+    if isinstance(note, ChatRequest):
+        return reply(200, **converse(ai, note).model_dump())
     if isinstance(note, BeanQuestion):
         return reply(200, **guidance(ai, note).model_dump())
     background = {"known_characters": [], "open_missions": [], "recent_reports": []}
@@ -154,10 +157,12 @@ async def analyze(request: Request):
         return reply(413)
     try:
         data = json.loads(raw)
-        note = (BeanQuestion if "mode" in data else Note).model_validate(data)
+        kind = ChatRequest if "messages" in data else BeanQuestion if "mode" in data else Note
+        note = kind.model_validate(data)
     except (ValueError, TypeError, ValidationError):
         return reply(422)
-    if sid and (len(note.text) > 1500 or len(raw) > 20000):
+    text = note.messages[-1].text if isinstance(note, ChatRequest) else note.text
+    if sid and (len(text) > 1500 or len(raw) > 20000):
         return reply(413)
     try:
         if not sid:

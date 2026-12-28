@@ -8,6 +8,9 @@ COPY frontend/ ./
 ARG EXPO_PUBLIC_REPORT_MODE=demo
 ARG EXPO_PUBLIC_API_URL=
 ARG EXPO_PUBLIC_VISITOR_AI=1
+# The publishable key only. The secret or service_role key must never be used here.
+ARG EXPO_PUBLIC_SUPABASE_URL=
+ARG EXPO_PUBLIC_SUPABASE_KEY=
 RUN npx expo export -p web
 
 FROM python:3.12-slim

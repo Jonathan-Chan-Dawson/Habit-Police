@@ -1,6 +1,6 @@
 import { z } from 'zod';
-import { guidanceSchema } from './wire.ts';
-import type { BeanQuestion, Answer, AskInput, Receipt, Report, ReportInput } from './precinct';
+import { chatSchema, guidanceSchema } from './wire.ts';
+import type { BeanQuestion, ChatRequest, Answer, AskInput, Receipt, Report, ReportInput } from './precinct';
 
 const analysis = z.object({
   reply: z.string().trim().min(1),
@@ -69,6 +69,12 @@ async function send(key: string | null, body: object, transport: typeof fetch, s
 export async function visitorGuide(key: string, input: BeanQuestion, signal: AbortSignal, budget?: Budget) {
   const data = await send(key, { ...input, history: input.history?.slice(-6), choice_limit: 4 }, fetch, signal, budget);
   const result = guidanceSchema.safeParse(data);
+  if (!result.success) throw new VisitorError('Bean missed that. Please try again.');
+  return result.data;
+}
+
+export async function visitorChat(key: string, input: ChatRequest, signal: AbortSignal, budget?: Budget, transport: typeof fetch = fetch) {
+  const result = chatSchema.safeParse(await send(key, input, transport, signal, budget));
   if (!result.success) throw new VisitorError('Bean missed that. Please try again.');
   return result.data;
 }

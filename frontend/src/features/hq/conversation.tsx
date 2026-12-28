@@ -26,6 +26,7 @@ import {
 import { Composer, ContextPicker, modes } from './composer';
 import { Action, wrap, fieldStyle } from '../missions/mission-editor';
 import { MissionBrief, resultLabel } from '../missions/mission-card';
+import { useOpenChat } from '../chat/chat-screen';
 import { useSession } from '../session';
 
 // Actions sent to the model guide the exchange but are never user observations.
@@ -80,6 +81,7 @@ export function Conversation({ height }: { height?: number }) {
     uncertain,
     caseFailure,
   } = useSession();
+  const openChat = useOpenChat();
   const exchange = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const showSteps = useRef(false);
   const briefTop = useRef(0);
@@ -301,6 +303,12 @@ export function Conversation({ height }: { height?: number }) {
           <Label size={13} color={colors.muted}>
             {askBean ? 'AI chat · Nothing filed' : 'Local guide · Nothing filed'}
           </Label>
+          <Button style={[row, { gap: 6, paddingHorizontal: 12 }]} onPress={openChat}>
+            <Icon name="ask" size={16} color={colors.blue} />
+            <Label size={14} weight="bold" color={colors.blue}>
+              Game questions or just chatting? Open chat
+            </Label>
+          </Button>
         </ScrollView>
         <Composer onReply={askBean ? reply : () => setPanel('Conversation')} />
       </View>
