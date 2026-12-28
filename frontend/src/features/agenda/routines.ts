@@ -72,7 +72,7 @@ export function routineOn(routines: Routines, id: string, day: string): Routine 
 }
 
 // A start date can fall outside the selected weekdays (e.g. a study plan created on Sunday).
-export function firstScheduled(item: Routine) {
+export function firstScheduled(item: Pick<Routine, 'start' | 'days'>) {
   if (!item.days.length) return item.start;
   const weekday = new Date(item.start + 'T12:00:00').getDay();
   const delta = Math.min(...item.days.map(day => (day - weekday + 7) % 7));

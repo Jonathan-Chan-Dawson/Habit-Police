@@ -10,17 +10,17 @@ export function CalendarLink({ compact = false, badgeSize }: { compact?: boolean
   const size = badgeSize ?? 38;
   const date = new Date(shift.day + 'T12:00:00');
   return (
-    <Button accessibilityLabel="Open habit calendar" accessibilityHint="Opens your monthly calendar and daily checklist"
+    <Button accessibilityLabel="Open habit calendar" accessibilityHint="Opens today’s checklist and calendar"
       onPress={() => {
         setPanel(undefined);
-        router.navigate({ pathname: '/planner', params: { view: 'month' } });
+        router.navigate('/planner');
       }}
       style={[row, center, { minWidth: 44, gap: 9, paddingHorizontal: compact ? 5 : 12 }]}>
       <View style={{
         width: size, borderRadius: size * 0.24, overflow: 'hidden', backgroundColor: colors.paper,
-        transform: [{ rotate: badgeSize ? '7deg' : '0deg' }], boxShadow: '0 2px 6px #08132944',
+        transform: [{ rotate: badgeSize ? '4deg' : '0deg' }], boxShadow: '0 3px 8px #05132555',
       }}>
-        <View style={[center, { backgroundColor: '#BF3E48', height: size * 0.38 }]}>
+        <View style={[center, { backgroundColor: '#315FAD', height: size * 0.38 }]}>
           <Label weight="heavy" size={Math.round(size * 0.27)} maxFontSizeMultiplier={1} color="#fff">
             {date.toLocaleDateString('en', { month: 'short' }).toUpperCase()}
           </Label>
@@ -32,9 +32,9 @@ export function CalendarLink({ compact = false, badgeSize }: { compact?: boolean
       {compact ? (
         <View style={[center, {
           position: 'absolute', right: -3, bottom: 0, width: 18, height: 18, borderRadius: 9,
-          backgroundColor: '#2462AD', borderColor: '#DCEBFF', borderWidth: 1.5,
+          backgroundColor: colors.gold, borderColor: colors.ink, borderWidth: 1.5,
         }]}>
-          <Icon name="right" size={13} color="#fff" />
+          <Icon name="right" size={14} color={colors.ink} />
         </View>
       ) : <Label size={15} weight="bold" color={colors.blue}>Calendar</Label>}
     </Button>

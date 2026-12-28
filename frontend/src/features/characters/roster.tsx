@@ -109,7 +109,8 @@ export function MemberLink({ member: m }: { member: Member }) {
   const pinned = pins.includes(m.id);
   function togglePin() {
     cue(pinned ? 'tick' : 'watch');
-    setPins((old) => (pinned ? old.filter((id) => id !== m.id) : [...old, m.id]));
+    if (pinned) setPins(old => old.filter(id => id !== m.id));
+    else shift.watchDaily(m.id, shift.weekdays[m.id] ?? []);
   }
   const pin = (
     <Button

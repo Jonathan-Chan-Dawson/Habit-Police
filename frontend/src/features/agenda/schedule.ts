@@ -47,7 +47,7 @@ export type AgendaRow = {
 };
 
 export function agendaFor({
-  today, date, routines, journal, sunday, roster, pins, weekdays,
+  today, date, routines, journal, sunday, roster, pins, weekdays, starts = {},
 }: {
   today: string;
   date: string;
@@ -57,6 +57,7 @@ export function agendaFor({
   roster: Member[];
   pins: string[];
   weekdays: Record<string, number[]>;
+  starts?: Record<string, string>;
 }): AgendaRow[] {
   const entries = journal.entries[date] ?? {};
   const rows: AgendaRow[] = routinesOn(routines, journal, date, sunday).map(item => ({
@@ -68,14 +69,15 @@ export function agendaFor({
     const entry = entries[id];
     const goal = goalFor(journal, id, date);
     const days = weekdays[id] ?? [];
+    const start = starts[id] ?? today;
     const filed = member.lastSeen === date;
     if (!entry && !filed) {
-      if (member.archived || date < today || !pins.includes(id)) continue;
+      if (member.archived || date < today || date < start || !pins.includes(id)) continue;
       if (days.length && !days.includes(new Date(date + 'T12:00:00').getDay())) continue;
       if (goal.weekly && weekCount(journal, id, date, sunday) >= goal.weekly) continue;
     } else if (!entry && !pins.includes(id)) continue;
     rows.push({
-      item: { id, title: habit, start: today, block: 'Anytime', time: '', days, goal, once: false },
+      item: { id, title: habit, start, block: 'Anytime', time: '', days, goal, once: false },
       entry, member, filed,
     });
   }

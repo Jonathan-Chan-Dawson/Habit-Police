@@ -10,6 +10,7 @@ const fields = z.object({
   // Habits follow a local clock. Mission reminders represent a single instant.
   reminderTimes: z.record(z.string(), z.union([z.iso.time({ precision: -1 }), z.iso.datetime()])).default({}),
   pins: z.array(z.string()).default([]),
+  starts: z.record(z.string(), z.iso.date()).default({}),
   weekdays: z.record(z.string(), z.array(z.number().int().min(0).max(6))).default({}),
   notes: z.record(z.string(), z.object({
     day: z.string(),
@@ -49,7 +50,7 @@ export function personalOnly({ routines, journal, focus }: Workspace): Workspace
       entries, goals: {}, light: journal?.light ?? '',
       ...(journal?.stretchDay && { stretchDay: journal.stretchDay }),
     },
-    pins: [], weekdays: {}, notes: {}, steps: {}, checks: {}, offsets: {},
+    pins: [], starts: {}, weekdays: {}, notes: {}, steps: {}, checks: {}, offsets: {},
   };
 }
 

@@ -285,7 +285,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   }, [focus, plans, data, offsets]);
   useDemoRevision();
   const daily = useDaily(today, preferences.sunday, service.mode !== 'demo', (id) => encounters.signal('practice', id), cue);
-  const { journal, setJournal, pins, setPins, weekdays, setWeekdays, notes, setNotes,
+  const { journal, setJournal, pins, setPins, starts, setStarts, weekdays, setWeekdays, notes, setNotes,
     watchDaily, configure, logAmount, week, weeklyDone, annotate, storageError, storageFailed } = daily;
   const [hydrated, hydrate] = useState(false);
   const [routines, setRoutines] = useState<Routines>({});
@@ -314,6 +314,7 @@ function useSessionState(service: PrecinctService, owner: string) {
         setReminderTimes(saved.reminderTimes);
         if (saved.journal) setJournal(saved.journal);
         setPins((old) => Array.from(new Set([...saved.pins, ...old])));
+        setStarts((old) => ({ ...saved.starts, ...old }));
         setWeekdays((old) => ({ ...saved.weekdays, ...old }));
         setNotes((old) => ({ ...saved.notes, ...old }));
         setWorkingSteps((old) => ({ ...saved.steps, ...old }));
@@ -327,7 +328,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     return () => {
       live = false;
     };
-  }, [chatOwner, hydrated, storageRetry, setJournal, setPins, setNotes, setWeekdays, storageFailed]);
+  }, [chatOwner, hydrated, storageRetry, setJournal, setPins, setNotes, setStarts, setWeekdays, storageFailed]);
   const workspace = useMemo(() => {
     if (!hydrated) return;
     // An unavailable server must not erase a connected player's timer and checklist state.
@@ -339,6 +340,7 @@ function useSessionState(service: PrecinctService, owner: string) {
       routines,
       focus,
       pins,
+      starts,
       weekdays,
       notes,
       steps: !data ? workingSteps : Object.fromEntries(Object.entries(workingSteps).filter(([id]) => ids.has(id))),
@@ -346,7 +348,7 @@ function useSessionState(service: PrecinctService, owner: string) {
       offsets: !data ? offsets : Object.fromEntries(Object.entries(offsets).filter(([id]) => ids.has(id))),
     };
     return service.mode === 'demo' ? personalOnly(snapshot) : snapshot;
-  }, [cloudBase, reminderTimes, journal, routines, focus, pins, weekdays, notes, hydrated, data, workingSteps, checks, offsets, service.mode]);
+  }, [cloudBase, reminderTimes, journal, routines, focus, pins, starts, weekdays, notes, hydrated, data, workingSteps, checks, offsets, service.mode]);
   useEffect(() => {
     if (!workspace) return;
     let current = true;
@@ -675,8 +677,8 @@ function useSessionState(service: PrecinctService, owner: string) {
   function dismissOffer(habit: string) {
     setReply((old) => old && { ...old, offers: old.offers?.filter((o) => o.habit !== habit) });
   }
-  async function createCharacter(body: ManualCharacter, daily?: number[], goal?: Goal) {
-    let saved = false;
+  async function createCharacter(body: ManualCharacter, daily?: number[], goal?: Goal, start?: string) {
+    let saved: string | undefined;
     await act('create-character', async () => {
       if (!connected && visitorActive) {
         const kind = body.kind === 'suspect' ? 'jail' : 'academy';
@@ -691,8 +693,9 @@ function useSessionState(service: PrecinctService, owner: string) {
           portrait: body.portrait_key,
         });
         dismissOffer(body.habit);
-        saved = true;
-        showDiscovery(member);
+        saved = member.id;
+        if (daily) watchDaily(member.id, daily, goal, start);
+        else showDiscovery(member);
         return;
       }
       if (!cases?.createCharacter) return;
@@ -706,9 +709,9 @@ function useSessionState(service: PrecinctService, owner: string) {
           },
       );
       setReply((old) => old && { ...old, leads: old.leads.filter((l) => l.id !== member.leadId) });
-      saved = true;
+      saved = member.id;
       if (daily) {
-        watchDaily(member.id, daily, goal);
+        watchDaily(member.id, daily, goal, start);
         cue('watch');
       } else showDiscovery(member);
     });
@@ -1047,7 +1050,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const watched = roster.filter(
     (m) =>
       !m.archived &&
-      ((pins.includes(m.id) && (!weeklyDone(m.id) || logged(m)) &&
+      ((pins.includes(m.id) && (!starts[m.id] || starts[m.id] <= day) && (!weeklyDone(m.id) || logged(m)) &&
         (!weekdays[m.id]?.length || weekdays[m.id].includes(today.getDay()))) ||
         status(m) === 'Small step'),
   );
@@ -1056,9 +1059,9 @@ function useSessionState(service: PrecinctService, owner: string) {
   const due = missions.filter((m) => shiftGroup(m, today) === 'today');
   const personal = routinesOn(routines, journal, day, preferences.sunday);
   const reminders = useReminders(chatOwner, hydrated, routines, journal, preferences.sunday, {
-    reminderTimes, setReminderTimes, pins, weekdays, roster, missions, recorded, day,
+    reminderTimes, setReminderTimes, pins, starts, weekdays, roster, missions, recorded, day,
   });
-  const dailyRows = agendaFor({ date: day, today: day, routines, journal, sunday: preferences.sunday, roster, pins, weekdays });
+  const dailyRows = agendaFor({ date: day, today: day, routines, journal, sunday: preferences.sunday, roster, pins, weekdays, starts });
   const openCount = dailyRows.filter(row => row.member ? !logged(row.member)
     : row.entry?.note !== 'Rest' && !agendaCompleted(row)).length
     + assignmentsOn(missions, day, day).filter(m => m.active).length;
@@ -1073,6 +1076,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     setFocus(next.focus);
     setReminderTimes(next.reminderTimes);
     setPins(next.pins);
+    setStarts(next.starts);
     setWeekdays(next.weekdays);
     setNotes(next.notes);
     setChecks(next.checks);
@@ -1128,6 +1132,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     status,
     annotate,
     watchDaily,
+    starts,
     weekdays,
     setWeekdays,
   };

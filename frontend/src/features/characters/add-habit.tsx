@@ -1,4 +1,5 @@
-import { HabitChoice } from './habit-choice';
+import { normalizeTime } from '../agenda/reminders';
+import { firstScheduled } from '../agenda/routines';
 import { basic, goalSchema } from '../agenda/model';
 import { GoalEditor } from '../agenda/goal-editor';
 import { habits, HabitBadge } from './habits';
@@ -7,7 +8,7 @@ import { IdentityStrip } from './update-card';
 import { academyPortraitChoices, jailPortraitChoices } from '../jail/mission-state';
 import { useSession } from '../session';
 import { useState } from 'react';
-import { ScrollView, Modal, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, Modal, TextInput, View } from 'react-native';
 
 import { CharacterPhoto } from './identity';
 import { Button, Label, center, row } from '@/components/ui';
@@ -24,10 +25,48 @@ const input = {
   fontFamily: typeface.body,
 };
 
-export function AddHabit({ kind, compact = false, onAdded }: { kind: 'jail' | 'academy'; compact?: boolean; onAdded?: () => void }) {
+type Kind = 'jail' | 'academy';
+
+export function AddHabit({ kind }: { kind: Kind }) {
+  const { appearance, motion, busy } = useSession();
+  const [open, setOpen] = useState(false);
+  const jail = kind === 'jail';
+  function close() { if (!busy) setOpen(false); }
+  return (
+    <>
+      <Button onPress={() => setOpen(true)} style={[center, row, {
+        alignSelf: 'stretch', gap: 5, borderRadius: 14,
+        backgroundColor: jail ? palette.jail.accent : colors.gold,
+      }]}>
+        <Icon name="plus" size={20} color={colors.ink} />
+        <Label weight="heavy" color={colors.ink}>
+          {appearance.minimal ? 'Add habit' : jail ? 'Add habit to avoid' : 'Add habit to practice'}
+        </Label>
+      </Button>
+      {open && (
+        <Modal transparent animationType={motion ? 'fade' : 'none'} onRequestClose={close}>
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+            style={[center, { flex: 1, backgroundColor: '#0a1420cc', padding: 14 }]}>
+            <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, width: '100%', maxWidth: 420, borderRadius: 22 }}>
+              <HabitForm kind={kind} onAdded={close} cancel={close} />
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </Modal>
+      )}
+    </>
+  );
+}
+
+export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
+  kind: Kind;
+  start?: string;
+  onAdded: (title: string, first: string) => void;
+  cancel?: () => void;
+}) {
+  const [kind, setKind] = useState(initialKind);
   const [goal, setGoal] = useState(basic);
   const jail = kind === 'jail';
-  const { cue, motion, roster, connected, cases, createCharacter, busy, uncertain, shift, appearance } =
+  const { cue, motion, roster, connected, cases, createCharacter, busy, uncertain, shift, pins, planner: { reminders }, appearance } =
     useSession();
   const { minimal, names, portraits } = appearance;
   const faces: Face[] = connected
@@ -40,20 +79,30 @@ export function AddHabit({ kind, compact = false, onAdded }: { kind: 'jail' | 'a
   const role = jail ? 'Suspect' : 'Recruit';
   const [customize, expand] = useState(false);
   const [days, select] = useState<number[]>([]);
+  const [all, showAll] = useState(false);
   const [browse, setBrowse] = useState(false);
   const [customFace, setCustomFace] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [thinking, think] = useState(false);
   const [error, fail] = useState('');
-  const blocked = thinking || !!busy || !!uncertain;
+  const blocked = saving || thinking || !!busy || !!uncertain;
   const theme = palette[kind];
-  const [open, setOpen] = useState(false);
+  const [schedule, showSchedule] = useState(false);
+  const [time, setTime] = useState('');
+  const reminder = normalizeTime(time);
+  const validTime = !reminder || /^([01]\d|2[0-3]):[0-5]\d$/.test(reminder);
+  const date = start ?? shift.day;
   const [habit, setHabit] = useState('');
   const [name, setName] = useState('');
-  const [face, setFace] = useState<Face>(faces[0]);
+  const [portrait, setFace] = useState<Face>();
+  const face = portrait ?? faces[0];
   const duplicate = roster.find(
     (member) => member.kind === kind && member.habit.toLowerCase() === habit.trim().toLowerCase(),
   );
-  const ready = goalSchema.safeParse(goal).success && !duplicate && /[\p{L}\p{N}]/u.test(habit);
+  const available = start ? roster.filter(m => m.kind === kind && !m.archived && !pins.includes(m.id)
+    && m.habit.toLowerCase().includes(habit.trim().toLowerCase())) : [];
+  const reuse = duplicate && available.includes(duplicate);
+  const ready = validTime && goalSchema.safeParse(goal).success && (!duplicate || reuse) && /[\p{L}\p{N}]/u.test(habit);
 
   async function suggest() {
     if (!ready || blocked || !cases?.suggestCharacter) return;
@@ -74,299 +123,292 @@ export function AddHabit({ kind, compact = false, onAdded }: { kind: 'jail' | 'a
       think(false);
     }
   }
+  function choose(title: string, nextKind = kind) {
+    const switching = nextKind !== kind;
+    if (switching) {
+      setKind(nextKind);
+      setName('');
+      setFace(undefined);
+      setCustomFace(false);
+      setGoal(basic);
+      expand(false);
+      setBrowse(false);
+      showAll(false);
+    }
+    const match = start && roster.find(m => m.kind === nextKind && !m.archived && !pins.includes(m.id) && m.habit.toLowerCase() === title.trim().toLowerCase());
+    if (match !== duplicate && (match || reuse)) {
+      setGoal(match ? shift.goal(match.id) : basic);
+      select(match ? shift.weekdays[match.id] ?? [] : []);
+      setTime(match ? reminders.times['habit:' + match.id] ?? '' : '');
+    }
+    setHabit(title);
+    fail('');
+  }
   async function save() {
     if (!ready || blocked) return;
+    Keyboard.dismiss();
     fail('');
-    if (connected) {
-      if (
-        !(await createCharacter(
-          {
-            kind: jail ? 'suspect' : 'recruit',
-            habit: habit.trim(),
-            name: name.trim(),
-            portrait_key: face,
-          },
-          days,
-          goal,
-        ))
-      ) {
-        fail('Couldn’t confirm the save. Check the roster or retry.');
+    setSaving(true);
+    try {
+      if (reminder && !reminders.enabled && !(await reminders.toggle(true))) {
+        showSchedule(true);
+        fail('Alerts are off. Allow notifications or clear the reminder to continue.');
         return;
       }
-    } else {
-      const member = addCustomMember({ kind, habit, name, portrait: face });
-      shift.watchDaily(member.id, days, goal);
-      cue('watch');
+      const selectedDays = goal.weekly ? [] : days;
+      let id: string | undefined;
+      if (duplicate && reuse) {
+        id = duplicate.id;
+        shift.watchDaily(id, selectedDays, goal, date);
+      } else if (connected) {
+        id = await createCharacter({
+          kind: jail ? 'suspect' : 'recruit', habit: habit.trim(), name: name.trim(), portrait_key: face,
+        }, selectedDays, goal, date);
+        if (!id) {
+          fail('Couldn’t confirm the save. Check the roster or retry.');
+          return;
+        }
+      } else {
+        id = addCustomMember({ kind, habit, name, portrait: face }).id;
+        shift.watchDaily(id, selectedDays, goal, date);
+      }
+      if (reminder || reuse) reminders.setTime('habit:' + id, reminder || undefined);
+      if (reuse || !connected) cue('watch');
+      onAdded(habit.trim(), firstScheduled({ start: date, days: selectedDays }));
+    } finally {
+      setSaving(false);
     }
-    setGoal(basic);
-    select([]);
-    expand(false);
-    setHabit('');
-    setName('');
-    setFace(faces[(roster.length + 1) % faces.length]);
-    setCustomFace(false);
-    setBrowse(false);
-    setOpen(false);
-    onAdded?.();
   }
 
-  function start() {
-    fail('');
-    setOpen(true);
-  }
-
+  const frequency = goal.weekly ? goal.weekly + ' days a week'
+    : !days.length || days.length === 7 ? 'Every day'
+    : days.slice().sort((a, b) => a - b).map(i => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i]).join(', ');
   return (
     <>
-      {compact ? (
-        <HabitChoice kind={kind} face={face} onPress={start} />
-      ) : (
-        <Button
-          onPress={start}
-          style={[center, row, {
-            alignSelf: 'stretch', gap: 5, borderRadius: 14,
-            backgroundColor: jail ? theme.accent : colors.gold,
-          }]}
-        >
-          <Icon name="plus" size={20} color={colors.ink} />
-          <Label weight="heavy" color={colors.ink}>
-            {minimal ? 'Add habit' : jail ? 'Add habit to avoid' : 'Add habit to practice'}
+    {start && (
+      <View style={[row, { gap: 5, backgroundColor: colors.ink, padding: 4, borderRadius: 15 }]}>
+        {(['academy', 'jail'] as const).map(k => (
+          <Button key={k} disabled={blocked} accessibilityState={{ selected: k === kind }}
+            onPress={() => choose(habit, k)}
+            style={[center, { flex: 1, backgroundColor: k === kind ? theme.panel : 'transparent', borderRadius: 12 }]}>
+            <Label size={15} weight="bold" color={k === kind ? theme.accent : colors.muted}>
+              {k === 'academy' ? 'Build a habit' : 'Cut back'}
+            </Label>
+          </Button>
+        ))}
+      </View>
+    )}
+    <View style={{ padding: 14, gap: 9, borderRadius: 18, backgroundColor: theme.panel }}>
+      {!start && <Label size={20} weight="heavy">{jail ? 'Habit to reduce' : 'Habit to build'}</Label>}
+      <TextInput accessibilityLabel="Habit" value={habit} onChangeText={choose} editable={!blocked}
+        placeholder={jail ? 'Habit name, e.g. Late scrolling' : 'Habit name, e.g. Morning walk'}
+        placeholderTextColor={colors.muted} maxLength={40} returnKeyType="done" style={input} />
+      {!!available.length && !duplicate && (
+        <View style={{ flexDirection: 'row', flexWrap: all ? 'wrap' : 'nowrap', gap: 6 }}>
+          {available.slice(0, all ? available.length : 2).map(m => (
+            <Button key={m.id} accessibilityLabel={'Use existing habit ' + m.habit}
+              disabled={blocked} onPress={() => choose(m.habit)} style={[center, { flexShrink: 1, backgroundColor: '#ffffff0e', paddingHorizontal: 10, borderRadius: 12 }]}>
+              <Label numberOfLines={all ? undefined : 1} size={14} color={theme.accent} weight="bold">{m.habit}</Label>
+            </Button>
+          ))}
+          {available.length > 2 && <Button accessibilityState={{ expanded: all }} onPress={() => showAll(!all)} style={{ paddingHorizontal: 6 }}>
+            <Label size={14} color={colors.blue}>{all ? 'Less' : 'All ' + available.length}</Label>
+          </Button>}
+        </View>
+      )}
+      {duplicate && <Label size={14} color={reuse ? theme.accent : colors.gold}>
+        {duplicate.archived ? 'Archived. Restore from Manage.' : reuse ? 'Already in your roster. Your progress stays with it.'
+          : pins.includes(duplicate.id) ? 'This habit is already on your calendar.' : 'Already in your roster. Add it from Calendar.'}
+      </Label>}
+      <Button accessibilityState={{ expanded: schedule }} accessibilityLabel={'Schedule and goal, ' + frequency}
+        onPress={() => showSchedule(!schedule || !validTime)} style={[row, { paddingHorizontal: 4 }]}>
+        <Icon name="calendar" color={theme.accent} size={19} />
+        <Label weight="bold" size={15} style={{ flex: 1 }}>{frequency}{reminder ? ' · ' + reminder : ''}</Label>
+        <Label weight="bold" size={13} color={theme.accent}>{schedule ? 'Done' : jail ? 'Schedule' : 'Schedule & goal'}</Label>
+        <Icon name={schedule ? 'up' : 'down'} size={14} color={theme.accent} />
+      </Button>
+      {schedule && (
+        <>
+          {!goal.weekly && <DayPicker days={days} select={select} />}
+          {!jail && <GoalEditor value={goal} change={setGoal} />}
+          <View style={row}>
+            <Label size={14} weight="bold" style={{ flex: 1 }}>Reminder (optional)</Label>
+            <TextInput accessibilityLabel="Reminder time, 24-hour clock" value={time} onChangeText={v => { setTime(v); fail(''); }}
+              onBlur={() => setTime(normalizeTime(time))} keyboardType="number-pad" maxLength={5} selectTextOnFocus
+              placeholder="HH:mm" placeholderTextColor={colors.muted} style={[input, { width: 92, textAlign: 'center' }]} />
+          </View>
+          {!validTime && <Label size={13} color={colors.gold}>Enter a time like 09:30 or 1730.</Label>}
+          {validTime && !!reminder && !reminders.enabled && <Label size={13} color={colors.muted}>Saving will ask for notification permission.</Label>}
+        </>
+      )}
+      {!connected && <Label size={13} color={colors.muted}>Demo habits last for this session.</Label>}
+      {!!error && <Label accessibilityRole="alert" color={colors.gold}>{error}</Label>}
+      <View style={[row, { gap: 8 }]}>
+        {cancel && <Button disabled={blocked} onPress={cancel} style={{ paddingHorizontal: 9 }}>
+          <Label color={colors.muted} weight="bold">Cancel</Label>
+        </Button>}
+        <Button disabled={!ready || blocked} onPress={save} style={[center, {
+          flex: 1, backgroundColor: ready && !blocked ? theme.accent : '#ffffff12', borderRadius: 13,
+        }]}>
+          <Label weight="heavy" color={ready && !blocked ? colors.ink : colors.muted}>
+            {saving ? 'Saving…' : reuse ? 'Add to calendar' : 'Add habit'}
           </Label>
         </Button>
-      )}
-      {open && (
-        <Modal
-          visible={open}
-          transparent
-          animationType={motion ? 'fade' : 'none'}
-          onRequestClose={() => {
-            if (!busy && !thinking) setOpen(false);
-          }}
-        >
-          <View style={[center, { flex: 1, backgroundColor: '#0a1420cc', padding: 14 }]}>
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
-              style={{ flexGrow: 0, width: '100%', maxWidth: 420, borderRadius: 22 }}
-              contentContainerStyle={{
-                width: '100%',
-                maxWidth: 420,
-                padding: 16,
-                borderRadius: 22,
-                backgroundColor: theme.panel,
-                gap: 9,
-              }}
-            >
-              {minimal ? (
-                <Label size={20} weight="heavy">{jail ? 'Habit to reduce' : 'Habit to build'}</Label>
-              ) : <IdentityStrip
-                key={face}
-                face={face}
-                kind={kind}
-                motion={motion}
-                title={jail ? 'Jail · Intake' : 'Academy · Intake'}
-                name={name.trim() || 'New ' + role.toLowerCase()}
-                habit={habit.trim() || (jail ? 'Identify the habit' : 'Choose a skill to train')}
-              />}
-              {!connected && <Label size={14} color={colors.muted}>
-                Demo · This habit stays in this session.
-              </Label>}
-              <TextInput
-                accessibilityLabel="Habit"
-                placeholder={jail ? 'Habit to cut back on' : 'Habit to practice'}
-                placeholderTextColor={colors.muted}
-                value={habit}
-                onChangeText={setHabit}
-                editable={!blocked}
-                maxLength={40}
-                style={input}
-              />
-              {!jail && <GoalEditor value={goal} change={setGoal} />}
-              {duplicate && (
-                <Label color={colors.gold}>
-                  {duplicate.archived ? 'Archived. Restore from Manage.' : 'Already on the roster.'}
-                </Label>
-              )}
-              <Button
-                style={[row, { justifyContent: 'space-between' }]}
-                onPress={() => setBrowse(!browse)}
-                accessibilityState={{ expanded: browse }}
-              >
-                <Label weight="bold" color={theme.accent}>
-                  {browse ? 'Choose a starter' : 'Browse habit ideas'}
-                </Label>
-                <View style={row}>
-                  {!minimal && !browse && [0, 1, 2].map((i) => <HabitBadge key={i} index={i} size={23} />)}
-                  <Icon name={browse ? 'up' : 'down'} size={16} color={theme.accent} />
-                </View>
-              </Button>
-              {browse && (
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {habits.map(([label, , bad, suspect, good, recruit], i) => {
-                    const idea = jail ? bad : good;
-                    return (
-                      <Button
-                        key={label}
-                        accessibilityLabel={label + ' · ' + idea}
-                        disabled={blocked}
-                        style={{
-                          width: '31.5%',
-                          alignItems: 'center',
-                          paddingVertical: 7,
-                          gap: 2,
-                          borderRadius: 14,
-                          backgroundColor: habit === idea ? theme.accent + '33' : '#ffffff0c',
-                        }}
-                        onPress={() => {
-                          setHabit(idea);
-                          if (!name.trim() || habits.some((h) => name === h[jail ? 3 : 5]))
-                            setName(jail ? suspect : recruit);
-                          if (!customFace) setFace(faces[i % faces.length]);
-                          setBrowse(false);
-                          cue('watch');
-                        }}
-                      >
-                        {!minimal && <HabitBadge index={i} />}
-                        <Label weight="bold" size={12}>
-                          {label}
-                        </Label>
-                      </Button>
-                    );
-                  })}
-                </View>
-              )}
-              <Button
-                onPress={() => expand(!customize)}
-                accessibilityState={{ expanded: customize }}
-              >
-                <Label color={theme.accent} weight="bold">
-                  {goal.weekly ? goal.weekly + ' days of your choice' : days.length
-                    ? days.length + (days.length === 1 ? ' day a week' : ' days a week')
-                    : 'Daily'}{' '}
-                  · {customize ? 'Hide options' : minimal ? 'More options' : 'Schedule & character settings'}
-                </Label>
-              </Button>
-              {customize && (
-                <>
-                  {!goal.weekly && <DayPicker days={days} select={select} />}
-                  {names && <TextInput
-                    accessibilityLabel={role + ' name'}
-                    placeholder={role + ' name (optional)'}
-                    placeholderTextColor={colors.muted}
-                    value={name}
-                    onChangeText={setName}
-                    editable={!blocked}
-                    maxLength={30}
-                    style={input}
-                  />}
-                  {portraits && <>
-                  <Label size={14} weight="bold" color={colors.muted}>
-                    Choose a face
-                  </Label>
-                  <View
-                    style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }]}
+      </View>
+      {!reuse && <>
+        {(!start || !available.length) && (!habit.trim() || browse) && !duplicate && <>
+          <Button
+            style={[row, { justifyContent: 'space-between' }]}
+            onPress={() => setBrowse(!browse)}
+            accessibilityState={{ expanded: browse }}
+          >
+            <Label weight="bold" color={theme.accent}>
+              {browse ? 'Choose an idea' : 'Habit ideas'}
+            </Label>
+            <View style={row}>
+              {!minimal && !browse && [0, 1, 2].map((i) => <HabitBadge key={i} index={i} size={23} />)}
+              <Icon name={browse ? 'up' : 'down'} size={16} color={theme.accent} />
+            </View>
+          </Button>
+          {browse && (
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {habits.map(([label, , bad, suspect, good, recruit], i) => {
+                const idea = jail ? bad : good;
+                return (
+                  <Button
+                    key={label}
+                    accessibilityLabel={label + ' · ' + idea}
+                    disabled={blocked}
+                    style={{
+                      width: '31.5%',
+                      alignItems: 'center',
+                      paddingVertical: 7,
+                      gap: 2,
+                      borderRadius: 14,
+                      backgroundColor: habit === idea ? theme.accent + '33' : '#ffffff0c',
+                    }}
+                    onPress={() => {
+                      choose(idea);
+                      if (!name.trim() || habits.some((h) => name === h[jail ? 3 : 5]))
+                        setName(jail ? suspect : recruit);
+                      if (!customFace) setFace(faces[i % faces.length]);
+                      setBrowse(false);
+                      cue('watch');
+                    }}
                   >
-                    {faces.map((f) => (
-                      <Button
-                        key={f}
-                        disabled={blocked}
-                        accessibilityLabel={`Face ${f}`}
-                        accessibilityState={{ selected: face === f }}
-                        onPress={() => {
-                          setFace(f);
-                          setCustomFace(true);
-                        }}
-                        style={{
-                          borderRadius: 16,
-                          borderWidth: 2,
-                          borderColor: face === f ? theme.accent : 'transparent',
-                          padding: 2,
-                        }}
-                      >
-                        <CharacterPhoto
-                          portrait={f}
-                          name={f}
-                          phase={jail ? 'Investigating' : undefined}
-                          size={46}
-                        />
-                      </Button>
-                    ))}
-                  </View>
-                  </>}
-                  {names && portraits && cases?.suggestCharacter && (
-                    <Button disabled={!ready || blocked} style={center} onPress={suggest}>
-                      <Label size={14} weight="bold" color={ready ? theme.accent : colors.muted}>
-                        {thinking ? 'Checking aliases…' : 'Suggest name & face with AI'}
-                      </Label>
-                    </Button>
-                  )}
-                </>
-              )}
-              {!!error && (
-                <Label accessibilityRole="alert" color={colors.gold}>
-                  {error}
+                    {!minimal && <HabitBadge index={i} />}
+                    <Label weight="bold" size={12}>
+                      {idea}
+                    </Label>
+                  </Button>
+                );
+              })}
+            </View>
+          )}
+        </>}
+        {(names || portraits) && <Button onPress={() => expand(!customize)} accessibilityState={{ expanded: customize }} style={row}>
+          <Label color={theme.accent} weight="bold" style={{ flex: 1 }}>Customize character</Label>
+          <Icon name={customize ? 'up' : 'down'} size={16} color={theme.accent} />
+        </Button>}
+        {customize && (
+          <>
+            {names && portraits && <IdentityStrip key={face} face={face} kind={kind} motion={motion}
+              title={jail ? 'Jail' : 'Academy'} name={name.trim() || 'New ' + role.toLowerCase()} habit={habit.trim()} />}
+            {names && <TextInput
+              accessibilityLabel={role + ' name'}
+              placeholder={role + ' name (optional)'}
+              placeholderTextColor={colors.muted}
+              value={name}
+              onChangeText={setName}
+              editable={!blocked}
+              maxLength={30}
+              style={input}
+            />}
+            {portraits && <>
+            <Label size={14} weight="bold" color={colors.muted}>
+              Choose a face
+            </Label>
+            <View
+              style={[row, { justifyContent: 'space-between', flexWrap: 'wrap', gap: 4 }]}
+            >
+              {faces.map((f) => (
+                <Button
+                  key={f}
+                  disabled={blocked}
+                  accessibilityLabel={`Face ${f}`}
+                  accessibilityState={{ selected: face === f }}
+                  onPress={() => {
+                    setFace(f);
+                    setCustomFace(true);
+                  }}
+                  style={{
+                    borderRadius: 16,
+                    borderWidth: 2,
+                    borderColor: face === f ? theme.accent : 'transparent',
+                    padding: 2,
+                  }}
+                >
+                  <CharacterPhoto
+                    portrait={f}
+                    name={f}
+                    phase={jail ? 'Investigating' : undefined}
+                    size={46}
+                  />
+                </Button>
+              ))}
+            </View>
+            </>}
+            {names && portraits && cases?.suggestCharacter && (
+              <Button disabled={!ready || blocked} style={center} onPress={suggest}>
+                <Label size={14} weight="bold" color={ready ? theme.accent : colors.muted}>
+                  {thinking ? 'Checking aliases…' : 'Suggest name & face with AI'}
                 </Label>
-              )}
-              <View style={[row, { gap: 10, marginTop: 3 }]}>
-                <Button
-                  disabled={!!busy || thinking}
-                  onPress={() => setOpen(false)}
-                  style={[
-                    row,
-                    center,
-                    {
-                      gap: 5,
-                      borderRadius: 14,
-                      paddingHorizontal: 12,
-                      backgroundColor: '#ff71851a',
-                      opacity: busy || thinking ? 0.5 : 1,
-                    },
-                  ]}
-                >
-                  <Icon name="close" color="#ff9aa8" size={17} />
-                  <Label weight="bold" color="#ff9aa8" size={15}>
-                    Cancel
-                  </Label>
-                </Button>
-                <Button
-                  onPress={save}
-                  disabled={!ready || blocked}
-                  style={[
-                    center,
-                    {
-                      flex: 1,
-                      borderRadius: 14,
-                      backgroundColor: ready ? theme.accent : '#ffffff10',
-                    },
-                  ]}
-                >
-                  <Label weight="heavy" color={ready ? colors.ink : colors.muted}>
-                    {minimal ? 'Save' : compact ? (jail ? 'Open case' : 'Enlist recruit') : 'Add habit'}
-                  </Label>
-                </Button>
-              </View>
-            </ScrollView>
-          </View>
-        </Modal>
-      )}
+              </Button>
+            )}
+          </>
+        )}
+      </>}
+    </View>
     </>
   );
 }
 
 export function DayPicker({ days, select }: { days: number[]; select: (v: number[]) => void }) {
+  const { preferences: { sunday } } = useSession();
+  const everyDay = !days.length || days.length === 7;
+  const names = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const order = sunday ? [0, 1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 0];
   return (
     <View style={{ gap: 5 }}>
-      <Label size={13} color={colors.muted}>
-        Choose practice or check-in days. Leave blank for every day.
-      </Label>
+      <View style={[row, { gap: 5 }]}>
+        {[
+          { title: 'Every day', values: [] },
+          { title: 'Weekdays', values: [1, 2, 3, 4, 5] },
+          { title: 'Weekends', values: [0, 6] },
+        ].map(({ title, values }) => {
+          const active = !values.length ? everyDay : values.length === days.length && values.every(d => days.includes(d));
+          return (
+            <Button key={title} accessibilityState={{ selected: active }} onPress={() => select(values)}
+              style={[center, { flex: 1, borderRadius: 12, backgroundColor: active ? '#85bcff26' : 'transparent' }]}>
+              <Label weight="bold" size={13} color={active ? colors.blue : colors.muted}>{title}</Label>
+            </Button>
+          );
+        })}
+      </View>
       <View style={[row, { flexWrap: 'wrap', gap: 4 }]}>
-        {['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'].map(
-          (name, i) => {
-            const selected = days.includes(i);
+        {order.map(
+          i => {
+            const name = names[i];
+            const selected = !everyDay && days.includes(i);
             return (
               <Button
                 key={name}
                 accessibilityLabel={name}
                 accessibilityState={{ selected }}
-                onPress={() => select(selected ? days.filter((d) => d !== i) : [...days, i])}
+                onPress={() => {
+                  const next = everyDay ? [i] : selected ? days.filter(d => d !== i) : [...days, i];
+                  select(next.length === 7 ? [] : next);
+                }}
                 style={[
                   center,
                   {

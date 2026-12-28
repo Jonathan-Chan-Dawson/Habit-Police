@@ -2,7 +2,7 @@
 
 ## V5 daily planner
 
-Tap **Today’s Shift** for the daily checklist. The date beside Bean opens the month. Both use Calendar (`/planner`). On short screens the date sits next to the shift. Select a day to see its check-ins, tasks and scheduled missions. Tap **Habit Police** to go home. **Detective** and **Minimal** keep the same navigation and share progress. In Settings, customize Minimal’s colors, art, names and levels. Turn **Show Officer Bean at HQ** off for a shield. **Menu → Sound & music** controls audio. Minimal stays quiet unless you enable audio in that mode.
+Tap the date beside Bean or **Today’s Shift** for today’s checklist in Calendar (`/planner`). Tap **Month** to browse dates. On short screens the date sits next to the shift. Select a day to see its check-ins, tasks and scheduled missions. Tap **Habit Police** to go home. **Detective** and **Minimal** keep the same navigation and share progress. In Settings, customize Minimal’s colors, art, names and levels. Turn **Show Officer Bean at HQ** off for a shield. **Menu → Sound & music** controls audio. Minimal stays quiet unless you enable audio in that mode.
 
 The demo saves personal routines locally. Its game progress resets on reload. Demo entries stay separate from signed-in accounts. In connected mode, file practice and reports from HQ or the roster to update server records.
 
@@ -12,8 +12,8 @@ For pinned habits and missions, use the reminder bell. For personal routines, se
 
 ### Check the planner
 
-1. Open **HQ → Calendar → Add → Plan tomorrow**. In **Today**, tap its checkbox, then **Undo**. Add a one-time task on a future date in **Calendar**. Select the date and verify the task appears only on its due date. Future dates allow planning only.
-2. Add **Take a walk** for three days a week. Choose **Regular day → Light** for its five-minute minimum. Logging the minimum counts once toward the weekly goal. **Stretch** uses a higher goal where one is set. The pace resets at local midnight. Edit the target in **Calendar → Manage** and check that older entries retain their original goals. Tasks, habit reminders and scheduled missions share a single time-ordered list. An explicit time overrides a daypart. Unscheduled items follow. Alerts are optional.
+1. On a future date, choose **Add**, type a habit name or select one from the roster. Open the schedule, pick weekdays, then save. Check that Calendar opens the first matching date and the habit stays off HQ until then. Return to today and try **Add → Routine templates → Plan tomorrow**. In **Today**, tap its checkbox, then **Undo**. Add a one-time task on a future date in **Calendar**. Select the date and verify the task appears only on its due date. Future dates allow planning only.
+2. Under **Routine templates**, add **Take a walk** for three days a week. Choose **Regular day → Light** for its five-minute minimum. Logging the minimum counts once toward the weekly goal. **Stretch** uses a higher goal where one is set. The pace resets at local midnight. Edit the target in **Calendar → Manage** and check that older entries retain their original goals. Tasks, habit reminders and scheduled missions share a single time-ordered list. An explicit time overrides a daypart. Unscheduled items follow. Alerts are optional.
 3. On today’s walk, open **•••**, start **Focus**, pause and wait for the local save. Reload, resume and finish after at least one active minute. Review the total and tap **Save time**. Timer expiry also opens review. Saved minutes go to the session’s starting date, even across midnight.
 4. In Academy, tap the calendar icon to pin a recruit’s habit. In Minimal, tap **•••** and choose **Add to calendar**. Log practice on the shift and check the roster. Switch to Minimal from the menu and verify the same progress. Reload the demo and verify that the personal plan survives while the sample practice resets.
 5. Open **Review**, select 7, 30 or 365 days and expand a habit. Tap a dated entry to open it in **Calendar**. Practice days count each day with a minimum or full target once. One-time tasks have their own section.
@@ -31,7 +31,7 @@ node --test tests/routines.test.mjs tests/routine-focus.test.mjs tests/planner.t
 The default office follows the height of Bean’s portrait on small screens.
 Open Settings → Seasonal touches → Classic HQ to preview it. Switch off
 “Show the detective’s office” for plain navy. Automatic returns to the
-chosen classic background outside the holiday dates. The week stays above your shift. Tap the shift heading to open the month.
+chosen classic background outside the holiday dates. The week stays above your shift. Tap **Month** to expand the calendar.
 
 ## V4.1 review
 

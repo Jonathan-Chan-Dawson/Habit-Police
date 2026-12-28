@@ -50,7 +50,7 @@ export function reconcile(base: Backup | undefined, local: Backup, remote: Backu
     routines: records(base?.routines, local.routines, remote.routines),
     focus: pick(base?.focus, local.focus, remote.focus),
     pins: pins.sort(),
-    ...Object.fromEntries((['weekdays', 'notes', 'steps', 'checks', 'offsets', 'reminderTimes'] as const).map(key =>
+    ...Object.fromEntries((['starts', 'weekdays', 'notes', 'steps', 'checks', 'offsets', 'reminderTimes'] as const).map(key =>
       [key, records<unknown>(base?.[key], local[key], remote[key])])),
   });
   if (result.focus === undefined) delete result.focus;

@@ -70,7 +70,7 @@ test('old mission workspaces open unchanged with no routines or active focus', (
     journal: { ...empty, entries: { [monday]: { walk: checked } } },
   };
   const restored = workspace.parse(JSON.parse(JSON.stringify(legacy)));
-  assert.deepEqual(restored, { ...legacy, routines: {}, reminderTimes: {} });
+  assert.deepEqual(restored, { ...legacy, routines: {}, reminderTimes: {}, starts: {} });
   assert.equal(restored.focus, undefined);
   assert.deepEqual(workspace.parse({ checks: {}, offsets: {} }).pins, []);
   assert.equal(workspace.safeParse({ ...legacy, checks: { plan: [-1] } }).success, false);
@@ -88,7 +88,7 @@ test('demo reload keeps personal routines, journal snapshots and focus, clearing
   };
   const full = workspace.parse({
     journal, focus, routines: { read: [read] }, reminderTimes: { 'habit:walk': '08:00' },
-    pins: ['walk'], weekdays: { walk: [1] }, notes: { scroll: { day: wednesday, value: 'Close call' } },
+    pins: ['walk'], starts: { walk: monday }, weekdays: { walk: [1] }, notes: { scroll: { day: wednesday, value: 'Close call' } },
     steps: { plan: ['Step'] }, checks: { plan: [0] }, offsets: { plan: 60 },
   });
   const restored = workspace.parse(JSON.parse(JSON.stringify(personalOnly(full))));
@@ -98,7 +98,7 @@ test('demo reload keeps personal routines, journal snapshots and focus, clearing
       goals: {}, light: tuesday,
       entries: { [monday]: { read: { goal: pages, amount: 4 } }, [tuesday]: { read: note('Rest') } },
     },
-    pins: [], weekdays: {}, notes: {}, steps: {}, checks: {}, offsets: {},
+    pins: [], starts: {}, weekdays: {}, notes: {}, steps: {}, checks: {}, offsets: {},
   });
   assert.deepEqual(full.journal, journal);
   assert.equal(personalOnly({ ...full, focus: { ...focus, id: 'walk' } }).focus, undefined);
@@ -171,6 +171,17 @@ function agenda(date, overrides = {}) {
   });
 }
 const ids = (rows) => rows.map((row) => row.item.id);
+
+test('a future habit stays out of today’s count, respects weekdays and preserves earlier checks', () => {
+  const plan = { starts: { walk: wednesday }, weekdays: { walk: [2, 3] } };
+  assert.equal(dayStats(agenda(tuesday, plan), []).total, 0);
+  const first = agenda(wednesday, plan);
+  assert.equal(first[0].item.start, wednesday);
+  assert.equal(dayStats(first, []).total, 1);
+  assert.deepEqual(agenda('2026-12-31', plan), []);
+  const journal = { ...empty, entries: { [monday]: { walk: checked } } };
+  assert.equal(dayStats(agenda(monday, { ...plan, journal }), []).done, 1);
+});
 
 test('calendar combines dated personal plans with current and future pins without inventing history', () => {
   const task = { ...read, id: 'call', block: 'Morning', once: true, goal: basic, start: tuesday };

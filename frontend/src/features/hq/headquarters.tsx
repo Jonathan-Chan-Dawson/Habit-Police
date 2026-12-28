@@ -529,12 +529,12 @@ function Bean({ size, room, visit: guest, floatDate }: { size: number; room: num
   function shortcuts(portrait: number) {
     const button = Math.round(Math.min(88, Math.max(48, portrait * 0.29 + 7)));
     const offset = Math.max(button + 8, portrait * 0.38 + button * 0.18);
-    const dateSize = Math.round(Math.min(42, Math.max(32, portrait * 0.085 + 15)));
+    const dateSize = Math.round(Math.min(50, Math.max(38, portrait * 0.10 + 21)));
     return (
       <>
         {floatDate && (
           <View pointerEvents="box-none" style={{
-            position: 'absolute', top: '3%', zIndex: 4, width: Math.max(216, portrait + 64),
+            position: 'absolute', top: '1%', zIndex: 4, width: Math.max(210, portrait + (appearance.minimal ? 24 : 64)),
             maxWidth: '100%', alignItems: 'flex-end',
           }}>
             <CalendarLink compact badgeSize={dateSize} />

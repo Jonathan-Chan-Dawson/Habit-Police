@@ -42,6 +42,23 @@ test('two devices restore, merge offline edits and propagate a cleared entry wit
   assert.equal((await request()).revision, 4);
 });
 
+test('habit start dates sync independently and merge with offline check-ins', async () => {
+  const request = server();
+  const a = empty();
+  a.pins = ['walk'];
+  a.starts.walk = '2027-01-05';
+  const base = await syncPlanner(request, undefined, a);
+  const b = await syncPlanner(request, undefined, empty());
+  assert.equal(b.starts.walk, '2027-01-05');
+  b.starts.walk = '2027-01-06';
+  await syncPlanner(request, base, b);
+  a.journal.entries[monday] = { read: { goal: basic, amount: 1 } };
+  const merged = await syncPlanner(request, base, a);
+  assert.equal(merged.starts.walk, '2027-01-06');
+  assert.equal(merged.journal.entries[monday].read.amount, 1);
+  assert.equal(backup.safeParse({ ...merged, starts: { walk: '2027-02-30' } }).success, false);
+});
+
 test('conflicting changes stop without overwriting either version', async () => {
   const request = server();
   const base = empty();
@@ -106,6 +123,8 @@ test('pinned habits share the routine queue and respect schedule, progress and c
   const events = (patch = {}) => upcoming({}, journal, false, now, shiftAlerts({ ...scope, ...patch }));
   const wednesday = +new Date('2026-12-30T09:00');
   assert.equal(events()[0].at, +new Date(monday + 'T09:00'));
+  assert.equal(events({ starts: { writing: '2026-12-29' } })[0].at, wednesday);
+  assert.equal(events({ starts: { writing: '2027-02-01' } })[0].at, +new Date('2027-02-01T09:00'));
   assert.deepEqual(events({ roster: [habit, habit] }), events());
   assert.equal(events({ pins: [] }).length, 0);
   assert.equal(events({ roster: [{ ...habit, archived: true }] }).length, 0);

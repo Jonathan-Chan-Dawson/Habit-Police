@@ -30,6 +30,7 @@ export function useDaily(
   }>();
   const [storageError, storageFailed] = useState(false);
   const [pins, setPins] = useState<string[]>([]);
+  const [starts, setStarts] = useState<Record<string, string>>({});
   const [weekdays, setWeekdays] = useState<Record<string, number[]>>({});
   const [notes, setNotes] = useState<
     Record<string, ShiftNote & { transitionId?: string; prior?: ShiftNote }>
@@ -38,9 +39,10 @@ export function useDaily(
     setJournal((old) => ({ ...old, goals: { ...old.goals, [id]: goal } }));
     if (goal.weekly) setWeekdays((old) => ({ ...old, [id]: [] }));
   }
-  function watchDaily(id: string, days: number[], goal?: Goal) {
+  function watchDaily(id: string, days: number[], goal?: Goal, start = day) {
     if (goal) configure(id, goal);
     setPins((old) => (old.includes(id) ? old : [...old, id]));
+    setStarts((old) => ({ ...old, [id]: start }));
     setWeekdays((old) => ({ ...old, [id]: goal?.weekly ? [] : days }));
   }
   function logAmount(m: Member, date: string, amount: number, rest = false) {
@@ -105,6 +107,8 @@ export function useDaily(
     setJournal,
     pins,
     setPins,
+    starts,
+    setStarts,
     weekdays,
     setWeekdays,
     notes,

@@ -28,20 +28,21 @@ export type ReminderScope = {
   reminderTimes: Record<string, string>;
   pins: string[];
   weekdays: Record<string, number[]>;
+  starts?: Record<string, string>;
   roster: Member[];
   missions: Mission[];
   recorded: Member[];
   day: string;
 };
 
-export function shiftAlerts({ reminderTimes, pins, weekdays, roster, missions, recorded, day }: ReminderScope) {
+export function shiftAlerts({ reminderTimes, pins, weekdays, starts = {}, roster, missions, recorded, day }: ReminderScope) {
   const habits = [];
   const once: Reminder[] = [];
   for (const m of roster) {
     const time = reminderTimes['habit:' + m.id];
     if (!time || m.archived || !pins.includes(m.id)) continue;
     const skip = m.lastSeen === day || recorded.some(r => r.id === m.id);
-    habits.push({ id: m.id, title: m.habit, time, days: weekdays[m.id] ?? [], skip: skip ? day : undefined });
+    habits.push({ id: m.id, title: m.habit, time, start: starts[m.id], days: weekdays[m.id] ?? [], skip: skip ? day : undefined });
   }
   for (const m of missions) {
     const key = 'mission:' + m.id;
@@ -80,6 +81,8 @@ export function upcoming(
       add(item, item.start > today ? item.start : today, item.goal.weekly, item.once);
     }
   }
-  for (const item of shift?.habits ?? []) add(item, today, journal.goals[item.id]?.weekly ?? 0);
+  for (const item of shift?.habits ?? []) {
+    add(item, item.start > today ? item.start : today, journal.goals[item.id]?.weekly ?? 0);
+  }
   return [...alerts.values()].sort((a, b) => a.at - b.at).slice(0, 60);
 }
