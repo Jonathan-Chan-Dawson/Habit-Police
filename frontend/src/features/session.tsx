@@ -3,7 +3,9 @@ import { achieved, changePace, goalFor, paceFor, record, type Goal, type Pace } 
 import { useDaily } from './daily/use-daily';
 import { routinesOn, saveRoutine, type Routine, type Routines } from './daily/routines';
 import type { Focus } from './daily/focus';
-import { personalOnly, WorkspaceConflict, type Workspace } from '@/services/workspace';
+import { backup, personalOnly, WorkspaceConflict, type Backup, type Workspace } from '@/services/workspace';
+import { useCloud } from './daily/use-cloud';
+import { useReminders } from './daily/use-reminders';
 import { useEncounterClock } from './hq/encounter-clock';
 import { router, usePathname } from 'expo-router';
 import {
@@ -273,6 +275,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [routines, setRoutines] = useState<Routines>({});
   const [focus, setFocus] = useState<Focus>();
   const [savedWorkspace, setSavedWorkspace] = useState<Workspace>();
+  const [cloudBase, setCloudBase] = useState<Backup>();
   const [conflict, setConflict] = useState(false);
   const [storageRetry, retryStorage] = useState(0);
   const [selectedMission, selectMission] = useState<string>();
@@ -290,6 +293,7 @@ function useSessionState(service: PrecinctService, owner: string) {
         hydrate(true);
         if (!saved) return;
         setRoutines(saved.routines);
+        setCloudBase(saved.cloudBase);
         setFocus(saved.focus);
         if (saved.journal) setJournal(saved.journal);
         setPins((old) => Array.from(new Set([...saved.pins, ...old])));
@@ -312,6 +316,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     // An unavailable server must not erase a connected player's timer and checklist state.
     const ids = new Set(data?.missions.filter((m) => m.active).map((m) => m.id));
     const snapshot = {
+      cloudBase,
       journal,
       routines,
       focus,
@@ -323,7 +328,7 @@ function useSessionState(service: PrecinctService, owner: string) {
       offsets: !data ? offsets : Object.fromEntries(Object.entries(offsets).filter(([id]) => ids.has(id))),
     };
     return service.mode === 'demo' ? personalOnly(snapshot) : snapshot;
-  }, [journal, routines, focus, pins, weekdays, notes, hydrated, data, workingSteps, checks, offsets, service.mode]);
+  }, [cloudBase, journal, routines, focus, pins, weekdays, notes, hydrated, data, workingSteps, checks, offsets, service.mode]);
   useEffect(() => {
     if (!workspace) return;
     let current = true;
@@ -1041,7 +1046,31 @@ function useSessionState(service: PrecinctService, owner: string) {
   const completed = missions.filter((m) => shiftGroup(m, today) === 'done');
   const due = missions.filter((m) => shiftGroup(m, today) === 'today');
   const personal = routinesOn(routines, journal, day, preferences.sunday);
+  const reminders = useReminders(chatOwner, hydrated, routines, journal, preferences.sunday);
+  const local = useMemo(() => {
+    if (!service.planner || !workspace || workspace !== savedWorkspace || !preferencesReady || storageError) return;
+    return backup.parse({ ...workspace, settings: preferences });
+  }, [service.planner, workspace, savedWorkspace, preferencesReady, preferences, storageError]);
+  const cloud = useCloud(service.planner, local, cloudBase, next => {
+    setCloudBase(next);
+    setJournal(next.journal);
+    setRoutines(next.routines);
+    setFocus(next.focus);
+    setPins(next.pins);
+    setWeekdays(next.weekdays);
+    setNotes(next.notes);
+    setChecks(next.checks);
+    setWorkingSteps(next.steps);
+    setOffsets(next.offsets);
+    const { viewMode, sunday, coachHiddenOn } = next.settings;
+    if (viewMode !== preferences.viewMode || sunday !== preferences.sunday ||
+        coachHiddenOn !== preferences.coachHiddenOn) {
+      prefer({ viewMode, sunday, coachHiddenOn });
+      if (viewMode !== 'Detective') setLaunching(false);
+    }
+  });
   const planner = {
+    cloud, reminders,
     routines, personal, focus, setFocus, hydrated, saving: workspace !== savedWorkspace, preferenceError, conflict,
     retry: () => {
       if (preferenceError) prefer({});

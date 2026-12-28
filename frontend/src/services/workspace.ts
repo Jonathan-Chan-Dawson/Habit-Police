@@ -3,7 +3,7 @@ import { journalSchema } from '../features/daily/model.ts';
 import { routinesSchema } from '../features/daily/routines.ts';
 import { focusSchema } from '../features/daily/focus.ts';
 
-export const workspace = z.object({
+const fields = z.object({
   journal: journalSchema.optional(),
   routines: routinesSchema.default({}),
   focus: focusSchema.optional(),
@@ -16,6 +16,18 @@ export const workspace = z.object({
   steps: z.record(z.string(), z.array(z.string().max(400)).max(40)).default({}),
   checks: z.record(z.string(), z.array(z.number().int().nonnegative())),
   offsets: z.record(z.string(), z.number().int()),
+});
+export const backup = fields.extend({
+  journal: journalSchema,
+  settings: z.object({
+    viewMode: z.enum(['Minimal', 'Coach', 'Detective']),
+    sunday: z.boolean(),
+    coachHiddenOn: z.iso.date().optional(),
+  }),
+});
+export type Backup = z.infer<typeof backup>;
+export const workspace = fields.extend({
+  cloudBase: backup.optional(),
 });
 export type Workspace = z.infer<typeof workspace>;
 export class WorkspaceConflict extends Error {}

@@ -187,6 +187,7 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
   }
   return {
     mode,
+    planner: api.planner,
     async guide(question, signal) {
       return guidanceSchema.parse(await api.guide(question, signal));
     },

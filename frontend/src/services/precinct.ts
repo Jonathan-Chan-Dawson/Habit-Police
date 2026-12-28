@@ -278,6 +278,7 @@ export type Guidance = {
 export type ChatMessage = { role: 'user' | 'bean'; text: string; onDevice?: boolean };
 export type ChatRequest = { messages: Pick<ChatMessage, 'role' | 'text'>[]; case_file: string[] };
 export interface PrecinctService {
+  planner?: (body?: object) => Promise<unknown>;
   // Open conversation about the game or anything else. Saves nothing.
   chat?: (request: ChatRequest, signal: AbortSignal) => Promise<{ reply: string }>;
   guide?: (question: BeanQuestion, signal: AbortSignal) => Promise<Guidance>;

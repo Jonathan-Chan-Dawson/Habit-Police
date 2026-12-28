@@ -8,7 +8,7 @@ from psycopg_pool import PoolTimeout
 from app import db
 from app.ai.client import AIBusy, AIUnavailable
 from app.config import get_settings
-from app.routers import ask, cases, chat, reports, stats
+from app.routers import ask, cases, chat, planner, reports, stats
 
 
 @asynccontextmanager
@@ -29,6 +29,7 @@ app.include_router(reports.router)
 app.include_router(cases.router)
 app.include_router(ask.router)
 app.include_router(chat.router)
+app.include_router(planner.router)
 app.include_router(stats.router)
 
 

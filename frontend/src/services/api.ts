@@ -94,6 +94,7 @@ export function createApi({ baseUrl, getAccessToken, transport = fetch, timeoutM
     }
   }
   return {
+    planner: (body?: object) => request<unknown>('/planner', undefined, body),
     guide: (question: BeanQuestion, signal: AbortSignal) =>
       request<unknown>('/ask', signal, { ...question, choice_limit: 4 }, undefined, 100000),
     chat: (body: ChatRequest, signal: AbortSignal) =>

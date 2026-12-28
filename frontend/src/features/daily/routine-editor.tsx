@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSession } from '../session';
 import { localDay } from '@/services/attempt';
 import { newKey } from '@/services/connected';
 import { accent, ink, line, muted, paper, soft, surface } from './minimal-theme';
@@ -84,6 +85,7 @@ export function RoutineEditor({
   onSave: (item: Routine) => void;
   onClose: () => void;
 }) {
+  const { planner: { reminders } } = useSession();
   const [item, setItem] = useState<Routine>(() => initial ?? {
     id: 'routine-' + newKey(), title: '', block: 'Anytime', time: '',
     start: day < today ? today : day, days: [], once: false, goal: basic,
@@ -98,7 +100,8 @@ export function RoutineEditor({
   const result = routineSchema.safeParse({
     ...item, days: custom ? days : [], time: clock(item.time), goal: plannedGoal,
   });
-  const problem = once && start < today ? 'Choose today or a later date for this task.'
+  const problem = item.reminder && !item.time.trim() ? 'Enter a time for this reminder.'
+    : once && start < today ? 'Choose today or a later date for this task.'
     : custom && !days.length ? 'Choose at least one day of the week.'
     : !goalSchema.safeParse(plannedGoal).success
       ? 'Set a positive target. Minimum must be lower and stretch higher, or leave them blank.'
@@ -214,7 +217,19 @@ export function RoutineEditor({
                         />
                       </View>
                     </View>
-                    {showDate && (
+                  <View style={s.group}>
+                    <Choice label={item.reminder ? 'Reminder on' : 'Remind me at this time'}
+                      active={!!item.reminder} onPress={() => change({ reminder: !item.reminder })} />
+                    {item.reminder && !reminders.enabled && (
+                      <Pressable accessibilityRole="button" style={s.link} onPress={() => reminders.toggle(true)}>
+                        <Text style={s.linkText}>Allow alerts on this device</Text>
+                      </Pressable>
+                    )}
+                    {item.reminder && <Text style={s.caption}>{reminders.problem || (Platform.OS === 'web'
+                      ? 'Keep this tab open for browser alerts. Completed and rest days are skipped.'
+                      : 'Uses local time. Completed and rest days are skipped.')}</Text>}
+                  </View>
+                  {showDate && (
                       <>
                         <RoutineCalendar
                           today={today}

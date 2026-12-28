@@ -17,6 +17,7 @@ export const routineSchema = z
     once: z.boolean(),
     goal: goalSchema,
     archived: z.boolean().optional(),
+    reminder: z.boolean().optional(),
     // An edit today can postpone a start date without leaving the old schedule active.
     effective: daySchema.optional(),
   })

@@ -4,6 +4,12 @@ FastAPI + Postgres (Supabase) + LangChain. A report goes in, the AI finds habits
 up, and the user decides whether to promote a lead. The default is three distinct days. A clear
 recurring pattern or explicit confirmation can unlock an invitation after one observed day.
 
+## V5 planner backup
+
+Apply [the planner migration](supabase/migrations/20261228000000_planner_backup.sql) after the existing migrations before deploying the V5 backend and shared frontend. Keep the existing Supabase login and Railway API configuration. The server derives the owner from the session. The table has row security enabled and no direct client grants.
+
+GET `/api/planner` returns the current revision and latest snapshot. POST to the same URL with that revision and the replacement snapshot. A stale write returns HTTP 409 and must fetch again. Local FastAPI uses `/planner` without the deployment prefix. Each account has one current backup, limited to 4 MB per request. There is no historical rollback. Test with `uv run pytest tests/test_planner.py` using the local test database.
+
 ## Run it locally (no Supabase account needed)
 
 You need [uv](https://docs.astral.sh/uv/) and Docker Desktop. Run everything from `backend/`.

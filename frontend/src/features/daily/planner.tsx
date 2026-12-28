@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useAccess } from '../auth/gate';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
@@ -26,7 +27,8 @@ const dayLabel = (day: string) => new Date(day + 'T12:00:00').toLocaleDateString
 export function DailyPlanner({ fromGame = false }: { fromGame?: boolean }) {
   const { shift, planner, pins, roster, preferences, prefer, changeView } = useSession();
   const { day, journal, weekdays } = shift;
-  const { routines, focus, hydrated, saving, preferenceError } = planner;
+  const { routines, focus, hydrated, saving, preferenceError, cloud, reminders } = planner;
+  const { leaveDemo } = useAccess();
   const { sunday, viewMode, coachHiddenOn } = preferences;
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [tab, setTab] = useState<Tab>('Today');
@@ -187,6 +189,33 @@ export function DailyPlanner({ fromGame = false }: { fromGame?: boolean }) {
                     <Text style={s.groupLabel}>Week starts on</Text>
                     <SmallAction label={sunday ? 'Sunday' : 'Monday'} action={() => prefer({ sunday: !sunday })} />
                   </View>
+                  <View style={[s.card, s.empty]}>
+                    <View style={s.heading}>
+                      <Text style={[s.groupLabel, { flex: 1 }]}>Device reminders</Text>
+                      <SmallAction label={reminders.enabled ? 'Turn off' : 'Allow alerts'}
+                        action={() => reminders.toggle(!reminders.enabled)} />
+                    </View>
+                    <Text style={s.sub}>{reminders.problem || (Platform.OS === 'web'
+                      ? 'Set a reminder when editing a routine. Browser alerts need this tab open.'
+                      : 'Choose a time and enable reminders on each routine. Times follow this device.')}</Text>
+                    <View style={s.heading}>
+                      <Text style={[s.groupLabel, { flex: 1 }]}>Cloud backup · {cloud.status}</Text>
+                      {cloud.available && <SmallAction label="Sync now" action={() => cloud.sync()} />}
+                      {leaveDemo && <SmallAction label="Sign in" action={leaveDemo} />}
+                    </View>
+                    <Text style={s.sub}>{cloud.available
+                      ? 'Your plan, check-ins, focus timer and home view sync with this account. Alert permission stays on each device.'
+                      : 'This demo saves locally. Cloud backup requires the signed-in version.'}</Text>
+                    {cloud.status === 'Conflicting edits' && (
+                      <>
+                        <Text style={s.sub}>The same records changed on two devices. Choose which edits to keep for those records. Other changes will merge.</Text>
+                        <View style={s.heading}>
+                          <SmallAction label="Keep device" action={() => cloud.sync('device')} />
+                          <SmallAction label="Keep cloud" action={() => cloud.sync('cloud')} />
+                        </View>
+                      </>
+                    )}
+                  </View>
                   {!!active.length && (
                     <View style={s.card}>
                       {active.map((item, i) => {
@@ -197,7 +226,7 @@ export function DailyPlanner({ fromGame = false }: { fromGame?: boolean }) {
                             style={({ pressed }) => [s.option, !!i && s.divider, pressed && s.pressed]}>
                             <View style={s.flex}>
                               <Text style={s.name}>{item.title}</Text>
-                              <Text style={s.sub}>{[schedule(item), item.block, item.time,
+                              <Text style={s.sub}>{[schedule(item), item.block, item.reminder ? 'Reminder ' + item.time : item.time,
                                 item.goal.unit !== 'Check' && item.goal.target + ' ' + unitName(item.goal, item.goal.target),
                               ].filter(Boolean).join(' · ')}</Text>
                               {!item.once && item.start > day && <Text style={s.sub}>Starts {dayLabel(item.start)}</Text>}
@@ -280,7 +309,7 @@ export function DailyPlanner({ fromGame = false }: { fromGame?: boolean }) {
               )}
               {tab === 'Today' && <TaskRecovery edit={edit} notify={notify} />}
               {!shift.storageError && !preferenceError && (
-                <Text style={s.storage}>{saving ? 'Saving…' : 'Personal routines saved on this device'}</Text>
+                <Text style={s.storage}>{saving ? 'Saving…' : cloud.available ? 'Saved locally · ' + cloud.status : 'Personal routines saved on this device'}</Text>
               )}
             </>
           )}

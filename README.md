@@ -19,7 +19,7 @@ We built Habit Police for the moment after a plan falls apart. Giving oversleepi
 [Run this version locally](#run-locally). New profiles open **Minimal** with a plain checklist. Profiles with settings saved before V5 keep **Detective**.
 
 1. In **Routines → Quick add**, choose **Read**. On **Today**, open **Regular day**, choose **Light** and tap **+3** to log the minimum toward your ten-page goal.
-2. Use **+ Add** for a one-time task or repeating habit. Pick weekdays or a flexible weekly goal. Times help order your list within each part of the day. They don’t trigger reminders.
+2. Use **+ Add** for a one-time task or repeating habit. Pick weekdays or a flexible weekly goal. Choose a time and **Remind me at this time** for an alert. Allow notifications on each device.
 3. For a personal goal measured in minutes, tap **Focus** on its scheduled day. Finish, review the minutes and choose **Save time**. Open **Calendar** to check or correct an entry.
 4. Open **Review** to see your last 7, 30 or 365 days. Expand any habit to check the dates and amounts behind its totals.
 
@@ -27,7 +27,7 @@ Tap **Detective mode** to visit HQ. Check off personal items in **Dispatch → T
 
 For a little guidance, choose **Routines → Home view → Coach**. It offers one next step based on your plan and check-ins. You can dismiss it for the day. Suggestions run on your device.
 
-Your personal routines, tasks, entries and focus timer stay on this device or browser profile. Clearing local data removes them. [See the V5 walkthrough and tests](frontend/README.md#v5-daily-planner).
+The demo keeps your plan on this device. With the [V5 backend](backend/README.md#v5-planner-backup) and a signed-in account, the planner also backs up and syncs. Check **Routines → Cloud backup** before changing devices. [See the V5 walkthrough and tests](frontend/README.md#v5-daily-planner).
 
 ## Explore the Compounds!
 

@@ -44,7 +44,7 @@ export function RoutineRow({ row, date, edit, log, showFocus }: {
   const aim = suggestedGoal(goal, pace);
   const next = nextStep(goal, amount, pace);
   const info = [
-    item.time,
+    item.time && (item.reminder ? 'Reminder ' + item.time : item.time),
     item.once && 'One time',
     !habit && (filed ? 'Incident filed' : entry?.note ?? 'Check in'),
     habit && rest && 'Rest',
