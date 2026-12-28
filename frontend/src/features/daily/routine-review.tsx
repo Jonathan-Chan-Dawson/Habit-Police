@@ -1,3 +1,4 @@
+import { typeface } from '@/constants/precinct';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSession } from '../session';
@@ -104,10 +105,10 @@ function Records({ group, openDate, tasks }: Props & { group: ReviewGroup; tasks
 }
 
 export function RoutineReview({ openDate }: Props) {
-  const { planner: { routines }, shift: { journal, day } } = useSession();
+  const { roster, planner: { routines }, shift: { journal, day } } = useSession();
   const [period, setPeriod] = useState<Period>(7);
   const [page, setPage] = useState(0);
-  const review = useMemo(() => reviewSummary(routines, journal, day, period), [routines, journal, day, period]);
+  const review = useMemo(() => reviewSummary(routines, journal, day, period, roster), [routines, journal, day, period, roster]);
   const { practiceDays, counts, habits, tasks } = review;
   const start = page * pageSize;
   const hasLogs = !!(habits.length || tasks.records.length);
@@ -138,7 +139,7 @@ export function RoutineReview({ openDate }: Props) {
       )}
       {hasLogs ? (
         <>
-          <Text style={s.small}>Open an item to see its entries. Select a date to review it in Calendar.</Text>
+          <Text style={s.small}>Open an item to see its entries. Select a date to open that shift.</Text>
           {habits.slice(start, start + pageSize).map(group => (
             <Records key={period + group.id} group={group} openDate={openDate} />
           ))}
@@ -149,12 +150,12 @@ export function RoutineReview({ openDate }: Props) {
         </>
       ) : (
         <View style={s.summary}>
-          <Text style={s.title}>No personal entries for these dates</Text>
-          <Text style={s.small}>Log a habit or task from Today, or choose a longer period to look back.</Text>
+          <Text style={s.title}>No progress logged for these dates</Text>
+          <Text style={s.small}>Log a habit or task at HQ, or choose a longer period to look back.</Text>
         </View>
       )}
       <Text style={s.small}>
-        Only personal entries appear here. Rest and blank days never count as misses.
+        Avoided days count toward your goals. Close calls and incidents stay on the calendar.
       </Text>
     </View>
   );
@@ -165,19 +166,19 @@ const s = StyleSheet.create({
   switcher: { flexDirection: 'row', borderRadius: 15, backgroundColor: surface, borderWidth: 1, borderColor: line, padding: 3 },
   tab: { flex: 1, minHeight: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12 },
   chosen: { backgroundColor: accent },
-  tabLabel: { textAlign: 'center', color: muted, fontWeight: '600', fontSize: 14 },
+  tabLabel: { textAlign: 'center', color: muted, fontFamily: typeface.bold, fontSize: 14 },
   white: { color: surface },
-  range: { textAlign: 'center', fontSize: 14, color: muted },
+  range: { fontFamily: typeface.body, textAlign: 'center', fontSize: 14, color: muted },
   summary: { borderRadius: 16, backgroundColor: soft, padding: 16, gap: 8 },
-  headline: { fontSize: 24, fontWeight: '700', color: accent },
-  title: { color: ink, fontSize: 16, fontWeight: '600' },
-  small: { color: muted, fontSize: 14, lineHeight: 20 },
+  headline: { fontSize: 24, fontFamily: typeface.heavy, color: accent },
+  title: { color: ink, fontSize: 16, fontFamily: typeface.bold },
+  small: { fontFamily: typeface.body, color: muted, fontSize: 14, lineHeight: 20 },
   card: { backgroundColor: surface, borderWidth: 1, borderColor: line, borderRadius: 16, overflow: 'hidden' },
   row: { paddingHorizontal: 16, paddingVertical: 12, flexDirection: 'row', alignItems: 'center', gap: 10 },
   divider: { borderTopWidth: 1, borderColor: line },
   flex: { flex: 1, gap: 4 },
-  link: { color: accent, fontSize: 15, fontWeight: '600' },
-  indicator: { color: accent, fontSize: 22 },
+  link: { color: accent, fontSize: 15, fontFamily: typeface.bold },
+  indicator: { fontFamily: typeface.body, color: accent, fontSize: 22 },
   pages: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center' },
   action: { minHeight: 44, paddingHorizontal: 14, justifyContent: 'center' },
   pressed: { opacity: 0.65 },

@@ -2,23 +2,23 @@
 
 ## V5 daily planner
 
-New profiles open **Minimal** at `/`. Profiles with pre-V5 preferences keep **Detective**. The app remembers your selection. Tap **Detective mode** in the planner or **Menu → Switch to Minimal** in HQ. Both views use the same session, so switching preserves in-memory game progress. **Menu → Daily checklist** opens `/planner` for a quick visit from Detective.
+HQ opens on Today’s Shift. Use **Menu → Display mode** to change how much artwork and motion you see. Detective shows Bean and the scenes. Minimal keeps the same navigation with less artwork and no sound effects. Coach adds a tip to the quieter layout. Existing mode choices are remembered. Older `/planner` links return to HQ.
 
-The demo saves personal routines locally. Its game progress resets on reload. Demo entries stay separate from signed-in accounts. In connected mode, file practice and reports in Detective to update server records.
+The demo saves personal routines locally. Its game progress resets on reload. Demo entries stay separate from signed-in accounts. In connected mode, file practice and reports from HQ or the roster to update server records.
 
-Signed-in profiles with the [V5 backend](../backend/README.md#v5-planner-backup) automatically sync the planner after a local save, on foreground and every 30 seconds while active. This includes routines, reminders, entries, goals, pace, focus, pins, mission steps and checks, home view and week start. Chats, drafts, audio settings and notification permissions stay separate. An empty device restores the latest snapshot. Offline changes persist locally. **Routines → Cloud backup** shows the status and provides manual sync. If both copies changed the same record, select which copy to keep for conflicting records. Independent changes merge either way.
+Signed-in profiles with the [V5 backend](../backend/README.md#v5-planner-backup) automatically sync the planner after a local save, on foreground and every 30 seconds while active. This includes routines, reminders, entries, goals, pace, focus, pins, mission steps and checks, home view and week start. Chats, drafts, audio settings and notification permissions stay separate. An empty device restores the latest snapshot. Offline changes persist locally. **Manage shift → Cloud backup** shows the status and provides manual sync. If both copies changed the same record, select which copy to keep for conflicting records. Independent changes merge either way.
 
 For alerts, set a time, choose **Remind me at this time** and allow notifications on each device. Native builds queue the next 60 alerts within a rolling 60-day window per routine, refreshed on app use. Open the app periodically to replenish the queue. Browser notifications require permission and an open tab. Completion, rest, archiving and quota changes cancel upcoming alerts when that device receives the update. A closed second device may still deliver a previously scheduled alert. Rebuild native clients after adding Expo Notifications.
 
 ### Check the planner
 
-1. Open **Routines → Quick add → Plan tomorrow**. In **Today**, tap its checkbox, then **Undo**. Add a one-time task on a future date in **Calendar**. Tap the month heading to expand the week and verify the task appears only on its due date. Future dates allow planning only.
-2. Add **Take a walk** for three days a week. Choose **Regular day → Light** for its five-minute minimum. Logging the minimum counts once toward the weekly goal. **Stretch** uses a higher goal where one is set. The pace resets at local midnight. Edit the target in **Routines** and check that older entries retain their original goals. Times order items within a block. Alerts are optional.
+1. Open **HQ → Add → Quick add → Plan tomorrow**. In **Today**, tap its checkbox, then **Undo**. Add a one-time task on a future date in **Calendar**. Tap the shift heading to expand the week and verify the task appears only on its due date. Future dates allow planning only.
+2. Add **Take a walk** for three days a week. Choose **Regular day → Light** for its five-minute minimum. Logging the minimum counts once toward the weekly goal. **Stretch** uses a higher goal where one is set. The pace resets at local midnight. Edit the target in **Manage shift** and check that older entries retain their original goals. Times order items within a block. Alerts are optional.
 3. On today’s walk, start **Focus**, pause and wait for the local save. Reload, resume and finish after at least one active minute. Review the total and tap **Save time**. Timer expiry also opens review. Saved minutes go to the session’s starting date, even across midnight.
-4. Switch to Detective. Update a personal entry in **Dispatch → Today** and log sample Academy practice. Switch back and revisit Detective to check both. Reload the demo and verify that the personal plan survives while the sample practice resets.
+4. In Academy, tap **+ HQ** on a recruit. Log practice on the shift and check the roster. Switch to Minimal from the menu and verify the same progress. Reload the demo and verify that the personal plan survives while the sample practice resets.
 5. Open **Review**, select 7, 30 or 365 days and expand a habit. Tap a dated entry to open it in **Calendar**. Practice days count each day with a minimum or full target once. One-time tasks have their own section.
-6. **Today → Unfinished tasks** holds open one-time tasks past their due date. Move one to today or choose a new date. Earlier entries remain on their original dates. Restore archived items in **Routines → Archive**.
-7. Under **Routines → Home view**, choose **Coach** to see a suggested next step for an open item. Suggestions use local schedule and journal rules. Dismiss a hint and reload to verify it stays hidden for the day. Choose **Minimal** for the plain list.
+6. **Today → Unfinished tasks** holds open one-time tasks past their due date. Move one to today or choose a new date. Earlier entries remain on their original dates. Restore archived items in **Manage shift → Archive**.
+7. Under **Menu → Display mode**, choose **Coach** to see a suggested next step for an open item. Suggestions use local schedule and journal rules. Dismiss a hint and reload to verify it stays hidden for the day. Choose **Minimal** for the plain list.
 
 Run these focused tests from `frontend/` with Node 24. See [Verification](#verification) for the full suite.
 
@@ -31,9 +31,7 @@ node --test tests/routines.test.mjs tests/routine-focus.test.mjs tests/planner.t
 The default office follows the height of Bean’s portrait on small screens.
 Open Settings → Seasonal touches → Classic HQ to preview it. Switch off
 “Show the detective’s office” for plain navy. Automatic returns to the
-chosen classic background outside the holiday dates. With quick logging
-enabled and no habits pinned, the calendar sits beside Today’s Shift.
-Pin a habit and it moves below the quick log next to Light day.
+chosen classic background outside the holiday dates. The week stays above your shift. Tap the shift heading to open the month.
 
 ## V4.1 review
 
@@ -129,7 +127,7 @@ Paths below are relative to `src/`. Follow the
 
 | Change | Start here |
 | --- | --- |
-| Minimal planner, routines, calendar and focus | `features/daily/planner.tsx`, `features/daily/agenda.ts`, `features/daily/routines.ts`, `features/daily/focus.ts` |
+| HQ checklist, routines, calendar and focus | `features/daily/planner.tsx`, `features/daily/agenda.ts`, `features/daily/routines.ts`, `features/daily/focus.ts` |
 | View preferences and device storage | `services/preferences.ts`, `services/workspace.ts` |
 | HQ layout and Officer Bean | `features/hq/headquarters.tsx`, `components/art/officer.tsx` |
 | Dialogue, waiting and reactions | `features/hq/thinking.tsx`, `features/hq/headquarters.tsx` |

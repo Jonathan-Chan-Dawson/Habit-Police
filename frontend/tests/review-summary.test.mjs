@@ -86,3 +86,23 @@ test('30 and 365 day windows include the first and last local date across leap d
   assert.equal(leap.from, '2024-02-29');
   assert.equal(leap.practiceDays, 2);
 });
+
+test('HQ reviews include recruits and avoided days without giving credit for incidents', () => {
+  const roster = [
+    { id: 'recruit', kind: 'academy', habit: 'Write' },
+    { id: 'suspect', kind: 'jail', habit: 'Scrolling', lastSeen: '2025-01-03' },
+  ];
+  const incident = note => ({ goal: basic, amount: 0, note });
+  const journal = journalSchema.parse({ entries: {
+    '2024-12-30': { suspect: incident('It happened') },
+    '2024-12-31': { suspect: incident('Close call') },
+    '2025-01-01': { suspect: incident('Avoided') },
+    '2025-01-02': { recruit: checked, walk: checked },
+    '2025-01-03': { suspect: incident('Avoided'), call: checked },
+  } });
+  const review = reviewSummary(routines, journal, '2025-01-03', 7, roster);
+  assert.equal(review.practiceDays, 2);
+  assert.equal(review.counts.full, 3);
+  assert.equal(review.tasks.counts.full, 1);
+  assert.deepEqual(review.habits.map(h => h.title).sort(), ['Scrolling', 'Walk', 'Write']);
+});

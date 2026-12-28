@@ -1,5 +1,4 @@
-import { CalendarLink } from '../daily/calendar';
-import { Today } from '../daily/today';
+import { ShiftBoard, type ShiftView } from '../daily/planner';
 import { crownAt, tapStage } from './tap-levels';
 import { Spotlight } from './spotlight';
 import { HiddenClue } from './hidden-clue';
@@ -88,20 +87,15 @@ export function DepartmentPreview({ kind }: { kind: 'jail' | 'academy' }) {
 // Keep the assignment strip when there is no room for the roster previews.
 function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean }) {
   const {
-    shift,
-    planner,
     running,
     featured: mission,
-    preferences,
-    pins,
     onDuty,
     reply,
     data,
     setPanel,
     openMission,
   } = useSession();
-  const narrow = useWindowDimensions().width < 365;
-  if (reply?.flagged) return null;
+  if (reply?.flagged || (stripOnly && !mission)) return null;
 
   return (
     <View style={{ gap: 8 }}>
@@ -199,44 +193,6 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
               </Button>
             );
           })}
-        </View>
-      )}
-      {!mission && (
-        <View style={[row, { gap: 7 }]}>
-          <Button
-            onPress={() => {
-              Keyboard.dismiss();
-              setPanel('Missions');
-            }}
-            style={[
-              row,
-              { flex: 1, backgroundColor: '#223551', borderRadius: 16, paddingHorizontal: 12, gap: 8 },
-            ]}
-          >
-            <Icon name="target" color={colors.blue} size={18} />
-            <Label weight="heavy" size={15} style={{ flex: 1 }}>
-              Today’s Shift
-            </Label>
-            <Label style={{ flexShrink: 1 }} size={13} color={colors.blue} weight="bold">
-              {shift.due.length ||
-              shift.watched.length ||
-              shift.completed.length ||
-              shift.recorded.length
-                ? shift.summary
-                : planner.personal.length || planner.focus ? 'Open' : narrow ? 'Plan' : 'Plan your day'}
-            </Label>
-            <Icon name="right" color={colors.blue} size={14} />
-          </Button>
-          {planner.personal.length || planner.focus ? (
-            <Button
-              accessibilityLabel="Daily checklist"
-              onPress={() => router.push('/planner')}
-              style={[row, { backgroundColor: '#223551', borderRadius: 15, gap: 5, paddingHorizontal: 10 }]}
-            >
-              <Icon name="calendar" color={colors.blue} size={18} />
-              <Label weight="bold" size={14}>{planner.focus ? 'Focus' : 'Checklist'}</Label>
-            </Button>
-          ) : preferences.showShift && !pins.length && <CalendarLink compact />}
         </View>
       )}
       {mission && (
@@ -768,9 +724,8 @@ function Hotline() {
 export default function Headquarters() {
   const {
     preferences,
-    shift,
-    pins,
-    featured,
+    reload,
+    error,
     motion,
     panel,
     reply,
@@ -814,12 +769,25 @@ export default function Headquarters() {
 
   // Zoom and the keyboard both reduce the measured space. Keep the portrait on
   // the centerline and give up the nameplate before hiding the stage entirely.
-  const showBean = space >= 78 || available >= 400;
+  const detective = preferences.viewMode === 'Detective';
+  const [view, setView] = useState<ShiftView>('Today');
+  const showBean = detective && (view === 'Today' || visit?.open) && (space >= 78 || available >= 400);
+  const [expanded, expand] = useState(false);
+  const showShift = preferences.showShift || expanded || !!error;
+  const board = <ShiftBoard tab={view} setTab={setView} toTop={() => scroll.current?.scrollTo({ y: 0, animated: false })} />;
   const room = (stage || 280) / fontScale;
   const caption = room < 116 ? 0 : room < 185 ? 36 : room < 260 ? 58 : 84;
   const size = Math.max(80, Math.min(412, width * 0.94, (stage || 280) - caption * fontScale));
   return (
     <Screen
+      offline={
+        <>
+          <Button onPress={reload} style={[row, center]}>
+            <Label color={colors.gold} weight="bold">Offline · Retry connection</Label>
+          </Button>
+          {board}
+        </>
+      }
       backdrop={
         preferences.desk && !focused && panel !== 'Discovery' && !visit?.open &&
         !reply?.flagged && (mood === undefined || mood >= 2) && (
@@ -851,7 +819,7 @@ export default function Headquarters() {
         paddingBottom: compact ? 6 : 10,
       }}
       onContentSizeChange={(_, h) => {
-        if (viewport && h > viewport + 2 && (viewport < 400 || inset))
+        if (viewport && h > viewport + 2 && (focused || inset))
           scroll.current?.scrollToEnd({ animated: false });
       }}
     >
@@ -908,7 +876,7 @@ export default function Headquarters() {
       ) : (
         <>
           {space >= 135 * fontScale && !visit?.open && (
-            <Briefing compact={space < 325 * fontScale} stripOnly={space < 225 * fontScale || (preferences.showShift && !!shift.watched.length)} />
+            <Briefing compact={space < 325 * fontScale} stripOnly={space < 225 * fontScale || showShift || !detective} />
           )}
           {showBean && (
             <View
@@ -923,7 +891,8 @@ export default function Headquarters() {
                 {
                   flexGrow: 1,
                   flexBasis: visit?.open ? 'auto' : 0,
-                  minHeight: (preferences.showShift && pins.length > 0 && !compact && !visit?.open ? 198 : 80) * fontScale,
+                  minHeight: visit?.open || !showShift ? 80 : 186 * fontScale,
+                  maxHeight: !visit?.open && showShift ? 226 * fontScale : undefined,
                 },
               ]}
             >
@@ -941,11 +910,15 @@ export default function Headquarters() {
               />
             </View>
           )}
-          {preferences.showShift && !visit?.open && !inset &&
-            (!!pins.length || !!featured || shift.storageError) && <Today />}
-          {(!visit?.open || available >= 560) && (
+          {!visit?.open && (showShift ? board : (
+            <Button onPress={() => expand(true)} style={[row, center, { backgroundColor: palette.hq.panel, borderRadius: 16 }]}>
+              <Icon name="calendar" color={colors.gold} size={18} />
+              <Label weight="heavy">Today’s Shift</Label>
+            </Button>
+          ))}
+          {view === 'Today' && (!visit?.open || available >= 560) && (
             <View
-              style={{ marginTop: showBean ? 0 : 'auto' }}
+              style={{ marginTop: 2 }}
               onLayout={(e) => setComposerHeight(e.nativeEvent.layout.height)}
             >
               <Composer />

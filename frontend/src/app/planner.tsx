@@ -1,5 +1,5 @@
-import { DailyPlanner } from '@/features/daily/planner';
+import { Redirect } from 'expo-router';
 
 export default function PlannerScreen() {
-  return <DailyPlanner fromGame />;
+  return <Redirect href="/" />;
 }

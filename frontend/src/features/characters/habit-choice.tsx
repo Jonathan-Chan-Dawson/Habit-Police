@@ -1,5 +1,6 @@
 import { View } from 'react-native';
-import { Icon } from '@/components/art/symbols';
+import { useSession } from '../session';
+import { Icon, Insignia } from '@/components/art/symbols';
 import { Button, Label, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
 import type { Portrait } from '@/services/precinct';
@@ -14,11 +15,12 @@ export function HabitChoice({
   face: Portrait;
   onPress: () => void;
 }) {
+  const { preferences } = useSession();
   const suspect = kind === 'jail';
-  const title = suspect ? 'Investigate a suspect' : 'Enlist a recruit';
+  const title = suspect ? 'Cut back on a habit' : 'Build a habit';
   const hint = suspect
-    ? 'Cut back on a habit, like late-night scrolling.'
-    : 'Practice a habit, like reading every day.';
+    ? 'Open a case in Jail for a habit like scrolling.'
+    : 'Enlist an Academy recruit for a habit like reading.';
   const color = suspect ? '#ffcb88' : '#8cebd1';
   return (
     <Button
@@ -39,7 +41,7 @@ export function HabitChoice({
         },
       ]}
     >
-      <View
+      {preferences.viewMode !== 'Detective' ? <Insignia kind={kind} size={28} /> : <View
         accessible={false}
         style={{
           width: 60,
@@ -57,7 +59,7 @@ export function HabitChoice({
           name={suspect ? 'Suspect' : 'Recruit'}
           size={60}
         />
-      </View>
+      </View>}
       <View style={{ flex: 1, gap: 4 }}>
         <Label size={17} weight="heavy" color={color}>
           {title}

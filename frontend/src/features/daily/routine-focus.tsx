@@ -1,3 +1,4 @@
+import { typeface } from '@/constants/precinct';
 import { useEffect, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { clock } from '@/services/timer';
@@ -120,13 +121,13 @@ const s = StyleSheet.create({
   panel: { padding: 12, borderRadius: 16, backgroundColor: soft, gap: 10 },
   row: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   title: { flexGrow: 1, flexBasis: 124, gap: 3 },
-  name: { color: ink, fontSize: 16, fontWeight: '600' },
-  caption: { color: muted, fontSize: 13 },
-  timer: { color: accent, fontWeight: '600', fontSize: 28, fontVariant: ['tabular-nums'] },
+  name: { color: ink, fontSize: 16, fontFamily: typeface.bold },
+  caption: { fontFamily: typeface.body, color: muted, fontSize: 13 },
+  timer: { color: accent, fontFamily: typeface.bold, fontSize: 28, fontVariant: ['tabular-nums'] },
   inputGroup: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  input: { width: 60, borderRadius: 10, backgroundColor: surface, color: ink, fontSize: 16, minHeight: 44, textAlign: 'center' },
+  input: { fontFamily: typeface.body, width: 60, borderRadius: 10, backgroundColor: surface, color: ink, fontSize: 16, minHeight: 44, textAlign: 'center' },
   button: { minHeight: 44, paddingHorizontal: 9, paddingVertical: 6, borderRadius: 11, backgroundColor: surface, flexGrow: 1, alignItems: 'center', justifyContent: 'center' },
-  buttonText: { color: accent, fontSize: 14, fontWeight: '600' },
+  buttonText: { color: accent, fontSize: 14, fontFamily: typeface.bold },
   primary: { backgroundColor: accent },
   primaryText: { color: surface },
   faded: { opacity: 0.55 },

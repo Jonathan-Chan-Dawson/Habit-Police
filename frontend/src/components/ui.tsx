@@ -183,6 +183,7 @@ export function Screen({
   area = 'hq',
   back = false,
   scrollRef,
+  offline,
   backdrop,
   footer,
   children,
@@ -192,6 +193,7 @@ export function Screen({
   area?: Area;
   back?: boolean;
   backdrop?: ReactNode;
+  offline?: ReactNode;
   // Stays in place below the scrolling content.
   footer?: ReactNode;
   scrollRef?: React.Ref<React.ComponentRef<typeof ScrollView>>;
@@ -213,7 +215,7 @@ export function Screen({
       edges={back ? ['top', 'bottom', 'left', 'right'] : ['top', 'left', 'right']}
       style={{ flex: 1, backgroundColor: theme.bg }}
     >
-      {!error && !!data && (backdrop ?? (
+      {!error && !!data && preferences.viewMode === 'Detective' && (backdrop ?? (
         area !== 'hq' && preferences[`${area}Background`] && <DepartmentScene area={area} profile={back} />
       ))}
       <KeyboardAvoidingView
@@ -312,7 +314,7 @@ export function Screen({
             scroll.contentContainerStyle,
           ]}
         >
-          {error ? (
+          {error && offline ? offline : error ? (
             <View style={[center, { flexGrow: 1, gap: 14 }]}>
               <Officer size={160} motion={motion} thinking happy={false} />
               <Label size={22} weight="heavy">

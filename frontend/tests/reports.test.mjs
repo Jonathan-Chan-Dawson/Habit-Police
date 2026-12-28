@@ -92,7 +92,7 @@ test('older preferences migrate per detective without persisting unrelated field
   assert.equal((await loadPreferences('legacy')).effects, 72);
   assert.equal((await loadPreferences('legacy')).musicVolume, 0);
   assert.deepEqual(await loadPreferences('guest'), defaults);
-  assert.equal(defaults.viewMode, 'Minimal');
+  assert.equal(defaults.viewMode, 'Detective');
   await savePreferences('guest', { ...defaults, viewMode: 'Detective' });
   assert.equal((await loadPreferences('guest')).viewMode, 'Detective');
   await savePreferences('guest', { ...defaults, viewMode: 'Coach', coachHiddenOn: '2026-12-27' });

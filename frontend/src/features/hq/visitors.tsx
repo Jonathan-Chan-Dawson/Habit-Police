@@ -226,7 +226,7 @@ export function useVisitors() {
   const available =
     !!book &&
     focused &&
-    preferences.visitors &&
+    preferences.viewMode === 'Detective' && preferences.visitors &&
     !featured &&
     !panel &&
     !choosingStyle &&

@@ -4,7 +4,7 @@ import { colors } from '@/constants/precinct';
 import { useSession } from '../session';
 
 const options = [
-  ['showShift', 'Quick logging at HQ', 'Show up to two habits, Light day and your calendar.'],
+  ['showShift', 'Quick logging at HQ', 'Show the week and your checklist when you open HQ.'],
   ['sunday', 'Start weeks on Sunday', 'Off uses Monday for weekly goals and the calendar.'],
   ['moodTray', 'Keep mood choices open', 'Show the mood picker above your report.'],
   ['tapGame', 'Bean’s tap game', 'Turn off to open chat with one tap on Bean.'],

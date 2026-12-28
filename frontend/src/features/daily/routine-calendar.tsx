@@ -1,3 +1,4 @@
+import { typeface } from '@/constants/precinct';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { localDay } from '@/services/attempt';
@@ -6,10 +7,12 @@ import { dateKey } from './model';
 
 type Counts = { total: number; done: number; started: number; rest: number };
 type Props = {
+  month?: boolean;
   today: string;
   selected: string;
   sunday: boolean;
   onSelect: (date: string) => void;
+  onPick?: (date: string) => void;
   stats?: (date: string) => Counts;
   minDate?: string;
 };
@@ -49,8 +52,9 @@ function Marker({ mark, active }: { mark: Mark; active?: boolean }) {
   );
 }
 
-export function RoutineCalendar({ today, selected, sunday, onSelect, stats, minDate }: Props) {
-  const [expanded, setExpanded] = useState(false);
+export function RoutineCalendar({ today, selected, sunday, onSelect, onPick, stats, minDate, month }: Props) {
+  const [open, setExpanded] = useState(false);
+  const expanded = month ?? open;
   const day = new Date(selected + 'T12:00:00');
   const first = new Date(day.getFullYear(), day.getMonth(), 1, 12);
   const size = new Date(day.getFullYear(), day.getMonth() + 1, 0, 12).getDate();
@@ -91,7 +95,7 @@ export function RoutineCalendar({ today, selected, sunday, onSelect, stats, minD
         disabled={disabled}
         accessibilityState={{ selected: active, disabled }}
         accessibilityLabel={(current ? 'Today, ' : '') + label + (counts ? ', ' + summary(counts) : '')}
-        onPress={() => onSelect(date)}
+        onPress={() => (onPick ?? onSelect)(date)}
         style={({ pressed }) => [
           styles.cell,
           styles.day,
@@ -118,20 +122,21 @@ export function RoutineCalendar({ today, selected, sunday, onSelect, stats, minD
 
   return (
     <View style={styles.calendar}>
-      <View style={styles.row}>
+      {month !== false && <View style={styles.row}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={title + (expanded ? ', show week' : ', show month')}
+          disabled={month !== undefined}
+          accessibilityLabel={month === undefined ? title + (expanded ? ', show week' : ', show month') : title}
           accessibilityState={{ expanded }}
           onPress={() => setExpanded(!expanded)}
           style={({ pressed }) => [styles.title, pressed && styles.pressed]}
         >
           <Text style={styles.month}>{title}</Text>
-          <View
+          {month === undefined && <View
             style={[styles.chevron, { transform: [{ rotate: expanded ? '-45deg' : '135deg' }] }]}
-          />
+          />}
         </Pressable>
-        {(!minDate || minDate <= today) && (
+        {month === undefined && (!minDate || minDate <= today) && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Go to today"
@@ -159,7 +164,7 @@ export function RoutineCalendar({ today, selected, sunday, onSelect, stats, minD
             />
           </Pressable>
         ))}
-      </View>
+      </View>}
       <View style={styles.row}>
         {weekdays.map((_, i) => (
           <Text key={i} style={[styles.cell, styles.weekday]}>
@@ -197,12 +202,12 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingLeft: 3,
   },
-  month: { flexShrink: 1, fontSize: 18, fontWeight: '600', color: ink },
+  month: { flexShrink: 1, fontSize: 18, fontFamily: typeface.bold, color: ink },
   chevron: { width: 9, height: 9, borderTopWidth: 2, borderRightWidth: 2, borderColor: ink },
   control: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
   jump: {
     color: accent,
-    fontWeight: '600',
+    fontFamily: typeface.bold,
     fontSize: 14,
     backgroundColor: soft,
     borderRadius: 10,
@@ -210,7 +215,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   cell: { flex: 1 },
-  weekday: { fontSize: 12, fontWeight: '500', textAlign: 'center', color: muted },
+  weekday: { fontSize: 12, fontFamily: typeface.body, textAlign: 'center', color: muted },
   day: {
     minHeight: 46,
     justifyContent: 'center',
@@ -224,7 +229,7 @@ const styles = StyleSheet.create({
   active: { backgroundColor: accent, borderColor: accent },
   disabled: { opacity: 0.3 },
   pressed: { opacity: 0.65 },
-  number: { fontSize: 16, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  number: { fontSize: 16, fontFamily: typeface.bold, fontVariant: ['tabular-nums'] },
   indicators: { height: 10, flexDirection: 'row', alignItems: 'center', gap: 3 },
   check: {
     width: 6,
@@ -248,5 +253,5 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderColor: line,
   },
-  caption: { color: muted, fontSize: 12 },
+  caption: { fontFamily: typeface.body, color: muted, fontSize: 12 },
 });

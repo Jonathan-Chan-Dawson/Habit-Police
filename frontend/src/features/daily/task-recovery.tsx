@@ -1,3 +1,4 @@
+import { typeface } from '@/constants/precinct';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSession } from '../session';
@@ -80,9 +81,9 @@ export function TaskRecovery({ archived = false, edit, notify }: Props) {
 const s = StyleSheet.create({
   card: { borderRadius: 16, borderColor: line, borderWidth: 1, backgroundColor: surface },
   heading: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 50, paddingHorizontal: 14 },
-  title: { color: ink, fontSize: 15, fontWeight: '600', flexGrow: 1, flexShrink: 1 },
-  link: { color: accent, fontWeight: '600', fontSize: 14 },
+  title: { color: ink, fontSize: 15, fontFamily: typeface.bold, flexGrow: 1, flexShrink: 1 },
+  link: { color: accent, fontFamily: typeface.bold, fontSize: 14 },
   item: { borderTopWidth: 1, borderColor: line, paddingHorizontal: 14, paddingVertical: 12, gap: 4 },
-  detail: { color: muted, fontSize: 13, lineHeight: 18 },
+  detail: { fontFamily: typeface.body, color: muted, fontSize: 13, lineHeight: 18 },
   buttons: { marginTop: 4, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
 });

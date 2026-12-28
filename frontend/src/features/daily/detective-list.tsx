@@ -15,20 +15,20 @@ export function DetectiveList() {
   const mint = palette.academy.accent;
   function openPlanner() {
     setPanel(undefined);
-    router.push('/planner');
+    router.navigate('/');
   }
 
   return (
     <View style={{ backgroundColor: '#192941', borderRadius: 16, paddingHorizontal: 12, paddingVertical: 6 }}>
       <View style={[row, { flexWrap: 'wrap', justifyContent: 'space-between', paddingVertical: 7 }]}>
-        <Label weight="heavy" accessibilityRole="header">Personal checklist</Label>
+        <Label weight="heavy" accessibilityRole="header">Tasks & routines</Label>
         {!!total && (
           <Label size={14} weight="bold" color={colors.muted}>
             {done} done · {total - done - rest} left{rest ? ' · ' + rest + ' rest' : ''}
           </Label>
         )}
       </View>
-      {shift.storageError && <Label color={colors.gold} size={14}>Device save failed. Open the planner to retry.</Label>}
+      {shift.storageError && <Label color={colors.gold} size={14}>Device save failed. Open HQ to retry.</Label>}
       {rows.map(({ item, entry }) => {
         const { title, goal, id } = item;
         const amount = entry?.amount ?? 0;
@@ -49,7 +49,7 @@ export function DetectiveList() {
               accessibilityRole={check ? 'checkbox' : 'button'}
               accessibilityState={check ? { checked } : undefined}
               accessibilityLabel={[title, detail].filter(Boolean).join(', ')}
-              accessibilityHint={check ? undefined : 'Open the daily planner'}
+              accessibilityHint={check ? undefined : 'Open today’s shift at HQ'}
               onPress={check ? () => planner.log(item, shift.day, checked ? 0 : 1) : openPlanner}
               style={[row, { flex: 1, justifyContent: 'flex-start', paddingVertical: 7 }]}
             >
@@ -83,7 +83,7 @@ export function DetectiveList() {
       >
         <Icon name={focus ? 'target' : 'calendar'} size={17} color={colors.blue} />
         <Label weight="bold" color={colors.blue} size={14} style={{ flex: 1 }}>
-          {focus ? 'Open focus · ' + focus.title : 'Open daily planner'}
+          {focus ? 'Open focus · ' + focus.title : 'Open shift at HQ'}
         </Label>
         <Icon name="right" size={16} color={colors.blue} />
       </Button>

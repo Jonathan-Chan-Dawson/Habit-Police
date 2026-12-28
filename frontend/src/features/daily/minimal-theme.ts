@@ -1,7 +1,9 @@
-export const ink = '#192f40';
-export const muted = '#526371';
-export const line = '#dfe5e5';
-export const accent = '#086758';
-export const soft = '#e6f4ef';
-export const paper = '#f5f6f2';
-export const surface = '#ffffff';
+import { colors, palette } from '@/constants/precinct';
+
+export const ink = colors.paper;
+export const muted = colors.muted;
+export const line = colors.line;
+export const accent = palette.academy.accent;
+export const soft = '#2a425c';
+export const paper = palette.hq.bg;
+export const surface = '#1e2e47';

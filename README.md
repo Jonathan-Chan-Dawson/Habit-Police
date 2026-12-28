@@ -16,18 +16,18 @@ We built Habit Police for the moment after a plan falls apart. Giving oversleepi
 
 ## Try the V5 planner
 
-[Run this version locally](#run-locally). New profiles open **Minimal** with a plain checklist. Profiles with settings saved before V5 keep **Detective**.
+[Run this version locally](#run-locally). HQ opens in **Detective** by default. Your saved display mode carries over. Tap **+ HQ** on an Academy recruit or Jail suspect to include the habit in Today’s Shift.
 
-1. In **Routines → Quick add**, choose **Read**. On **Today**, open **Regular day**, choose **Light** and tap **+3** to log the minimum toward your ten-page goal.
-2. Use **+ Add** for a one-time task or repeating habit. Pick weekdays or a flexible weekly goal. Choose a time and **Remind me at this time** for an alert. Allow notifications on each device.
-3. For a personal goal measured in minutes, tap **Focus** on its scheduled day. Finish, review the minutes and choose **Save time**. Open **Calendar** to check or correct an entry.
+1. In **HQ → Add → Quick add**, choose **Read**. On **Today**, open **Regular day**, choose **Light** and tap **+3** to log the minimum toward your ten-page goal.
+2. Use **Add → Task or routine** for a one-time task or repeating habit. Pick weekdays or a flexible weekly goal. Choose a time and **Remind me at this time** for an alert. Allow notifications on each device.
+3. For a personal goal measured in minutes, tap **Focus** on its scheduled day. Finish, review the minutes and choose **Save time**. Tap the shift heading to open the month to check or correct an entry.
 4. Open **Review** to see your last 7, 30 or 365 days. Expand any habit to check the dates and amounts behind its totals.
 
-Tap **Detective mode** to visit HQ. Check off personal items in **Dispatch → Today** or open **Menu → Daily checklist** for the full planner. **Menu → Switch to Minimal** makes the checklist your home screen again. Switching keeps your current game session.
+Open **Menu → Display mode** for **Minimal**. It keeps the same shift, roster and navigation with fewer illustrations and no sound effects. Choose **Detective** to bring back the full scenes.
 
-For a little guidance, choose **Routines → Home view → Coach**. It offers one next step based on your plan and check-ins. You can dismiss it for the day. Suggestions run on your device.
+For a little guidance, choose **Menu → Display mode → Coach**. It offers one next step based on your plan and check-ins. You can dismiss it for the day. Suggestions run on your device.
 
-The demo keeps your plan on this device. With the [V5 backend](backend/README.md#v5-planner-backup) and a signed-in account, the planner also backs up and syncs. Check **Routines → Cloud backup** before changing devices. [See the V5 walkthrough and tests](frontend/README.md#v5-daily-planner).
+The demo keeps your plan on this device. With the [V5 backend](backend/README.md#v5-planner-backup) and a signed-in account, the planner also backs up and syncs. Check **Manage shift → Cloud backup** before changing devices. [See the V5 walkthrough and tests](frontend/README.md#v5-daily-planner).
 
 ## Explore the Compounds!
 

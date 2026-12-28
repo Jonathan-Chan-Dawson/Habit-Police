@@ -324,19 +324,22 @@ export function Panels() {
                     </View>
                     <Icon name="right" size={18} color={colors.ink} />
                   </Button>
-                  <ListLink
-                    icon={<Icon name="calendar" color={colors.blue} />}
-                    title="Daily checklist"
-                    onPress={() => {
-                      close();
-                      router.push('/planner');
-                    }}
-                  />
-                  <ListLink
-                    icon={<Icon name="target" color={colors.blue} />}
-                    title="Switch to Minimal"
-                    onPress={() => changeView('Minimal')}
-                  />
+                  <Label size={14} color={colors.muted} weight="bold">Display mode</Label>
+                  <View style={[row, { gap: 4, backgroundColor: colors.ink, borderRadius: 15, padding: 4 }]}>
+                    {(['Detective', 'Minimal', 'Coach'] as const).map((mode) => {
+                      const selected = preferences.viewMode === mode;
+                      return (
+                        <Button key={mode} accessibilityState={{ selected }}
+                          onPress={() => changeView(mode)}
+                          style={[center, { flex: 1, borderRadius: 12, backgroundColor: selected ? colors.gold : 'transparent' }]}>
+                          <Label size={14} weight="heavy" color={selected ? colors.ink : colors.paper}>{mode}</Label>
+                        </Button>
+                      );
+                    })}
+                  </View>
+                  <Label size={13} color={colors.muted} style={{ marginBottom: 10 }}>
+                    Minimal quiets the scenes and sound. Coach adds a daily tip. Your shift stays the same.
+                  </Label>
                   {planner.preferenceError && (
                     <Label color="#ffab92">Couldn’t save the mode on this device.</Label>
                   )}

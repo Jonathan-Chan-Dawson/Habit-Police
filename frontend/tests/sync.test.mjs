@@ -9,7 +9,7 @@ const monday = '2026-12-28';
 const now = +new Date(monday + 'T08:00');
 const task = { id:'read', title:'Read', start:monday, time:'09:30', once:false, days:[1,3],
   goal:basic, block:'Morning', reminder:true };
-const empty = () => backup.parse({ journal:{}, checks:{}, offsets:{}, settings:{viewMode:'Minimal',sunday:false} });
+const empty = () => backup.parse({ journal:{}, checks:{}, offsets:{}, settings:{viewMode:'Detective',sunday:false} });
 function server() {
   let snapshot = null, revision = 0;
   return async body => {

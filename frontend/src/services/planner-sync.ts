@@ -39,7 +39,7 @@ export function reconcile(base: Backup | undefined, local: Backup, remote: Backu
   }
   const pins = [...new Set([...local.pins, ...remote.pins])].filter(id =>
     pick(!!base?.pins.includes(id), local.pins.includes(id), remote.pins.includes(id)));
-  const prior = base?.settings ?? { viewMode: 'Minimal', sunday: false };
+  const prior = base?.settings ?? { viewMode: 'Detective', sunday: false };
   const result = backup.parse({
     settings: records<unknown>(prior, local.settings, remote.settings),
     journal: {

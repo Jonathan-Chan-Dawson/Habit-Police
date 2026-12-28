@@ -1,3 +1,5 @@
+import { typeface } from '@/constants/precinct';
+import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSession } from '../session';
@@ -104,7 +106,7 @@ export function RoutineRow({ row, date, edit, log, showFocus }: {
       {open && (
         <View style={s.details}>
           {!member && <Text style={s.detail}>{schedule(item)} · {item.block}</Text>}
-          {member && !connected && <Text style={s.detail}>This Detective demo habit resets on reload.</Text>}
+          {member && !connected && <Text style={s.detail}>This demo habit resets on reload.</Text>}
           {habit && filed && <Text style={s.detail}>Journal edits leave your filed practice unchanged.</Text>}
           {canLog && !binary && (
             <View style={s.buttons}>
@@ -133,7 +135,7 @@ export function RoutineRow({ row, date, edit, log, showFocus }: {
               <SmallAction label={item.once ? 'Edit task' : 'Edit routine'} action={() => edit(item)} />
             )}
           </View>
-          {member && <Text style={s.detail}>Manage this habit and file reports in Detective.</Text>}
+          {member && <SmallAction label={'Open ' + member.name} action={() => router.push({ pathname: '/character', params: { id: member.id } })} />}
         </View>
       )}
       {!member && today && unit === 'Minutes' && !rest && !planner.focus && !item.archived && item.start <= date && amount < maxAmount && (
@@ -160,20 +162,20 @@ const s = StyleSheet.create({
   text: { flex: 1, gap: 3 },
   check: { width: 23, height: 23, borderRadius: 7, borderColor: '#81958f', borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   filled: { backgroundColor: accent, borderColor: accent },
-  tick: { color: surface, fontSize: 15, fontWeight: '700', lineHeight: 18 },
-  title: { fontSize: 16, color: ink, fontWeight: '600' },
+  tick: { color: surface, fontSize: 15, fontFamily: typeface.heavy, lineHeight: 18 },
+  title: { fontSize: 16, color: ink, fontFamily: typeface.bold },
   complete: { textDecorationLine: 'line-through', color: muted },
-  detail: { fontSize: 13, color: muted, lineHeight: 19 },
+  detail: { fontFamily: typeface.body, fontSize: 13, color: muted, lineHeight: 19 },
   track: { height: 4, backgroundColor: line, borderRadius: 4, marginTop: 4 },
   progress: { height: 4, backgroundColor: accent, borderRadius: 4 },
   more: { alignItems: 'center', justifyContent: 'center', width: 44, minHeight: 44, marginRight: -7 },
-  moreText: { color: muted, fontSize: 15, letterSpacing: 1, fontWeight: '600' },
+  moreText: { color: muted, fontSize: 15, letterSpacing: 1, fontFamily: typeface.bold },
   details: { borderTopWidth: 1, borderColor: line, paddingVertical: 12, gap: 10 },
   buttons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' },
   action: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', backgroundColor: soft, borderRadius: 12, paddingHorizontal: 13 },
-  actionText: { color: accent, fontSize: 14, fontWeight: '600' },
+  actionText: { color: accent, fontSize: 14, fontFamily: typeface.bold },
   primary: { backgroundColor: accent },
   pressed: { opacity: 0.65 },
-  input: { minHeight: 44, minWidth: 72, fontSize: 16, paddingHorizontal: 8, color: ink, borderColor: line, borderRadius: 10, borderWidth: 1 },
+  input: { fontFamily: typeface.body, minHeight: 44, minWidth: 72, fontSize: 16, paddingHorizontal: 8, color: ink, borderColor: line, borderRadius: 10, borderWidth: 1 },
   focus: { alignSelf: 'flex-start', marginBottom: 6 },
 });

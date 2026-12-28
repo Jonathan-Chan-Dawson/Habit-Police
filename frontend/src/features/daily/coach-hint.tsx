@@ -1,3 +1,4 @@
+import { typeface } from '@/constants/precinct';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSession } from '../session';
 import { coachHint } from './coaching';
@@ -41,10 +42,10 @@ export function CoachHint({ openDate, dismiss }: Props) {
 const s = StyleSheet.create({
   box: { backgroundColor: soft, borderRadius: 16, paddingHorizontal: 14, paddingBottom: 12 },
   heading: { flexDirection: 'row', gap: 10, alignItems: 'center' },
-  title: { flex: 1, color: accent, fontSize: 15, fontWeight: '600' },
+  title: { flex: 1, color: accent, fontSize: 15, fontFamily: typeface.bold },
   action: { minHeight: 44, justifyContent: 'center' },
-  body: { color: ink, fontSize: 15, lineHeight: 21 },
-  dismiss: { fontSize: 14, color: muted, fontWeight: '500' },
-  link: { fontSize: 14, color: accent, fontWeight: '600' },
+  body: { fontFamily: typeface.body, color: ink, fontSize: 15, lineHeight: 21 },
+  dismiss: { fontSize: 14, color: muted, fontFamily: typeface.body },
+  link: { fontSize: 14, color: accent, fontFamily: typeface.bold },
   pressed: { opacity: 0.65 },
 });

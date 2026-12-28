@@ -123,8 +123,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [systemStill, setSystemStill] = useState(true);
   const [draft, setDraft] = useState('');
   const path = usePathname();
-  const plannerHome = preferences.viewMode !== 'Detective' && path === '/';
-  const quiet = plannerHome || path === '/planner';
+  const quiet = preferences.viewMode !== 'Detective';
   // Capture the launch route once. Tab changes and returning from another screen never rearm it.
   const hqBean = useRef<React.ComponentRef<typeof View>>(null);
   const [launching, setLaunching] = useState(path === '/');
@@ -577,7 +576,6 @@ function useSessionState(service: PrecinctService, owner: string) {
     changePanel(undefined);
     setLaunching(false);
     prefer({ viewMode });
-    if (path !== '/') router.dismissTo('/');
   }
   useEffect(() => {
     let current = true;
@@ -1136,7 +1134,6 @@ function useSessionState(service: PrecinctService, owner: string) {
   return {
     cue,
     planner,
-    plannerHome,
     changeView,
     withClick,
     alarmTitle,
@@ -1252,7 +1249,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     still,
     setStill: (value: boolean) => prefer({ still: value }),
     preferencesReady,
-    motion: preferencesReady && !still && !systemStill,
+    motion: !quiet && preferencesReady && !still && !systemStill,
     suggestions,
     setSuggestions: (value: boolean) => prefer({ suggestions: value }),
     preferences,

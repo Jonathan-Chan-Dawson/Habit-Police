@@ -470,7 +470,7 @@ function ShiftPicker({ empty, collapsed = false }: { empty: boolean; collapsed?:
       {picking ? (
         <>
           <Label color={colors.muted} size={14}>
-            Selected habits will appear on their scheduled days. Use the eye on a roster card to remove them.
+            Selected habits will appear on their scheduled days. Tap ✓ HQ on a roster card to remove them.
           </Label>
           {options.map((m) => {
             const selected = chosen.includes(m.id);

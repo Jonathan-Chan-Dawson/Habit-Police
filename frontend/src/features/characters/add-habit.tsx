@@ -24,7 +24,7 @@ const input = {
   fontFamily: typeface.body,
 };
 
-export function AddHabit({ kind, compact = false }: { kind: 'jail' | 'academy'; compact?: boolean }) {
+export function AddHabit({ kind, compact = false, onAdded }: { kind: 'jail' | 'academy'; compact?: boolean; onAdded?: () => void }) {
   const [goal, setGoal] = useState(basic);
   const jail = kind === 'jail';
   const { cue, motion, roster, connected, cases, createCharacter, busy, uncertain, shift } =
@@ -106,6 +106,7 @@ export function AddHabit({ kind, compact = false }: { kind: 'jail' | 'academy'; 
     setCustomFace(false);
     setBrowse(false);
     setOpen(false);
+    onAdded?.();
   }
 
   function start() {

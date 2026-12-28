@@ -102,12 +102,13 @@ function Progress({ member: m }: { member: Recruit }) {
   return <DemoLevel member={m} />;
 }
 export function MemberLink({ member: m }: { member: Member }) {
-  const { pins, setPins, cue } = useSession();
+  const { pins, setPins, cue, preferences } = useSession();
+  const simple = preferences.viewMode !== 'Detective';
   const pinned = pins.includes(m.id);
   const pin = (
     <Button
       accessibilityLabel={pinned ? 'Remove ' + m.name + ' from Today’s Shift' : 'Show ' + m.name + ' in Today’s Shift'}
-      accessibilityHint={pinned ? "Keep the habit in the roster" : "Pin to the top on scheduled days"}
+      accessibilityHint={pinned ? "Keep the habit in the roster" : "Show at HQ on scheduled days"}
       accessibilityState={{ selected: pinned }}
       style={[
         center,
@@ -117,7 +118,7 @@ export function MemberLink({ member: m }: { member: Member }) {
           top: 6,
           width: 44,
           borderRadius: 22,
-          backgroundColor: pinned ? (m.kind === 'jail' ? colors.ink : '#ffcd5d26') : 'transparent',
+          backgroundColor: pinned ? colors.gold : colors.ink,
         },
       ]}
       onPress={() => {
@@ -125,17 +126,25 @@ export function MemberLink({ member: m }: { member: Member }) {
         setPins((old) => (pinned ? old.filter((id) => id !== m.id) : [...old, m.id]));
       }}
     >
-      <Icon
-        name="watch"
-        size={19}
-        color={pinned ? colors.gold : m.kind === 'jail' ? colors.ink : colors.muted}
-      />
+      <Label weight="heavy" size={12} color={pinned ? colors.ink : colors.paper}>
+        {pinned ? '✓ HQ' : '+ HQ'}
+      </Label>
     </Button>
   );
   function openFile() {
     cue('file');
     router.push({ pathname: '/character', params: { id: m.id } });
   }
+  if (simple) return (
+    <View style={{ borderRadius: 16, overflow: 'hidden', backgroundColor: palette[m.kind].panel }}>
+      <Button onPress={openFile} style={{ padding: 12, paddingRight: 54 }}>
+        <Label size={17} weight="heavy">{m.habit}</Label>
+        <Label size={14} color={palette[m.kind].accent}>{m.name} · {m.kind === 'jail' ? m.stage : 'Academy'}</Label>
+      </Button>
+      {pin}
+      <QuickLog member={m} integrated />
+    </View>
+  );
   if (m.kind === 'jail')
     return (
       <View
@@ -207,7 +216,7 @@ export function MemberLink({ member: m }: { member: Member }) {
   );
 }
 export function Roster({ kind }: { kind: Member['kind'] }) {
-  const { data, connected, roster, active, pins, archiveMember, busy, caseFailure } = useSession();
+  const { preferences, data, connected, roster, active, pins, archiveMember, busy, caseFailure } = useSession();
   useJailMissionRevision();
   useDemoRevision();
   const jail = kind === 'jail';
@@ -402,7 +411,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
   );
   return (
     <Screen title={title} area={kind} contentContainerStyle={{ gap: 11 }}>
-      {members.length ? (
+      {preferences.viewMode !== 'Detective' ? null : members.length ? (
         <Showcase member={lineup[0] ?? members[0]} lineup={lineup}>
           {banner}
         </Showcase>
@@ -527,7 +536,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
                       style={{ letterSpacing: 1.2 }}
                       color={watched ? colors.gold : colors.muted}
                     >
-                      {watched ? 'WATCHLIST' : jail ? 'OTHER SUSPECTS' : 'OTHER RECRUITS'} ·{' '}
+                      {watched ? 'ON YOUR SHIFT' : jail ? 'OTHER SUSPECTS' : 'OTHER RECRUITS'} ·{' '}
                       {group.length}
                     </Label>
                     <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />

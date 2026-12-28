@@ -68,8 +68,7 @@ const schema = z.object({
   suggestions: z.boolean().catch(true),
 });
 export type Preferences = z.infer<typeof schema>;
-// Returning players without a viewMode keep Detective. New profiles start with the list.
-export const defaults: Preferences = schema.parse({ radio: 'Off', viewMode: 'Minimal' });
+export const defaults: Preferences = schema.parse({ radio: 'Off', viewMode: 'Detective' });
 const storage = orderedStorage(AsyncStorage);
 const workspaces = orderedStorage(AsyncStorage, true);
 
