@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import type { Mission } from '../../services/precinct';
+import { hasRunningTimer } from '../../services/timer.ts';
 
 const minute = 60_000;
 export const focusSchema = z.object({
@@ -6,13 +8,39 @@ export const focusSchema = z.object({
   title: z.string().trim().min(1),
   day: z.iso.date(),
   minutes: z.int().min(1).max(9999),
-  startedAt: z.int().nonnegative(),
+  startedAt: z.int().nonnegative().max(8_640_000_000_000_000),
   elapsedMs: z.int().nonnegative(),
   reviewMinutes: z.string().regex(/^\d{0,4}$/).optional(),
   status: z.enum(['running', 'paused', 'review']),
 }).refine((focus) => focus.elapsedMs <= focus.minutes * minute);
 
 export type Focus = z.infer<typeof focusSchema>;
+
+// Project the saved interval onto the mission clock. Only the original focus
+// record is persisted, so reopening an old session never creates a second timer.
+export function focusMission(focus: Focus): Mission {
+  const elapsed = focus.status === 'review' ? focus.minutes * minute : focus.elapsedMs;
+  return {
+    id: 'focus:' + focus.id,
+    title: focus.title,
+    active: true,
+    memberId: '',
+    minutes: focus.minutes,
+    startedAt: new Date(focus.startedAt - elapsed).toISOString(),
+    pausedAt: focus.status === 'paused' ? new Date(focus.startedAt).toISOString() : undefined,
+  };
+}
+
+// Older clients could start both clocks. Respect a running mission and retain
+// the other interval for explicit resume or review, without awarding minutes.
+export function resolveFocusConflict(
+  focus: Focus, missions: Mission[], offsets: Record<string, number>, now = Date.now(),
+) {
+  if (focus.status === 'running' && missions.some(m => hasRunningTimer(m, offsets, now))) {
+    return changeFocus(focus, 'pause', now);
+  }
+  return focus;
+}
 
 export function startFocus(id: string, title: string, day: string, minutes: number, now = Date.now()): Focus {
   return focusSchema.parse({

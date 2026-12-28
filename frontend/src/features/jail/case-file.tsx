@@ -296,7 +296,8 @@ export function CaseFile({
       'A short break',
     ],
   };
-  const { transitions, data } = useSession();
+  const { transitions, data, appearance } = useSession();
+  const choosing = appearance.portraits && showPortraitChoices;
   const recent = transitions
     .filter((e) => e.memberId === suspect.id && e.stage === 'Jailbreak')
     .flatMap((e) => {
@@ -327,22 +328,22 @@ export function CaseFile({
 
   return (
     <Screen
-      stickyHeaderIndices={[showPortraitChoices ? 2 : 1]}
-      title="Case file"
+      stickyHeaderIndices={[choosing ? 2 : 1]}
+      title={appearance.minimal ? 'Habit details' : 'Case file'}
       area="jail"
       back
       contentContainerStyle={{ gap: 14 }}
     >
       <ProfileHeader member={suspect} tab={tab}>
-        <Button
+        {appearance.portraits ? <Button
           accessibilityLabel="Choose case character"
           accessibilityState={{ expanded: showPortraitChoices }}
           onPress={() => setShowPortraitChoices((open) => !open)}
         >
           <Identity member={{ ...suspect, stage: caseStage as Suspect['stage'] }} compact embedded/>
-        </Button>
+        </Button> : <Identity member={{ ...suspect, stage: caseStage as Suspect['stage'] }} compact embedded />}
       </ProfileHeader>
-      {showPortraitChoices ? (
+      {choosing ? (
         <View style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: theme.panel }}>
           <Label size={12} weight="bold" color={theme.accent}>
             Choose a character

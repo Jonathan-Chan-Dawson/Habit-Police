@@ -8,8 +8,9 @@ import { useSession } from '../session';
 import { CelebrationModal } from '../academy/celebration-modal';
 import { demoRank, InsigniaPatch, useRevealScale } from '../academy/rank';
 import { allPracticedToday, currentLevel, practiceOnce, trainedOn } from '../academy/demo-progress';
-import { Meter, AmountSheet } from '../daily/measure';
-import { achieved } from '../daily/model';
+import { Meter, AmountSheet } from '../agenda/measure';
+import { achieved } from '../agenda/model';
+import { ReminderButton } from '../agenda/reminder-button';
 import { DayPicker } from './add-habit';
 
 function LevelRibbon({
@@ -67,6 +68,7 @@ export function QuickLog({
   children?: ReactNode;
 }) {
   const {
+    appearance: { showXP, names, minimal },
     onDuty,
     encounters,
     motion,
@@ -78,6 +80,7 @@ export function QuickLog({
     cue,
     changeCase,
     pins,
+    planner: { reminders },
   } = useSession();
   const [editor, edit] = useState(false);
   const [more, expand] = useState(false);
@@ -112,8 +115,8 @@ export function QuickLog({
         );
         const leveled = next.level > before;
         if (leveled) encounters.signal('practice', m.id);
-        if (leveled) announce({ best: next.best, level: next.level, day: shift.day });
-        celebrate(rosterDone);
+        if (leveled && showXP) announce({ best: next.best, level: next.level, day: shift.day });
+        celebrate(rosterDone && !minimal);
         cue(leveled ? 'promotion' : rosterDone ? 'badge' : 'worked');
       }
       expand(false);
@@ -121,7 +124,7 @@ export function QuickLog({
   }
   // Check-ins and completed practices already open the menu. Give them one tap target.
   const disclosure = jail || filed;
-  const earnsXp = !jail && !filed && !credited && !entry?.note;
+  const earnsXp = showXP && !jail && !filed && !credited && !entry?.note;
   const action = jail
     ? status === 'It happened'
       ? 'Sighting filed'
@@ -136,7 +139,7 @@ export function QuickLog({
           ? 'Done locally · File practice'
           : status
             ? 'Small step · Finish'
-            : credited
+            : credited && showXP
               ? 'Log practice · XP earned'
               : 'Log practice';
   const panel = children ? '#192941' : jail ? '#292a38' : '#153331';
@@ -256,14 +259,14 @@ export function QuickLog({
           {shift.week(m.id)} of {goal.weekly} days this week
         </Label>
       )}
-      {shift.promotion?.id === m.id && shift.promotion.day === shift.day && filed && (
+      {showXP && shift.promotion?.id === m.id && shift.promotion.day === shift.day && filed && (
         <LevelRibbon
           best={shift.promotion.best}
           level={shift.promotion.level}
           onClose={shift.dismissPromotion}
         />
       )}
-      {award && award.day === shift.day && filed && (
+      {showXP && award && award.day === shift.day && filed && (
         <LevelRibbon best={award.best} level={award.level} onClose={() => announce(undefined)} />
       )}
       {full && (
@@ -298,7 +301,7 @@ export function QuickLog({
           {measured && connected && achieved(entry) && !filed && (
             <Button style={center} onPress={() => ask(true)}>
               <Label weight="bold" color={ink}>
-                File practice{credited ? ' · XP already earned' : ' · +25 XP'}
+                File practice{showXP && (credited ? ' · XP already earned' : ' · +25 XP')}
               </Label>
             </Button>
           )}
@@ -362,8 +365,8 @@ export function QuickLog({
           <Label size={13} color={colors.muted}>
             {measured && !filed
               ? connected
-                ? 'Amounts stay on this device. Reach your minimum or target to file practice.'
-                : 'Tap the total to correct it. Practice earns XP once a day.'
+                ? 'Reach your minimum or target to file practice.'
+                : showXP ? 'Tap the total to correct it. Practice earns XP once a day.' : 'Tap the total to correct it.'
               : filed
                 ? connected
                   ? 'Saved to your record. This entry cannot be undone.'
@@ -375,14 +378,14 @@ export function QuickLog({
                         : 'Undo removes today’s sighting.'
                       : credited
                         ? 'Undo removes this note. Your training credit stays.'
-                        : 'Undo restores your previous XP and streak.'
+                        : showXP ? 'Undo restores your previous XP and streak.' : 'Undo restores your previous streak.'
                 : jail
-                  ? 'Avoided and Close call stay on this device. Earn mission credits with successful missions.'
+                  ? 'Only “It happened” files a sighting. Successful missions earn case credits.'
                   : 'One page, one minute, one rep. Save a note without using today’s practice credit.'}
           </Label>
-          {!!(children || undo) && (
+          {!!((children && names) || undo) && (
             <View style={[row, { justifyContent: 'space-between', flexWrap: 'wrap' }]}>
-              {children && (
+              {children && names && (
                 <Label size={13} color={colors.muted}>
                   {m.name}
                 </Label>
@@ -395,6 +398,15 @@ export function QuickLog({
               days={shift.weekdays[m.id] ?? []}
               select={(days) => shift.setWeekdays((old) => ({ ...old, [m.id]: days }))}
             />
+          )}
+          {pins.includes(m.id) && (
+            <View style={row}>
+              <Label size={14} color={colors.muted} style={{ flex: 1 }}>
+                Reminder
+              </Label>
+              <Label size={14}>{reminders.times['habit:' + m.id] ?? 'Off'}</Label>
+              <ReminderButton member={m} />
+            </View>
           )}
         </View>
       )}

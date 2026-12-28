@@ -1,5 +1,23 @@
-import { Redirect } from 'expo-router';
+import { useRef, useState } from 'react';
+import { ScrollView } from 'react-native';
+import { Screen } from '@/components/ui';
+import { ShiftBoard, type ShiftView } from '@/features/agenda/calendar-screen';
 
-export default function PlannerScreen() {
-  return <Redirect href="/" />;
+export default function CalendarScreen() {
+  const [tab, setTab] = useState<ShiftView>('Month');
+  const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  const [lastView, setLastView] = useState<ShiftView>('Month');
+  const home = tab === 'Month' || tab === 'Today';
+  function show(next: ShiftView) {
+    if (home) setLastView(tab);
+    setTab(next);
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }
+  const calendar = <ShiftBoard tab={tab} setTab={show}
+    toTop={() => scroll.current?.scrollTo({ y: 0, animated: false })} />;
+  return (
+    <Screen title="Habit Police" back onBack={home ? undefined : () => show(lastView)} scrollRef={scroll} offline={calendar}>
+      {calendar}
+    </Screen>
+  );
 }

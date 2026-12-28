@@ -1,7 +1,9 @@
 import { AddHabit } from '../characters/add-habit';
 import { QuickLog } from '../characters/quick-log';
-import { DetectiveList } from '../daily/detective-list';
-import Svg, { Circle } from 'react-native-svg';
+import { ScheduledTasks } from './scheduled-tasks';
+import { ChecklistStep } from './checklist-step';
+import { Timer, FocusReview } from './mission-timer';
+import { changeFocus } from '../agenda/focus';
 import { suggestion } from '@/services/guidance';
 import { Action, wrap, fieldStyle, StepList } from './mission-editor';
 import {
@@ -15,7 +17,7 @@ import {
 import { memberRef } from '../hq/composer';
 import { Icon } from '@/components/art/symbols';
 import { Officer } from '@/components/art/officer';
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, View, TextInput, Animated } from 'react-native';
 import { CasePortrait } from '../characters/identity';
 import { router } from 'expo-router';
@@ -23,7 +25,7 @@ import { ConfirmDialog, Button, Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { useSession } from '@/features/session';
 import type { Mission, MissionResult, Member, Plan, Suspect } from '@/services/precinct';
-import { clock, timerLeft, adjustedOffset } from '@/services/timer';
+import { clock, timerLeft } from '@/services/timer';
 import { useRevealScale } from '../academy/rank';
 import { EventBean, UpdateCard } from '../characters/update-card';
 
@@ -56,7 +58,7 @@ export function MissionBrief({
 }) {
   const [open, toggle] = useState(false);
   const [editing, edit] = useState(false);
-  const { motion, connected } = useSession();
+  const { motion, connected, appearance } = useSession();
   const scale = useRevealScale(motion);
   const ink = '#23334b';
   return (
@@ -99,7 +101,7 @@ export function MissionBrief({
             <Icon name="target" color="#9e5216" size={19} />
           )}
           <Label size={14} color="#804313" weight="heavy" style={{ flex: 1 }}>
-            {member?.name ?? plan.purpose}
+            {member ? (appearance.names ? member.name : member.habit) : plan.purpose}
           </Label>
           <Icon name="history" color={ink} size={16} />
           <Label size={14} color={ink} weight="bold">
@@ -111,7 +113,7 @@ export function MissionBrief({
         </Label>
         {connected && member && plan.people.length > 1 && (
           <Label size={14} color="#804313">
-            Only {member.name} earns progress when you rate this “It worked”.
+            Only {appearance.names ? member.name : member.habit} earns progress when you rate this “It worked”.
           </Label>
         )}
         {!!plan.when && (
@@ -218,134 +220,6 @@ const results: { value: MissionResult; label: string }[] = [
 export const resultLabel = (value?: MissionResult) =>
   results.find((r) => r.value === value)?.label ?? 'Done';
 
-function Timer({
-  mission: m,
-  fullscreen,
-  compact = false,
-  paused,
-  clash,
-}: {
-  mission: Mission;
-  fullscreen: boolean;
-  compact?: boolean;
-  paused: boolean;
-  clash: boolean;
-}) {
-  const diameter = compact ? 66 : fullscreen ? 212 : 164;
-  const { offsets, setOffsets } = useSession();
-  const [now, setNow] = useState(Date.now);
-  const offset = offsets[m.id] ?? 0;
-  const at = paused ? Date.parse(m.pausedAt ?? m.local!.pausedAt!) : now;
-  const left = timerLeft(m.startedAt!, m.minutes, offset, at);
-  function adjust(delta: number) {
-    const instant = paused ? at : Date.now();
-    setNow(instant);
-    setOffsets((old) => ({
-      ...old,
-      [m.id]: adjustedOffset(m.startedAt!, m.minutes, old[m.id] ?? 0, instant, delta),
-    }));
-  }
-  const running = left > 0 && !paused;
-  useEffect(() => {
-    if (!running) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [running, m.startedAt]);
-  const dial = (
-    <View style={[center, { width: diameter, height: diameter }]}>
-      <View style={{ position: 'absolute' }}>
-        <Svg width={diameter} height={diameter} viewBox="0 0 124 124">
-          <Circle cx={62} cy={62} r={56} stroke="#263650" strokeWidth={7} fill="none" />
-          <Circle
-            cx={62}
-            cy={62}
-            r={56}
-            stroke={running ? '#73e1c3' : colors.gold}
-            strokeWidth={7}
-            strokeLinecap="round"
-            fill="none"
-            transform="rotate(-90 62 62)"
-            strokeDasharray={[352, 352]}
-            strokeDashoffset={352 * (1 - left / Math.max(1, m.minutes * 60 + offset))}
-          />
-        </Svg>
-      </View>
-      {!compact && (
-        <>
-          <Icon
-            name={running ? 'lock' : paused ? 'pause' : 'check'}
-            color={running ? '#73e1c3' : colors.gold}
-            size={fullscreen ? 24 : 17}
-          />
-          <Label
-            weight="heavy"
-            size={11}
-            style={{ letterSpacing: 1 }}
-            color={running ? '#73e1c3' : colors.gold}
-          >
-            {!left ? 'TIME’S UP' : paused ? 'PAUSED' : 'LOCKED IN'}
-          </Label>
-        </>
-      )}
-      <Label
-        accessibilityRole="timer"
-        weight="heavy"
-        adjustsFontSizeToFit
-        numberOfLines={1}
-        size={compact ? 17 : left >= 6000 ? 33 : fullscreen ? 53 : 42}
-        style={{ fontVariant: ['tabular-nums'] }}
-      >
-        {clock(left)}
-      </Label>
-    </View>
-  );
-  if (compact) return dial;
-  return (
-    <View style={[center, { gap: 6, padding: 8, borderRadius: 20, backgroundColor: colors.ink }]}>
-      {dial}
-      <View
-        style={[
-          row,
-          { gap: 6, alignSelf: 'stretch', maxWidth: 410, width: '100%', marginHorizontal: 'auto' },
-        ]}
-      >
-        {[10, 60, 600].map((step) => (
-          <View key={step} style={{ flex: 1, gap: 4 }}>
-            {[1, -1].map((sign) => {
-              const disabled = sign > 0 ? clash : left === 0;
-              const tint = sign > 0 ? '#79e6c9' : '#a3c6ff';
-              return (
-                <Button
-                  key={sign}
-                  accessibilityLabel={
-                    (sign > 0 ? 'Add ' : 'Subtract ') +
-                    (step === 10 ? '10 seconds' : step === 60 ? '1 minute' : '10 minutes')
-                  }
-                  disabled={disabled}
-                  onPress={() => adjust(step * sign)}
-                  style={[
-                    center,
-                    {
-                      backgroundColor: tint + '14',
-                      borderRadius: 12,
-                      opacity: disabled ? 0.45 : 1,
-                    },
-                  ]}
-                >
-                  <Label color={tint} weight="heavy" size={15}>
-                    {sign > 0 ? '+' : '−'}
-                    {step === 10 ? '10s' : step / 60 + 'm'}
-                  </Label>
-                </Button>
-              );
-            })}
-          </View>
-        ))}
-      </View>
-    </View>
-  );
-}
-
 // Workspace edits stay with this attempt on this device. Keep the approved plan intact.
 function ChecklistEditor({
   steps,
@@ -440,7 +314,7 @@ function CompletedGroup({ title, count, children }: {
 
 function ShiftPicker({ empty, collapsed = false }: { empty: boolean; collapsed?: boolean }) {
   const [expanded, setExpanded] = useState(false);
-  const { roster, pins, setPins, cue } = useSession();
+  const { roster, pins, setPins, cue, appearance } = useSession();
   const [picking, show] = useState(false);
   const [chosen, choose] = useState<string[]>([]);
   const options = roster.filter((m) => !m.archived && !pins.includes(m.id));
@@ -470,19 +344,19 @@ function ShiftPicker({ empty, collapsed = false }: { empty: boolean; collapsed?:
       {picking ? (
         <>
           <Label color={colors.muted} size={14}>
-            Selected habits will appear on their scheduled days. Tap ✓ HQ on a roster card to remove them.
+            Selected habits will appear on their scheduled days. Tap the eye on a roster card to remove them.
           </Label>
           {options.map((m) => {
             const selected = chosen.includes(m.id);
             return (
               <Button key={m.id} accessibilityRole="checkbox" accessibilityState={{ checked: selected }}
-                accessibilityLabel={m.habit + ' · ' + m.name}
+                accessibilityLabel={appearance.names ? m.habit + ' · ' + m.name : m.habit}
                 onPress={() => choose((old) => selected ? old.filter((id) => id !== m.id) : [...old, m.id])}
                 style={[row, { padding: 8, borderRadius: 13, gap: 10, backgroundColor: selected ? '#17504a' : '#192941' }]}>
                 <CasePortrait member={m} size={38} />
                 <View style={{ flex: 1 }}>
                   <Label weight="bold">{m.habit}</Label>
-                  <Label size={13} color={colors.muted}>{m.name}</Label>
+                  {appearance.names && <Label size={13} color={colors.muted}>{m.name}</Label>}
                 </View>
                 <Icon name={selected ? 'check' : 'plus'} color={selected ? '#89edd0' : colors.muted} size={19} />
               </Button>
@@ -527,7 +401,7 @@ export function MissionLibrary({
   member?: Member;
   suggestion?: Plan;
 }) {
-  const { shift, planner, openMission, setPanel, missions, editPlan, roster, featured, connected } =
+  const { appearance, shift, planner, openMission, setPanel, missions, editPlan, roster, featured, connected } =
     useSession();
   const escaped = roster.find(
     (m): m is Suspect =>
@@ -583,7 +457,7 @@ export function MissionLibrary({
       : undefined;
   const pending = shift.watched.filter((m) => !shift.recorded.includes(m));
   const checkIns = [...pending, ...shift.recorded];
-  const personal = today && (planner.personal.length > 0 || !!planner.focus);
+  const personal = today && planner.personal.length > 0;
   const compactPicker = personal || checkIns.length > 0 || shift.completed.length > 0;
   const remaining = shown.filter((m) => m !== priority && m !== recoveryMission);
   return (
@@ -631,7 +505,7 @@ export function MissionLibrary({
           </Label>
         </Button>
       </View>
-      {today && (checkIns.length > 0 || open.length > 0 || shift.completed.length > 0) && (
+      {today && (personal || checkIns.length > 0 || open.length > 0 || shift.completed.length > 0) && (
         <View
           style={[row, { flexWrap: 'wrap', justifyContent: 'space-between', marginTop: 4, gap: 5 }]}
         >
@@ -643,6 +517,7 @@ export function MissionLibrary({
           </Label>
         </View>
       )}
+      {personal && <ScheduledTasks />}
       {today && featured && remaining.includes(featured) && (
         <MissionCard mission={featured} spotlight />
       )}
@@ -714,7 +589,7 @@ export function MissionLibrary({
               )}
               <QuickLog key="entry" member={m}>
                 <Button
-                  accessibilityLabel={'Open ' + m.name}
+                  accessibilityLabel={'Open ' + (appearance.names ? m.name : m.habit)}
                   style={[center, { width: 46, borderRadius: 12, overflow: 'hidden' }]}
                   onPress={() => {
                     setPanel(undefined);
@@ -755,7 +630,6 @@ export function MissionLibrary({
           ))}
         </CompletedGroup>
       )}
-      {personal && <DetectiveList />}
     </View>
   );
 }
@@ -776,6 +650,8 @@ export function MissionCard({
     roster,
     busy,
     startMission,
+    appearance,
+    planner,
     featured,
     openMission,
     offsets,
@@ -798,6 +674,7 @@ export function MissionCard({
   const [rating, rate] = useState<MissionResult>();
   const [note, write] = useState('');
   const [difficulty, score] = useState<number>();
+  const focus = planner.focus && m.id === 'focus:' + planner.focus.id ? planner.focus : undefined;
   const plan = m.local?.plan;
   const members = roster
     .filter((person) => linked(m, person.id))
@@ -819,55 +696,30 @@ export function MissionCard({
   const checked = checks[m.id] ?? [];
   const [editingSteps, editSteps] = useState(false);
   const parts = m.title.split(/(?<=[.!?])\s+|\n/).filter(Boolean);
-  const steps = workingSteps[m.id] ?? details?.steps ?? (parts.length > 1 ? parts : []);
+  const steps = focus ? [] : workingSteps[m.id] ?? details?.steps ?? (parts.length > 1 ? parts : []);
   // Check state and edits use original indices, even when two steps have identical text.
   const stepIds = steps.map((_, i) => i);
   const doneIds = stepIds.filter((i) => checked.includes(i));
   function renderStep(i: number) {
-    const step = steps[i];
     const done = checked.includes(i);
     return (
-      <Button
-        key={i}
-        disabled={!m.startedAt || paused}
-        accessibilityRole="checkbox"
-        aria-checked={done}
-        accessibilityLabel={step}
-        style={[row, { borderTopWidth: 1, borderColor: colors.line, paddingVertical: 6 }]}
+      <ChecklistStep key={i} step={steps[i]} done={done} disabled={!m.startedAt || paused}
         onPress={() => {
           cue(done ? 'tick' : 'watch');
-          setChecks((old) => ({
-            ...old,
-            [m.id]: done ? checked.filter((n) => n !== i) : [...checked, i],
-          }));
-        }}
-      >
-        <View
-          style={[
-            center,
-            {
-              width: 23,
-              height: 23,
-              borderRadius: 7,
-              borderWidth: 2,
-              borderColor: done ? '#73e1c3' : colors.muted,
-              backgroundColor: done ? '#73e1c3' : 'transparent',
-            },
-          ]}
-        >
-          {done && <Icon name="check" color={colors.ink} size={16} />}
-        </View>
-        <Label
-          size={15}
-          style={{ flex: 1, color: done ? colors.muted : colors.paper, textDecorationLine: done ? 'line-through' : 'none' }}
-        >
-          {step}
-        </Label>
-      </Button>
+          setChecks(old => ({ ...old, [m.id]: done ? checked.filter(n => n !== i) : [...checked, i] }));
+        }} />
     );
   }
   const blocked = !!busy || !!uncertain;
   const clash = !!m.minutes && !!running && running.id !== m.id;
+  function toggleTimer(mission: Mission, action: 'pause' | 'resume') {
+    if (mission.id.startsWith('focus:')) {
+      if (!planner.focus || (action === 'resume' && clash)) return;
+      planner.setFocus(changeFocus(planner.focus, action));
+      cue(action === 'pause' ? 'pause' : 'start');
+    } else if (mission.local) changeLocal(mission, { action });
+    else void controlMission(mission.id, action);
+  }
   function copy() {
     editPlan({ ...replayPlan(m, roster, steps), steps });
   }
@@ -895,7 +747,8 @@ export function MissionCard({
               : !available(m)
                 ? { color: '#cfb1ff', icon: 'calendar' as const }
                 : { color: colors.blue, icon: 'target' as const };
-  const status = !m.active
+  const reviewing = !!focus && (expired || focus.status === 'review');
+  const status = reviewing ? 'Review time' : !m.active
     ? m.cancelled || m.local?.cancelled
       ? 'Cancelled'
       : m.result
@@ -1013,7 +866,7 @@ export function MissionCard({
             </View>
           )}
           <Label size={14} weight="bold" color={colors.paper} numberOfLines={2} style={{ flex: 1 }}>
-            {title || members[0]?.name || 'Personal mission'}
+            {focus ? 'Focus timer' : title || (appearance.names ? members[0]?.name : members[0]?.habit) || 'Personal mission'}
           </Label>
           <View
             style={[
@@ -1028,7 +881,7 @@ export function MissionCard({
             ]}
           >
             <Label size={14} weight="heavy" color={colors.ink}>
-              {expired ? 'Review mission' : paused ? 'Open mission' : 'Continue'}
+              {reviewing ? 'Save time' : expired ? 'Review mission' : paused ? 'Open mission' : 'Continue'}
             </Label>
             <Icon name="right" size={15} color={colors.ink} />
           </View>
@@ -1121,7 +974,7 @@ export function MissionCard({
             : status.toUpperCase()}
         </Label>
         <Label size={13} color={colors.muted}>
-          {plan
+          {focus ? 'Focus timer' : plan
             ? 'Session'
             : connected
               ? m.plan && !m.memberId
@@ -1160,7 +1013,7 @@ export function MissionCard({
           {members.map((person) => (
             <Button
               key={person.id}
-              accessibilityLabel={person.name}
+              accessibilityLabel={appearance.names ? person.name : person.habit}
               disabled={!showMember}
               style={[row, { gap: 5, maxWidth: '100%' }]}
               onPress={() => {
@@ -1171,13 +1024,14 @@ export function MissionCard({
               <CasePortrait member={person} size={members.length === 1 ? 52 : 44} />
               <Label size={16} weight="bold" style={{ flexShrink: 1 }}>
                 {members.length > 1 && person.id === m.memberId ? '★ ' : ''}
-                {person.name}
+                {appearance.names ? person.name : person.habit}
               </Label>
             </Button>
           ))}
         </View>
       )}
-      {m.active && phase === 'run' && !editingSteps && !!m.minutes && !!m.startedAt && (
+      {reviewing && focus && <FocusReview focus={focus} />}
+      {!reviewing && m.active && phase === 'run' && !editingSteps && !!m.minutes && !!m.startedAt && (
         <Timer
           fullscreen={fullscreen}
           key={m.startedAt}
@@ -1205,11 +1059,7 @@ export function MissionCard({
             title="Pause current timer"
             icon="pause"
             disabled={blocked}
-            onPress={() =>
-              running.local
-                ? changeLocal(running, { action: 'pause' })
-                : controlMission(running.id, 'pause')
-            }
+            onPress={() => toggleTimer(running, 'pause')}
           />
           {caseFailure?.id === running.id && (
             <Label accessibilityRole="alert">{caseFailure.text}</Label>
@@ -1221,7 +1071,7 @@ export function MissionCard({
           Finish this plan here. Filing a report won’t complete it.
         </Label>
       )}
-      {m.active && phase === 'run' && !editingSteps && (!clash || (m.startedAt && !paused)) && (
+      {!reviewing && m.active && phase === 'run' && !editingSteps && (!clash || (m.startedAt && !paused)) && (
         <View style={row}>
           {!m.startedAt ? (
             <View style={{ flex: 1 }}>
@@ -1250,11 +1100,7 @@ export function MissionCard({
                     },
                   ]}
                   disabled={blocked}
-                  onPress={() =>
-                    !plan
-                      ? controlMission(m.id, paused ? 'resume' : 'pause')
-                      : changeLocal(m, { action: paused ? 'resume' : 'pause' })
-                  }
+                  onPress={() => toggleTimer(m, paused ? 'resume' : 'pause')}
                 >
                   <Icon
                     name={paused ? 'play' : 'pause'}
@@ -1266,7 +1112,7 @@ export function MissionCard({
                   </Label>
                 </Button>
               )}
-              {!paused && (
+              {(!paused || focus) && (
                 <Button
                   style={[
                     row,
@@ -1275,7 +1121,7 @@ export function MissionCard({
                   ]}
                   disabled={blocked}
                   onPress={() =>
-                    details && !details.people.length
+                    focus ? planner.setFocus(changeFocus(focus, 'finish')) : details && !details.people.length
                       ? plan
                         ? changeLocal(m, { action: 'finish' })
                         : controlMission(m.id, 'skip')
@@ -1292,7 +1138,7 @@ export function MissionCard({
           )}
         </View>
       )}
-      {m.active &&
+      {!focus && m.active &&
         phase === 'run' &&
         !!m.startedAt &&
         (editingSteps ? (
@@ -1356,7 +1202,25 @@ export function MissionCard({
             )}
           </>
         )}
-      {editingSteps ? null : !m.active ? (
+      {focus ? (
+        <>
+          <Action title="Discard" onPress={() => setPhase('cancel')} />
+          {phase === 'cancel' && (
+            <ConfirmDialog
+              title="Discard this session?"
+              detail="No minutes will be added."
+              action="Discard"
+              cancel="Keep session"
+              icon="close"
+              onCancel={() => setPhase('run')}
+              onConfirm={() => {
+                planner.setFocus(undefined);
+                setPanel(undefined);
+              }}
+            />
+          )}
+        </>
+      ) : editingSteps ? null : !m.active ? (
         <>
           {!!m.local?.note && <Label>{m.local.note}</Label>}
           {!!m.local?.difficulty && <Label>Difficulty {m.local.difficulty}/5</Label>}
@@ -1376,7 +1240,7 @@ export function MissionCard({
               {connected && m.plan && (
                 <Label size={14} color={colors.muted}>
                   {primary
-                    ? 'Only ' + primary.name + ' can earn credit for “It worked”.'
+                    ? 'Only ' + (appearance.names ? primary.name : primary.habit) + ' can earn credit for “It worked”.'
                     : m.memberId
                       ? 'Only the primary character can earn credit.'
                       : 'Personal plan · No character credit'}

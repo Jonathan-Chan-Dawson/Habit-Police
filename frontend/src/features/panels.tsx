@@ -324,10 +324,10 @@ export function Panels() {
                     </View>
                     <Icon name="right" size={18} color={colors.ink} />
                   </Button>
-                  <Label size={14} color={colors.muted} weight="bold">Display mode</Label>
+                  <Label size={14} color={colors.muted} weight="bold">Appearance</Label>
                   <View style={[row, { gap: 4, backgroundColor: colors.ink, borderRadius: 15, padding: 4 }]}>
-                    {(['Detective', 'Minimal', 'Coach'] as const).map((mode) => {
-                      const selected = preferences.viewMode === mode;
+                    {(['Detective', 'Minimal'] as const).map((mode) => {
+                      const selected = mode === 'Minimal' ? preferences.viewMode !== 'Detective' : preferences.viewMode === mode;
                       return (
                         <Button key={mode} accessibilityState={{ selected }}
                           onPress={() => changeView(mode)}
@@ -338,7 +338,7 @@ export function Panels() {
                     })}
                   </View>
                   <Label size={13} color={colors.muted} style={{ marginBottom: 10 }}>
-                    Minimal quiets the scenes and sound. Coach adds a daily tip. Your shift stays the same.
+                    Minimal puts habit names first. Customize it in Settings.
                   </Label>
                   {planner.preferenceError && (
                     <Label color="#ffab92">Couldn’t save the mode on this device.</Label>

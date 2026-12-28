@@ -1,12 +1,14 @@
 import { z } from 'zod';
-import { journalSchema } from '../features/daily/model.ts';
-import { routinesSchema } from '../features/daily/routines.ts';
-import { focusSchema } from '../features/daily/focus.ts';
+import { journalSchema } from '../features/agenda/model.ts';
+import { routinesSchema } from '../features/agenda/routines.ts';
+import { focusSchema } from '../features/agenda/focus.ts';
 
 const fields = z.object({
   journal: journalSchema.optional(),
   routines: routinesSchema.default({}),
   focus: focusSchema.optional(),
+  // Habits follow a local clock. Mission reminders represent a single instant.
+  reminderTimes: z.record(z.string(), z.union([z.iso.time({ precision: -1 }), z.iso.datetime()])).default({}),
   pins: z.array(z.string()).default([]),
   weekdays: z.record(z.string(), z.array(z.number().int().min(0).max(6))).default({}),
   notes: z.record(z.string(), z.object({
@@ -40,7 +42,10 @@ export function personalOnly({ routines, journal, focus }: Workspace): Workspace
     if (own.length) entries[day] = Object.fromEntries(own);
   }
   return {
-    routines, focus, journal: {
+    routines,
+    focus: focus && Object.hasOwn(routines, focus.id) ? focus : undefined,
+    reminderTimes: {},
+    journal: {
       entries, goals: {}, light: journal?.light ?? '',
       ...(journal?.stretchDay && { stretchDay: journal.stretchDay }),
     },

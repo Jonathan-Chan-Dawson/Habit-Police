@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { coachHint } from '../src/features/daily/coaching.ts';
-import { basic, journalSchema } from '../src/features/daily/model.ts';
-import { routinesOn } from '../src/features/daily/routines.ts';
+import { coachHint } from '../src/features/agenda/coaching.ts';
+import { basic, journalSchema } from '../src/features/agenda/model.ts';
+import { routinesOn } from '../src/features/agenda/routines.ts';
 
 const today = '2027-01-04';
 const pages = { ...basic, target: 10, minimum: 3, stretch: 15, unit: 'Pages' };

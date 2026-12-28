@@ -1,4 +1,4 @@
-import { DailyOptions } from './daily-options';
+import { DailyOptions, MinimalOptions } from './daily-options';
 import { SeasonScene, themes } from '@/components/art/season-scene';
 import { currentSeason, seasons } from '@/services/preferences';
 import { Slider } from '@expo/ui/community/slider';
@@ -252,7 +252,7 @@ export function SoundControls() {
         <View style={{ flex: 1, gap: 3 }}>
           <Label weight="bold">Mission timer alarm</Label>
           <Label size={13} color={colors.muted}>
-            {preferences.effects
+            {preferences.effects && preferences.viewMode === 'Detective'
               ? 'Repeats until you stop it. Keep the app open to hear it.'
               : 'Sound effects are muted. The timer alert will be silent.'}
           </Label>
@@ -412,6 +412,7 @@ export function Settings() {
         </View>
       </View>
       <View style={card}>
+        <MinimalOptions />
         <DailyOptions />
         <View style={row}>
           <Label style={{ flex: 1 }}>HQ visitors</Label>

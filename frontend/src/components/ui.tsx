@@ -182,6 +182,7 @@ export function Screen({
   title,
   area = 'hq',
   back = false,
+  onBack,
   scrollRef,
   offline,
   backdrop,
@@ -192,6 +193,7 @@ export function Screen({
   title: string;
   area?: Area;
   back?: boolean;
+  onBack?: () => void;
   backdrop?: ReactNode;
   offline?: ReactNode;
   // Stays in place below the scrolling content.
@@ -200,7 +202,7 @@ export function Screen({
   children: ReactNode;
 } & ScrollViewProps) {
   const { fromHistory } = useLocalSearchParams();
-  const { missionCount, setPanel, playtest, testDays, error, data, reload, motion, cue, preferences } =
+  const { missionCount, setPanel, playtest, testDays, error, data, reload, motion, cue, preferences, appearance } =
     useSession();
   const { width, fontScale } = useWindowDimensions();
   // Static web previews have no viewport yet. Keep the loading header identical on first paint.
@@ -213,9 +215,9 @@ export function Screen({
   return (
     <SafeAreaView
       edges={back ? ['top', 'bottom', 'left', 'right'] : ['top', 'left', 'right']}
-      style={{ flex: 1, backgroundColor: theme.bg }}
+      style={{ flex: 1, backgroundColor: appearance.minimal ? appearance.background : theme.bg }}
     >
-      {!error && !!data && preferences.viewMode === 'Detective' && (backdrop ?? (
+      {!error && !!data && appearance.backgrounds && (backdrop ?? (
         area !== 'hq' && preferences[`${area}Background`] && <DepartmentScene area={area} profile={back} />
       ))}
       <KeyboardAvoidingView
@@ -228,6 +230,7 @@ export function Screen({
             onPress={() => {
               cue(back ? 'exit' : 'header');
               if (!back) return setPanel('Menu');
+              if (onBack) return onBack();
               if (router.canGoBack()) router.back();
               else router.replace('/');
               if (fromHistory === '1') setPanel('Case History');
@@ -249,7 +252,13 @@ export function Screen({
             </Button>
           )}
           <Label
-            accessibilityRole="header"
+            accessibilityRole={title === 'Habit Police' ? 'button' : 'header'}
+            accessibilityLabel={title === 'Habit Police' ? 'Habit Police, return to HQ' : title}
+            onPress={title === 'Habit Police' ? () => {
+              setPanel(undefined);
+              if (back) router.dismissTo('/');
+              else scrollRef && 'current' in scrollRef && scrollRef.current?.scrollTo({ y: 0 });
+            } : undefined}
             size={22}
             weight="heavy"
             style={{

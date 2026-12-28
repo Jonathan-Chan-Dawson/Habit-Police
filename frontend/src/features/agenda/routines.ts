@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { dateKey, goalSchema, weekCount, type Journal } from './model.ts';
+import { dateKey, goalSchema, record, weekCount, type Journal } from './model.ts';
 
 export const blocks = ['Morning', 'Afternoon', 'Evening', 'Anytime'] as const;
 
@@ -15,6 +15,7 @@ export const routineSchema = z
     start: daySchema,
     days: z.array(z.int().min(0).max(6)).refine((days) => new Set(days).size === days.length),
     once: z.boolean(),
+    steps: z.array(z.string().trim().min(1).max(400)).max(40).optional(),
     goal: goalSchema,
     archived: z.boolean().optional(),
     reminder: z.boolean().optional(),
@@ -34,6 +35,24 @@ export const routinesSchema = z.record(idSchema, z.array(routineSchema).min(1)).
     history.every((item, i) => item.id === id && (!i || effective(history[i - 1]) < effective(item))),
   ),
 );
+
+// Reconcile only today's checks. Earlier dates still use the original routine.
+export function reconcileSteps(journal: Journal, day: string, previous: Routine | undefined, item: Routine) {
+  const entry = journal.entries[day]?.[item.id];
+  const before = previous?.steps;
+  if (!entry || entry.note || !before?.length || item.archived) return journal;
+  const after = item.steps ?? [];
+  if (before.length === after.length && before.every((text, i) => text === after[i])) return journal;
+  const indices = before.map((_, i) => i);
+  const checked = after.flatMap((text, i) => {
+    const match = indices.findIndex(index => before[index] === text);
+    if (match === -1) return [];
+    const [index] = indices.splice(match, 1);
+    return (entry.checked?.includes(index) ?? !!entry.amount) ? [i] : [];
+  });
+  const amount = after.length ? Number(checked.length === after.length) : entry.amount;
+  return record(journal, day, item.id, { ...entry, checked: after.length ? checked : undefined, amount });
+}
 
 export function saveRoutine(routines: Routines, item: Routine, effectiveDay: string): Routines {
   const next = routineSchema.parse({ ...item, effective: effectiveDay });

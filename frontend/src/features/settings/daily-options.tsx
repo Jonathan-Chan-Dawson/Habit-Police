@@ -1,14 +1,50 @@
 import { Switch, View } from 'react-native';
-import { Label, row } from '@/components/ui';
+import { Button, Label, center, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
 import { useSession } from '../session';
 
 const options = [
-  ['showShift', 'Quick logging at HQ', 'Show the week and your checklist when you open HQ.'],
+  ['showShift', 'Quick logging at HQ', 'Show up to two pinned habits below Bean.'],
   ['sunday', 'Start weeks on Sunday', 'Off uses Monday for weekly goals and the calendar.'],
-  ['moodTray', 'Keep mood choices open', 'Show the mood picker above your report.'],
+  ['moodExpanded', 'Open mood choices', 'Expand the optional mood row in reports and replies.'],
+  ['coaching', 'Proactive coaching', 'Show one suggestion from Bean in Calendar.'],
   ['tapGame', 'Bean’s tap game', 'Turn off to open chat with one tap on Bean.'],
 ] as const;
+
+export function MinimalOptions() {
+  const { preferences, prefer, appearance } = useSession();
+  if (!appearance.minimal) return null;
+  return (
+    <>
+      <Label weight="heavy" color={colors.blue}>Minimal appearance</Label>
+      <View style={[row, { gap: 5 }]}>
+        {(['Midnight', 'Forest', 'Charcoal'] as const).map((name) => {
+          const selected = (preferences.minimalColor ?? 'Midnight') === name;
+          return (
+            <Button key={name} onPress={() => prefer({ minimalColor: name })}
+              accessibilityState={{ selected }}
+              style={[center, { flex: 1, borderRadius: 12, borderWidth: 1,
+                borderColor: selected ? colors.gold : colors.line,
+                backgroundColor: name === 'Forest' ? '#102c29' : name === 'Charcoal' ? '#202126' : '#151f31' }]}>
+              <Label size={13} weight="bold" color={selected ? colors.gold : colors.paper}>{name}</Label>
+            </Button>
+          );
+        })}
+      </View>
+      {([
+        ['minimalPortraits', 'Show character art'],
+        ['minimalNames', 'Show character names'],
+        ['minimalXP', 'Show XP and levels'],
+        ['minimalBackgrounds', 'Allow illustrated backgrounds'],
+      ] as const).map(([key, title]) => (
+        <View key={key} style={[row, { minHeight: 44 }]}>
+          <Label style={{ flex: 1 }}>{title}</Label>
+          <Switch accessibilityLabel={title} value={!!preferences[key]} onValueChange={value => prefer({ [key]: value })} />
+        </View>
+      ))}
+    </>
+  );
+}
 
 export function DailyOptions() {
   const { preferences, prefer } = useSession();
@@ -27,7 +63,7 @@ export function DailyOptions() {
           </View>
           <Switch
             accessibilityLabel={title}
-            value={preferences[key]}
+            value={preferences[key] ?? (key === 'coaching' && preferences.viewMode === 'Coach')}
             onValueChange={(value) => prefer({ [key]: value })}
           />
         </View>

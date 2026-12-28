@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { basic, journalSchema, record } from '../src/features/daily/model.ts';
+import { basic, journalSchema, record } from '../src/features/agenda/model.ts';
 import {
   activeRoutines,
   firstScheduled,
@@ -9,7 +9,7 @@ import {
   routinesOn,
   routinesSchema,
   saveRoutine,
-} from '../src/features/daily/routines.ts';
+} from '../src/features/agenda/routines.ts';
 
 const monday = '2026-12-28';
 const empty = journalSchema.parse({});

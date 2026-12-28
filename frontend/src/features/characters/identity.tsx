@@ -1,11 +1,11 @@
-import { Icon } from '@/components/art/symbols';
+import { Icon, Insignia } from '@/components/art/symbols';
 import { linked } from '@/services/attempt';
 import { useMemberPortrait } from '../jail/mission-state';
 import { Image, View } from 'react-native';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { Portrait } from '@/components/art/portrait';
 import { Label, row } from '@/components/ui';
-import { colors } from '@/constants/precinct';
+import { colors, palette } from '@/constants/precinct';
 import type { Member, Portrait as Face } from '@/services/precinct';
 import { useSession } from '../session';
 
@@ -51,9 +51,10 @@ export function usePhase(member: Member) {
 // Portrait corners are reserved for custody seals. Habit art belongs beside the activity.
 export function CasePortrait({ member, size }: { member: Member; size: number }) {
   const phase = usePhase(member);
-  const { connected } = useSession();
+  const { connected, appearance } = useSession();
   const portrait = useMemberPortrait(member, connected) ?? member.portrait;
-  return <CharacterPhoto portrait={portrait} phase={phase} name={member.name} size={size} />;
+  if (!appearance.portraits) return <Insignia kind={member.kind} size={Math.min(size, 24)} />;
+  return <CharacterPhoto portrait={portrait} phase={phase} name={appearance.names ? member.name : member.habit} size={size} />;
 }
 
 export function CharacterPhoto({
@@ -167,7 +168,24 @@ export function Identity({
   embedded?: boolean;
 }) {
   const phase = usePhase(member);
+  const { appearance } = useSession();
   const red = phase === 'Jailbreak';
+  if (appearance.minimal) {
+    return (
+      <View style={[row, { padding: 14, backgroundColor: palette[member.kind].panel, borderRadius: embedded ? 0 : 16 }]}>
+        {appearance.portraits && <CasePortrait member={member} size={56} />}
+        <View style={{ flex: 1, gap: 4 }}>
+          <Label weight="heavy" size={21}>{member.habit}</Label>
+          {appearance.names && <Label size={14} color={colors.muted}>{member.name}</Label>}
+          {!!phase && <Label size={14} weight="bold" color={red ? '#ff9aaa' : colors.gold}>
+            {phase === 'Testing' ? 'Testing a strategy' : phase}
+            {member.kind === 'jail' && !!member.cleanDays &&
+              ' · ' + member.cleanDays + (member.cleanDays === 1 ? ' mission credit' : ' mission credits')}
+          </Label>}
+        </View>
+      </View>
+    );
+  }
   const secure = phase === 'Closed' || phase === 'Contained' || !phase;
   const color = red ? '#ac3127' : secure ? '#236449' : '#8b4609';
   const size = compact ? 74 : 108;

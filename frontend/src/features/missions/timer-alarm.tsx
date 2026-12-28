@@ -6,8 +6,8 @@ import { colors } from '@/constants/precinct';
 import { useSession } from '../session';
 
 export function TimerAlarm() {
-  const { alarmTitle, setAlarmTitle, cue, stopAlarmSound, preferences } = useSession();
-  const audible = preferences.timerAlarm && preferences.effects > 0;
+  const { alarmTitle, setAlarmTitle, cue, stopAlarmSound, preferences, appearance } = useSession();
+  const audible = !appearance.minimal && preferences.timerAlarm && preferences.effects > 0;
   useEffect(() => {
     if (!alarmTitle || !audible) return;
     cue('alarm');
@@ -44,7 +44,7 @@ export function TimerAlarm() {
             {alarmTitle}
           </Label>
           <Label size={14} color={colors.muted}>
-            Your mission is ready to review.
+            Review your session when you’re ready.
           </Label>
           <Button
             silent

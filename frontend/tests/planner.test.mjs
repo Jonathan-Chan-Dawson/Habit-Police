@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { activity, agendaFor, completed, schedule } from '../src/features/daily/agenda.ts';
-import { startFocus } from '../src/features/daily/focus.ts';
-import { basic, changePace, journalSchema, nextStep, paceFor, suggestedGoal, unitName } from '../src/features/daily/model.ts';
+import { reconcileSteps } from '../src/features/agenda/routines.ts';
+import { activity, agendaFor, assignmentsOn, completed, dayStats, schedule } from '../src/features/agenda/schedule.ts';
+import { startFocus } from '../src/features/agenda/focus.ts';
+import { basic, changePace, journalSchema, nextStep, paceFor, record, suggestedGoal, unitName } from '../src/features/agenda/model.ts';
 import { orderedStorage, personalOnly, workspace, WorkspaceConflict } from '../src/services/workspace.ts';
 
 const monday = '2026-12-28';
@@ -69,7 +70,7 @@ test('old mission workspaces open unchanged with no routines or active focus', (
     journal: { ...empty, entries: { [monday]: { walk: checked } } },
   };
   const restored = workspace.parse(JSON.parse(JSON.stringify(legacy)));
-  assert.deepEqual(restored, { ...legacy, routines: {} });
+  assert.deepEqual(restored, { ...legacy, routines: {}, reminderTimes: {} });
   assert.equal(restored.focus, undefined);
   assert.deepEqual(workspace.parse({ checks: {}, offsets: {} }).pins, []);
   assert.equal(workspace.safeParse({ ...legacy, checks: { plan: [-1] } }).success, false);
@@ -86,13 +87,13 @@ test('demo reload keeps personal routines, journal snapshots and focus, clearing
     },
   };
   const full = workspace.parse({
-    journal, focus, routines: { read: [read] },
+    journal, focus, routines: { read: [read] }, reminderTimes: { 'habit:walk': '08:00' },
     pins: ['walk'], weekdays: { walk: [1] }, notes: { scroll: { day: wednesday, value: 'Close call' } },
     steps: { plan: ['Step'] }, checks: { plan: [0] }, offsets: { plan: 60 },
   });
   const restored = workspace.parse(JSON.parse(JSON.stringify(personalOnly(full))));
   assert.deepEqual(restored, {
-    routines: { read: [read] }, focus,
+    routines: { read: [read] }, focus, reminderTimes: {},
     journal: {
       goals: {}, light: tuesday,
       entries: { [monday]: { read: { goal: pages, amount: 4 } }, [tuesday]: { read: note('Rest') } },
@@ -100,6 +101,7 @@ test('demo reload keeps personal routines, journal snapshots and focus, clearing
     pins: [], weekdays: {}, notes: {}, steps: {}, checks: {}, offsets: {},
   });
   assert.deepEqual(full.journal, journal);
+  assert.equal(personalOnly({ ...full, focus: { ...focus, id: 'walk' } }).focus, undefined);
   assert.deepEqual(personalOnly(workspace.parse({ checks: {}, offsets: {} })).journal, empty);
 });
 
@@ -254,4 +256,33 @@ test('weekly game pins hide after quota and reappear on the chosen week boundary
   assert.deepEqual(agenda('2027-01-03', { journal }), []);
   assert.deepEqual(ids(agenda('2027-01-03', { journal, sunday: true })), ['walk']);
   assert.deepEqual(ids(agenda('2027-01-04', { journal })), ['walk']);
+});
+
+test('Calendar places each mission once and skips focus proxies and cancelled attempts', () => {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const due = (id, day) => ({ id, active: true, plan: { when: day + ' 12:00', zone } });
+  const missions = [
+    due('late', monday), due('next', wednesday), { id: 'open', active: true },
+    { id: 'ran', active: false, finishedOn: monday },
+    { id: 'focus:read', active: true }, { id: 'cancelled', active: false, finishedOn: monday, cancelled: true },
+  ];
+  const list = date => assignmentsOn(missions, date, tuesday);
+  assert.deepEqual(list(monday).map(m => m.id), ['ran']);
+  assert.deepEqual(list(tuesday).map(m => m.id), ['late', 'open']);
+  assert.deepEqual(list(wednesday).map(m => m.id), ['next']);
+  assert.deepEqual(dayStats([], list(monday)), { done: 1, rest: 0, started: 0, total: 1 });
+});
+
+test('partial checklists survive reload, follow reordered steps and reset each day', () => {
+  const item = { ...read, goal: basic, steps: ['Pack', 'Walk', 'Pack'] };
+  const journal = record(empty, monday, item.id, { goal: basic, amount: 0, checked: [1, 2] });
+  const saved = workspace.parse(JSON.parse(JSON.stringify({ journal, routines: { read: [item] }, checks: {}, offsets: {} })));
+  const next = { ...item, steps: ['Pack', 'Pack', 'Walk'] };
+  const edited = reconcileSteps(saved.journal, monday, item, next);
+  assert.deepEqual(edited.entries[monday].read.checked, [1, 2]);
+  const plan = { routines: { read: [next] }, journal: edited, pins: [] };
+  assert.equal(activity(agenda(monday, plan)).started, 1);
+  assert.equal(agenda(tuesday, plan)[0].entry, undefined);
+  const reduced = reconcileSteps(edited, monday, next, { ...item, steps: ['Walk'] });
+  assert.equal(reduced.entries[monday].read.amount, 1);
 });

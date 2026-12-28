@@ -3,11 +3,12 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSession } from '../session';
-import { type AgendaRow, completed, schedule } from './agenda';
+import { type AgendaRow, completed, schedule } from './schedule';
 import { type Routine } from './routines';
 import { maxAmount, nextStep, suggestedGoal, tier, unitName, weekCount } from './model';
-import { accent, ink, line, muted, soft, surface } from './minimal-theme';
-import { startFocus } from './focus';
+import { accent, ink, line, muted, soft, surface } from './theme';
+import { ChecklistStep } from '../missions/checklist-step';
+import { focusMission, startFocus } from './focus';
 
 export function SmallAction({ label, action, name, primary = false }: {
   label: string; action: () => void; name?: string; primary?: boolean;
@@ -20,15 +21,14 @@ export function SmallAction({ label, action, name, primary = false }: {
   );
 }
 
-export function RoutineRow({ row, date, edit, log, showFocus }: {
+export function RoutineRow({ row, date, edit, log }: {
   row: AgendaRow;
   date: string;
   edit: (item: Routine) => void;
-  log: (row: AgendaRow, amount: number, rest?: boolean) => void;
-  showFocus: () => void;
+  log: (row: AgendaRow, amount: number, rest?: boolean, checked?: number[]) => void;
 }) {
   const { item, entry, member, filed } = row;
-  const { shift, planner, preferences, connected } = useSession();
+  const { shift, appearance, preferences, connected } = useSession();
   const { id, goal, title } = item;
   const { unit, target, weekly } = goal;
   const amount = entry?.amount ?? 0;
@@ -45,7 +45,10 @@ export function RoutineRow({ row, date, edit, log, showFocus }: {
   const pace = today ? shift.pace : 'Regular';
   const aim = suggestedGoal(goal, pace);
   const next = nextStep(goal, amount, pace);
+  const steps = item.steps ?? [];
+  const checked = entry?.checked ?? (done ? steps.map((_, i) => i) : []);
   const info = [
+    !!steps.length && checked.length + '/' + steps.length + ' steps',
     item.time && (item.reminder ? 'Reminder ' + item.time : item.time),
     item.once && 'One time',
     !habit && (filed ? 'Incident filed' : entry?.note ?? 'Check in'),
@@ -65,11 +68,11 @@ export function RoutineRow({ row, date, edit, log, showFocus }: {
     expand(!open);
   }
   function record(n: number, asRest = false) {
-    log(row, n, asRest);
+    log(row, n, asRest, n && binary && steps.length ? steps.map((_, i) => i) : undefined);
     expand(false);
   }
   const valid = /^\d{1,5}$/.test(value);
-  const check = binary && canLog && !rest;
+  const check = binary && canLog && !rest && !steps.length;
   return (
     <View style={s.wrap}>
       <View style={s.line}>
@@ -105,6 +108,13 @@ export function RoutineRow({ row, date, edit, log, showFocus }: {
       </View>
       {open && (
         <View style={s.details}>
+          {steps.map((step, i) => (
+            <ChecklistStep key={i} step={step} done={checked.includes(i)} disabled={future || rest}
+              onPress={() => {
+                const next = checked.includes(i) ? checked.filter(n => n !== i) : [...checked, i];
+                log(row, Number(next.length === steps.length), false, next);
+              }} />
+          ))}
           {!member && <Text style={s.detail}>{schedule(item)} · {item.block}</Text>}
           {member && !connected && <Text style={s.detail}>This demo habit resets on reload.</Text>}
           {habit && filed && <Text style={s.detail}>Journal edits leave your filed practice unchanged.</Text>}
@@ -135,24 +145,33 @@ export function RoutineRow({ row, date, edit, log, showFocus }: {
               <SmallAction label={item.once ? 'Edit task' : 'Edit routine'} action={() => edit(item)} />
             )}
           </View>
-          {member && <SmallAction label={'Open ' + member.name} action={() => router.push({ pathname: '/character', params: { id: member.id } })} />}
+          {member && <SmallAction label={'Open ' + (appearance.names ? member.name : member.habit)} action={() => router.push({ pathname: '/character', params: { id: member.id } })} />}
         </View>
       )}
-      {!member && today && unit === 'Minutes' && !rest && !planner.focus && !item.archived && item.start <= date && amount < maxAmount && (
-        <View style={s.focus}>
-          <SmallAction label={'Focus · ' + nextSession() + ' min'} name={'Start focus for ' + title}
-            action={() => {
-              planner.setFocus(startFocus(id, title, date, nextSession()));
-              showFocus();
-            }} />
-        </View>
-      )}
+      {!member && today && unit === 'Minutes' && <FocusButton row={row} />}
     </View>
   );
+}
 
-  function nextSession() {
-    return Math.min(maxAmount - amount, amount < aim ? aim - amount : aim);
-  }
+export function FocusButton({ row: { item, entry } }: { row: AgendaRow }) {
+  const { shift, planner, running, openMission } = useSession();
+  const amount = entry?.amount ?? 0;
+  if (entry?.note === 'Rest' || item.archived || amount >= maxAmount) return null;
+  const aim = suggestedGoal(item.goal, shift.pace);
+  const minutes = Math.min(9999, maxAmount - amount, amount < aim ? aim - amount : aim);
+  const existing = running ?? (planner.focus && focusMission(planner.focus));
+  return (
+    <View style={s.focus}>
+      <SmallAction label={existing ? 'View timer' : 'Focus · ' + minutes + ' min'}
+        name={existing ? 'View timer for ' + existing.title : 'Start focus for ' + item.title}
+        action={() => {
+          if (existing) return openMission(existing.id);
+          const focus = startFocus(item.id, item.title, shift.day, minutes);
+          planner.setFocus(focus);
+          openMission(focusMission(focus).id);
+        }} />
+    </View>
+  );
 }
 
 const s = StyleSheet.create({

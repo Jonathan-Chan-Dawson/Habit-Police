@@ -11,7 +11,7 @@ import {
   summary,
   tier,
   weekCount,
-} from '../src/features/daily/model.ts';
+} from '../src/features/agenda/model.ts';
 
 const goal = { ...basic, unit: 'Minutes', minimum: 2, target: 10, stretch: 20, weekly: 3 };
 const day = '2026-12-28';

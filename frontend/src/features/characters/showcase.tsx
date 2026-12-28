@@ -128,7 +128,8 @@ const responses: Record<string, string> = {
 };
 function Encounter({ m, close }: { m: Member; close: () => void }) {
   const { width, height } = useWindowDimensions();
-  const { motion, cue, shift } = useSession();
+  const { motion, cue, shift, appearance } = useSession();
+  const label = appearance.names ? m.name : m.habit;
   const [line, react] = useState(0);
   const phase = usePhase(m);
   const scale = useRevealScale(motion);
@@ -157,7 +158,7 @@ function Encounter({ m, close }: { m: Member; close: () => void }) {
     <View style={{ alignItems: 'center', gap: 12 }}>
       <Animated.View style={{ transform: [{ scale }] }}>
         <Button
-          accessibilityLabel={jail ? 'Question ' + m.name : 'Salute ' + m.name}
+          accessibilityLabel={jail ? 'Question ' + label : 'Salute ' + label}
           onPress={() => {
             react((line + 1) % lines.length);
             cue(jail ? 'clue' : 'watch');
@@ -206,17 +207,17 @@ function Encounter({ m, close }: { m: Member; close: () => void }) {
         }}
       >
         <Label weight="heavy" size={23}>
-          {m.name}
+          {label}
         </Label>
-        <Label color={accent} weight="bold">
+        {appearance.names && <Label color={accent} weight="bold">
           {m.habit}
-        </Label>
+        </Label>}
         {jail ? (
           <Label size={14} weight="heavy" color={accent}>
             {phase === 'Testing' ? 'Testing a strategy' : phase}
             {m.cleanDays !== undefined ? ' · ' + m.cleanDays + (m.cleanDays === 1 ? ' mission credit' : ' mission credits') : ''}
           </Label>
-        ) : m.source === 'demo' ? (
+        ) : !appearance.showXP ? null : m.source === 'demo' ? (
           <DemoStats m={m} />
         ) : (
           <RankLine member={m} />
@@ -251,7 +252,7 @@ function Encounter({ m, close }: { m: Member; close: () => void }) {
             “{lines[line]}”
           </Label>
           <Label color={jail ? '#814414' : '#1e6553'} weight="bold" size={13}>
-            {jail ? 'Tap the photo to question ' + m.name : 'Tap the photo to salute ' + m.name}
+            {jail ? 'Tap the photo to question ' + label : 'Tap the photo to salute ' + label}
           </Label>
         </View>
         <QuickLog member={m} afterSave={close} />
@@ -270,6 +271,7 @@ export function ProfileHeader({
   children: ReactNode;
 }) {
   const jail = member.kind === 'jail';
+  const { appearance } = useSession();
   return (
     <View
       style={{
@@ -293,7 +295,7 @@ export function ProfileHeader({
           },
         ]}
       >
-        <Showcase member={member} />
+        {appearance.portraits && <Showcase member={member} />}
         <View style={{ flex: 1 }}>
           <AskAbout member={member} tab={tab} compact />
         </View>

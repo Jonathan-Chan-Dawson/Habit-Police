@@ -132,8 +132,9 @@ const titles = {
 
 // Report receipts already feature Bean. Standalone reveals and debriefs need their own reaction.
 export function EventBean({ event }: { event: keyof typeof titles }) {
-  const { motion, preferences } = useSession();
+  const { motion, preferences, appearance } = useSession();
   const scale = useRevealScale(motion);
+  if (appearance.minimal) return null;
   const alarm = event === 'jailbreak';
   const reaction = alarm
     ? 'startled'
@@ -195,6 +196,7 @@ export function Spotlight({
   event: keyof typeof titles;
   motion: boolean;
 }) {
+  const { appearance } = useSession();
   const scale = useRevealScale(motion);
   const alarm = event === 'jailbreak';
   const seal = alarm || event === 'contained' || event === 'closed';
@@ -216,6 +218,20 @@ export function Spotlight({
     animation.start();
     return () => animation.stop();
   }, [motion, pass, event, member.id]);
+  if (appearance.minimal) {
+    const status = event === 'rank_up' && !appearance.showXP ? 'PRACTICE LOGGED'
+      : event === 'arrival' || event === 'wanted' ? 'HABIT ADDED' : titles[event];
+    return (
+      <View accessibilityLiveRegion="polite" style={[row, { padding: 14, borderRadius: 16, backgroundColor: palette[member.kind].panel }]}>
+        {appearance.portraits && <CasePortrait member={member} size={44} />}
+        <View style={{ flex: 1, gap: 4 }}>
+          <Label size={12} color={accent} weight="heavy">{status}</Label>
+          <Label size={19} weight="heavy">{member.habit}</Label>
+          {appearance.names && <Label size={14} color={colors.muted}>{member.name}</Label>}
+        </View>
+      </View>
+    );
+  }
   const detail =
     event === 'rank_up' && member.kind === 'academy' && member.source === 'server'
       ? member.rank

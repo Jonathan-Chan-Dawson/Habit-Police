@@ -1,4 +1,6 @@
-import { ShiftBoard, type ShiftView } from '../daily/planner';
+import Svg, { Path } from 'react-native-svg';
+import { CalendarLink } from '../agenda/calendar-link';
+import { Today } from '../agenda/today';
 import { crownAt, tapStage } from './tap-levels';
 import { Spotlight } from './spotlight';
 import { HiddenClue } from './hidden-clue';
@@ -32,7 +34,7 @@ import { useSession } from '../session';
 import { dialogue, Pondering, ThinkingNotes } from './thinking';
 
 export function DepartmentPreview({ kind }: { kind: 'jail' | 'academy' }) {
-  const { data, onDuty: roster, pins, setPanel } = useSession();
+  const { data, onDuty: roster, pins, setPanel, appearance } = useSession();
   const members = roster.filter((m) => m.kind === kind);
   const color = palette[kind].accent;
   return (
@@ -60,10 +62,8 @@ export function DepartmentPreview({ kind }: { kind: 'jail' | 'academy' }) {
         >
           <CasePortrait member={m} size={46} />
           <View style={{ flex: 1 }}>
-            <Label weight="heavy">{m.name}</Label>
-            <Label size={14} color={colors.muted}>
-              {m.habit}
-            </Label>
+            <Label weight="heavy">{appearance.names ? m.name : m.habit}</Label>
+            {appearance.names && <Label size={14} color={colors.muted}>{m.habit}</Label>}
           </View>
           {pins.includes(m.id) && <Icon name="watch" size={16} color={color} />}
           <Icon name="right" size={16} color={color} />
@@ -87,15 +87,19 @@ export function DepartmentPreview({ kind }: { kind: 'jail' | 'academy' }) {
 // Keep the assignment strip when there is no room for the roster previews.
 function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean }) {
   const {
+    shift,
     running,
     featured: mission,
+    appearance,
+    planner,
     onDuty,
     reply,
     data,
     setPanel,
     openMission,
   } = useSession();
-  if (reply?.flagged || (stripOnly && !mission)) return null;
+  const narrow = useWindowDimensions().width < 365;
+  if (reply?.flagged) return null;
 
   return (
     <View style={{ gap: 8 }}>
@@ -103,7 +107,7 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
         <View style={[row, { gap: 8 }]}>
           {(['jail', 'academy'] as const).map((kind) => {
             const jail = kind === 'jail',
-              title = jail ? 'Jail' : 'Academy',
+              title = appearance.minimal ? (jail ? 'Bad Habits' : 'Good Habits') : jail ? 'Jail' : 'Academy',
               color = palette[kind].accent;
             const members = onDuty.filter((m) => m.kind === kind);
             const lead = data?.leads.some((l) => l.kind === (jail ? 'bad' : 'good'));
@@ -137,7 +141,7 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
                 accessibilityLabel={title + ' preview, ' + members.length + ', ' + status}
                 onPress={() => {
                   Keyboard.dismiss();
-                  setPanel(title);
+                  setPanel(jail ? 'Jail' : 'Academy');
                 }}
                 style={{
                   flex: 1,
@@ -152,8 +156,8 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
                 }}
               >
                 <View style={[row, { gap: 5 }]}>
-                  <Insignia kind={kind} size={25} />
-                  <Label weight="heavy" size={15} color={color}>
+                  {(!appearance.minimal || !narrow) && <Insignia kind={kind} size={appearance.minimal ? 18 : 25} />}
+                  <Label weight="heavy" size={appearance.minimal ? 14 : 15} color={color} style={{ flexShrink: 1 }}>
                     {compact && escaped ? 'Jailbreak' : title}
                   </Label>
                   <Label weight="bold" size={14}>
@@ -162,7 +166,7 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
                   <View style={{ flex: 1 }} />
                   <Icon name="down" size={13} color={color} />
                 </View>
-                {!compact && (
+                {!compact && !appearance.minimal && (
                   <View style={[row, { gap: 6 }]}>
                     <View style={{ flexDirection: 'row' }}>
                       {(escaped ? [escaped] : members.slice(0, 2)).map((m, i) => (
@@ -195,11 +199,38 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
           })}
         </View>
       )}
-      {mission && (
+      <View style={[row, { gap: 7 }]}>
+        {!mission ? (
+          <Button
+            onPress={() => {
+              Keyboard.dismiss();
+              setPanel('Missions');
+            }}
+            style={[
+              row,
+              { flex: 1, backgroundColor: '#223551', borderRadius: 16, paddingHorizontal: 12, gap: 8 },
+            ]}
+          >
+            <Icon name="target" color={colors.blue} size={18} />
+            <Label weight="heavy" size={15} style={{ flex: 1 }}>
+              Today’s Shift
+            </Label>
+            <Label style={{ flexShrink: 1 }} size={13} color={colors.blue} weight="bold">
+              {shift.due.length ||
+              shift.watched.length ||
+              shift.completed.length ||
+              planner.personal.length || shift.recorded.length
+                ? shift.summary
+                : narrow ? 'Plan' : 'Plan your day'}
+            </Label>
+            <Icon name="right" color={colors.blue} size={14} />
+          </Button>
+        ) : (
         <Button
           style={[
             row,
             {
+              flex: 1,
               borderRadius: 16,
               backgroundColor: '#223551',
               paddingHorizontal: 12,
@@ -223,7 +254,9 @@ function Briefing({ compact, stripOnly }: { compact: boolean; stripOnly: boolean
           </View>
           <Icon name="right" color={colors.blue} size={16} />
         </Button>
-      )}
+        )}
+        <CalendarLink compact />
+      </View>
     </View>
   );
 }
@@ -234,6 +267,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
   const tight = room < 185;
   const {
     motion: allowMotion,
+    appearance,
     encounters: { book, signal },
     cue,
     pending,
@@ -410,7 +444,7 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
     return humor === 'High' ? dialogue.greeting[1] : greeting;
   }
   function shortcut(chat: boolean) {
-    const color = chat ? colors.blue : palette.academy.accent;
+    const color = chat ? '#1675ED' : '#128846';
     return (
       <Button
         accessibilityLabel={
@@ -431,16 +465,20 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
         style={[
           center,
           {
-            width: small ? 46 : 56,
-            height: small ? 46 : 56,
-            borderRadius: 28,
-            backgroundColor: chat ? '#263e64' : '#1e4045',
+            width: small ? 46 : 52,
+            height: small ? 46 : 52,
+            borderRadius: 26,
+            backgroundColor: color,
             borderWidth: 1,
-            borderColor: color + 'aa',
+            borderColor: '#ffffff40',
           },
         ]}
       >
-        <Icon name={chat ? 'ask' : 'phone'} color={color} size={small ? 22 : 26} />
+        <Svg width={26} height={26} viewBox="0 0 24 24" accessible={false}>
+          <Path fill="#fff" d={chat
+            ? 'M12 2C6 2 1.5 5.8 1.5 10.8c0 2.9 1.6 5.4 4.2 7-.2 1.4-1.2 2.9-2.2 3.9 2.5-.1 4.8-.9 6.4-2.2l2.1.2c6 0 10.5-3.9 10.5-8.9S18 2 12 2Z'
+            : 'M6.5 1.9c.9-.2 1.6.2 2 1l1.8 4.2c.3.7.1 1.5-.5 2L8 10.6c1 2.1 3.3 4.5 5.5 5.5l1.5-1.9c.5-.6 1.3-.8 2-.5l4.2 1.9c.8.4 1.2 1.1 1 2l-.7 2.8c-.2.9-1.2 1.7-2.2 1.7C10 22.1 1.9 14 1.9 4.7c0-1 .7-2 1.7-2.2Z'} />
+        </Svg>
         {chat && !!thread.length && (
           <View
             style={{
@@ -486,6 +524,27 @@ function Bean({ size, room, visit: guest }: { size: number; room: number; visit?
                 ? 'Tap our visitor to hear their story.'
                 : 'Looks like we have backup!'
       : currentLine();
+  if (appearance.minimal) {
+    const badgeSize = small ? 72 : 104;
+    return (
+      <View style={[center, { width: '100%', gap: small ? 8 : 14 }]}>
+        <View style={[row, center, { gap: 28 }]}>
+          {shortcut(true)}
+          <Button accessibilityLabel="Talk to Officer Bean" onPress={() => setPanel('Bean chat')}
+            disabled={pending || !!uncertain}
+            style={[center, { width: badgeSize, height: badgeSize }, !appearance.portraits && {
+              borderRadius: badgeSize / 2, backgroundColor: '#FFCF6610', borderWidth: 1, borderColor: '#FFCF6640',
+            }]}>
+            {appearance.portraits ? <Officer size={badgeSize} motion={false} happy /> :
+              <Icon name="hq" color={colors.gold} size={small ? 44 : 64} />}
+          </Button>
+          {shortcut(false)}
+        </View>
+        <Label size={small ? 16 : 19} weight="heavy">Officer Bean</Label>
+        {pending && <ThinkingNotes checking={!!uncertain} />}
+      </View>
+    );
+  }
   if (guest?.open) {
     const duoSize =
       small || windowHeight < 660 || windowWidth < 350
@@ -723,9 +782,12 @@ function Hotline() {
 }
 export default function Headquarters() {
   const {
-    preferences,
     reload,
-    error,
+    appearance,
+    preferences,
+    shift,
+    pins,
+    featured,
     motion,
     panel,
     reply,
@@ -769,25 +831,17 @@ export default function Headquarters() {
 
   // Zoom and the keyboard both reduce the measured space. Keep the portrait on
   // the centerline and give up the nameplate before hiding the stage entirely.
-  const detective = preferences.viewMode === 'Detective';
-  const [view, setView] = useState<ShiftView>('Today');
-  const showBean = detective && (view === 'Today' || visit?.open) && (space >= 78 || available >= 400);
-  const [expanded, expand] = useState(false);
-  const showShift = preferences.showShift || expanded || !!error;
-  const board = <ShiftBoard tab={view} setTab={setView} toTop={() => scroll.current?.scrollTo({ y: 0, animated: false })} />;
+  const showBean = space >= 78 || available >= 400;
   const room = (stage || 280) / fontScale;
   const caption = room < 116 ? 0 : room < 185 ? 36 : room < 260 ? 58 : 84;
   const size = Math.max(80, Math.min(412, width * 0.94, (stage || 280) - caption * fontScale));
   return (
     <Screen
-      offline={
-        <>
-          <Button onPress={reload} style={[row, center]}>
-            <Label color={colors.gold} weight="bold">Offline · Retry connection</Label>
-          </Button>
-          {board}
-        </>
-      }
+      offline={<View style={[center, { flex: 1, gap: 14 }]}>
+        <Label weight="heavy">Connection paused</Label>
+        <CalendarLink />
+        <Button onPress={reload}><Label color={colors.blue}>Retry connection</Label></Button>
+      </View>}
       backdrop={
         preferences.desk && !focused && panel !== 'Discovery' && !visit?.open &&
         !reply?.flagged && (mood === undefined || mood >= 2) && (
@@ -819,7 +873,7 @@ export default function Headquarters() {
         paddingBottom: compact ? 6 : 10,
       }}
       onContentSizeChange={(_, h) => {
-        if (viewport && h > viewport + 2 && (focused || inset))
+        if (viewport && h > viewport + 2 && (viewport < 400 || inset))
           scroll.current?.scrollToEnd({ animated: false });
       }}
     >
@@ -876,7 +930,7 @@ export default function Headquarters() {
       ) : (
         <>
           {space >= 135 * fontScale && !visit?.open && (
-            <Briefing compact={space < 325 * fontScale} stripOnly={space < 225 * fontScale || showShift || !detective} />
+            <Briefing compact={space < 325 * fontScale} stripOnly={space < 225 * fontScale || (preferences.showShift && !!shift.watched.length)} />
           )}
           {showBean && (
             <View
@@ -891,8 +945,7 @@ export default function Headquarters() {
                 {
                   flexGrow: 1,
                   flexBasis: visit?.open ? 'auto' : 0,
-                  minHeight: visit?.open || !showShift ? 80 : 186 * fontScale,
-                  maxHeight: !visit?.open && showShift ? 226 * fontScale : undefined,
+                  minHeight: appearance.minimal ? 126 : (preferences.showShift && pins.length > 0 && !compact && !visit?.open ? 198 : 80) * fontScale,
                 },
               ]}
             >
@@ -910,15 +963,11 @@ export default function Headquarters() {
               />
             </View>
           )}
-          {!visit?.open && (showShift ? board : (
-            <Button onPress={() => expand(true)} style={[row, center, { backgroundColor: palette.hq.panel, borderRadius: 16 }]}>
-              <Icon name="calendar" color={colors.gold} size={18} />
-              <Label weight="heavy">Today’s Shift</Label>
-            </Button>
-          ))}
-          {view === 'Today' && (!visit?.open || available >= 560) && (
+          {preferences.showShift && !visit?.open && !inset &&
+            (!!pins.length || !!featured || shift.storageError) && <Today />}
+          {(!visit?.open || available >= 560) && (
             <View
-              style={{ marginTop: 2 }}
+              style={{ marginTop: showBean ? 0 : 'auto' }}
               onLayout={(e) => setComposerHeight(e.nativeEvent.layout.height)}
             >
               <Composer />

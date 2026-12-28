@@ -15,12 +15,10 @@ export function HabitChoice({
   face: Portrait;
   onPress: () => void;
 }) {
-  const { preferences } = useSession();
+  const { appearance } = useSession();
   const suspect = kind === 'jail';
   const title = suspect ? 'Cut back on a habit' : 'Build a habit';
-  const hint = suspect
-    ? 'Open a case in Jail for a habit like scrolling.'
-    : 'Enlist an Academy recruit for a habit like reading.';
+  const hint = suspect ? 'For example, scrolling at night' : 'For example, reading each day';
   const color = suspect ? '#ffcb88' : '#8cebd1';
   return (
     <Button
@@ -41,7 +39,7 @@ export function HabitChoice({
         },
       ]}
     >
-      {preferences.viewMode !== 'Detective' ? <Insignia kind={kind} size={28} /> : <View
+      {!appearance.portraits ? <Insignia kind={kind} size={28} /> : <View
         accessible={false}
         style={{
           width: 60,

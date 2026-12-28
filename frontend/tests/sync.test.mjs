@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { syncPlanner, ConcurrentEdit } from '../src/services/planner-sync.ts';
 import { backup } from '../src/services/workspace.ts';
-import { basic } from '../src/features/daily/model.ts';
-import { upcoming } from '../src/features/daily/reminders.ts';
+import { basic } from '../src/features/agenda/model.ts';
+import { missionReminderAt, normalizeTime, shiftAlerts, upcoming } from '../src/features/agenda/reminders.ts';
 
 const monday = '2026-12-28';
 const now = +new Date(monday + 'T08:00');
@@ -79,4 +79,67 @@ test('flexible schedules skip the rest of a completed week and cap pending alert
   const daily = {...task,days:[],goal:{...basic,weekly:1}};
   assert.equal(upcoming({read:[daily]},journal,false,now)[0].at,+new Date('2027-01-04T09:30'));
   assert.equal(upcoming({read:[daily],walk:[{...daily,id:'walk'}]},journal,false,now).length,60);
+});
+
+test('shift reminders restore across devices, merge independently and keep removals', async () => {
+  const request = server();
+  const a = empty();
+  a.reminderTimes['habit:read'] = '09:00';
+  const first = await syncPlanner(request, undefined, a);
+  const b = await syncPlanner(request, undefined, empty());
+  assert.equal(b.reminderTimes['habit:read'], '09:00');
+  b.reminderTimes['mission:read'] = new Date(now + 60_000).toISOString();
+  await syncPlanner(request, first, b);
+  delete a.reminderTimes['habit:read'];
+  const merged = await syncPlanner(request, first, a);
+  assert.deepEqual(merged.reminderTimes, { 'mission:read': b.reminderTimes['mission:read'] });
+  assert.equal(backup.safeParse({ ...merged, reminderTimes: { 'habit:read': '24:00' } }).success, false);
+});
+
+test('pinned habits share the routine queue and respect schedule, progress and case reports', () => {
+  const journal = empty().journal;
+  const habit = { id: 'writing', habit: 'Writing' };
+  const scope = {
+    roster: [habit], pins: [habit.id], weekdays: { writing: [1, 3] }, day: monday, recorded: [],
+    missions: [], reminderTimes: { 'habit:writing': '09:00' },
+  };
+  const events = (patch = {}) => upcoming({}, journal, false, now, shiftAlerts({ ...scope, ...patch }));
+  const wednesday = +new Date('2026-12-30T09:00');
+  assert.equal(events()[0].at, +new Date(monday + 'T09:00'));
+  assert.deepEqual(events({ roster: [habit, habit] }), events());
+  assert.equal(events({ pins: [] }).length, 0);
+  assert.equal(events({ roster: [{ ...habit, archived: true }] }).length, 0);
+  assert.equal(events({ roster: [{ ...habit, lastSeen: monday }] })[0].at, wednesday);
+  assert.equal(events({ recorded: [habit] })[0].at, wednesday);
+  for (const note of ['Avoided', 'Close call', 'It happened', 'Rest']) {
+    journal.entries[monday] = { writing: { goal: basic, amount: 0, note } };
+    assert.equal(events()[0].at, wednesday);
+  }
+  journal.goals.writing = { ...basic, weekly: 1 };
+  journal.entries[monday] = { writing: { goal: basic, amount: 1 } };
+  assert.equal(events()[0].at, +new Date('2027-01-04T09:00'));
+  const all = upcoming({ read: [{ ...task, days: [] }] }, journal, false, now, shiftAlerts(scope));
+  assert.equal(all.length, 60);
+  assert.equal(new Set(all.map(r => r.id)).size, all.length);
+});
+
+test('a single mission reminder resolves the scheduled day and stops on start, cancellation or expiry', () => {
+  const mission = { id: 'book', active: true, title: 'Return books' };
+  assert.equal(normalizeTime('930'), '09:30');
+  assert.equal(normalizeTime('1730'), '17:30');
+  const at = missionReminderAt(mission, '07:00', now);
+  assert.equal(at, +new Date('2026-12-29T07:00'));
+  const plan = { when: '2027-01-04 12:00', zone: Intl.DateTimeFormat().resolvedOptions().timeZone };
+  assert.equal(missionReminderAt({ ...mission, plan }, '09:30', now), +new Date('2027-01-04T09:30'));
+  assert.ok(isNaN(missionReminderAt({ ...mission, plan: { ...plan, when: monday + ' 12:00' } }, '07:00', now)));
+  const events = (patch, check = now) => upcoming({}, empty().journal, false, check, shiftAlerts({
+    roster: [], pins: [], weekdays: {}, day: monday, recorded: [],
+    missions: [{ ...mission, ...patch }], reminderTimes: { 'mission:book': new Date(at).toISOString() },
+  }));
+  assert.equal(events({})[0].at, at);
+  assert.equal(events({}).length, 1);
+  for (const patch of [{ startedAt: new Date(now).toISOString() }, { active: false }, { cancelled: true }]) {
+    assert.deepEqual(events(patch), []);
+  }
+  assert.deepEqual(events({}, at + 60_000), []);
 });

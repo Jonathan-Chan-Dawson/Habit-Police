@@ -97,7 +97,7 @@ export function AmountSheet({
   day: string;
   close: () => void;
 }) {
-  const { shift, connected, motion } = useSession();
+  const { shift, connected, motion, appearance } = useSession();
   const original = shift.journal.entries[day]?.[member.id];
   const goal = original?.goal ?? shift.journal.goals[member.id] ?? basic;
   const [amount, setAmount] = useState(String(original?.amount ?? 0));
@@ -166,8 +166,8 @@ export function AmountSheet({
             </>
           )}
           <Label size={13} color={colors.muted}>
-            {connected
-              ? 'This journal stays on this device. File practice separately for Academy credit. Changes here never edit a filed report.'
+            {!appearance.showXP ? 'Your calendar records the total you enter. Filed reports stay unchanged.' : connected
+              ? 'File practice separately for Academy credit. Changes here never edit a filed report.'
               : isToday
                 ? 'Today’s practice earns XP once, even if you add more.'
                 : 'Past entries update your calendar only. XP and reports stay unchanged.'}

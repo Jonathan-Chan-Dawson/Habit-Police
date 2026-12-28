@@ -1,4 +1,4 @@
-import { CalendarLink } from '../daily/calendar';
+import { CalendarLink } from '../agenda/calendar-link';
 import { reportLabel } from '@/services/precinct';
 import { trace } from '@/services/trace';
 import { memberRef } from '../hq/composer';

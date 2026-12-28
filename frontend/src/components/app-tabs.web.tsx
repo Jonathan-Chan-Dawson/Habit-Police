@@ -5,7 +5,7 @@ import { colors, column, palette, typeface } from '@/constants/precinct';
 import { Icon } from './art/symbols';
 import { useSession } from '@/features/session';
 export default function AppTabs() {
-  const { cue } = useSession();
+  const { cue, appearance } = useSession();
   const { width } = useWindowDimensions();
   const { bottom } = useSafeAreaInsets();
   return (
@@ -30,13 +30,13 @@ export default function AppTabs() {
             marginHorizontal: 5,
             paddingVertical: 2,
           },
-          tabBarLabelStyle: { fontFamily: typeface.bold, fontSize: 13 },
+          tabBarLabelStyle: { fontFamily: typeface.bold, fontSize: appearance.minimal && width < 360 ? 12 : 13 },
           tabBarStyle: {
             height: 76 + bottom,
             paddingTop: 6,
             paddingHorizontal: Math.max(12, (width - column.maxWidth) / 2 + 12),
             paddingBottom: 6 + bottom,
-            backgroundColor: theme.bg,
+            backgroundColor: appearance.minimal ? appearance.background : theme.bg,
             borderTopColor: colors.line,
             boxShadow: 'none',
           },
@@ -46,7 +46,7 @@ export default function AppTabs() {
       <Tabs.Screen
         name="jail"
         options={{
-          title: 'Jail',
+          title: appearance.minimal ? 'Bad Habits' : 'Jail',
           tabBarIcon: ({ color }) => <Icon name="jail" color={String(color)} size={25} />,
         }}
       />
@@ -60,7 +60,7 @@ export default function AppTabs() {
       <Tabs.Screen
         name="academy"
         options={{
-          title: 'Academy',
+          title: appearance.minimal ? 'Good Habits' : 'Academy',
           tabBarIcon: ({ color }) => <Icon name="academy" color={String(color)} size={25} />,
         }}
       />

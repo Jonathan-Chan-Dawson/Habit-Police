@@ -1,6 +1,27 @@
-import type { Member } from '../../services/precinct';
+import { localDay, missionDue } from '../../services/attempt.ts';
+import type { Member, Mission } from '../../services/precinct';
 import { achieved, goalFor, weekCount, type Entry, type Journal } from './model.ts';
 import { routinesOn, type Routine, type Routines } from './routines.ts';
+
+// Unscheduled and overdue assignments belong to today. A finished mission belongs
+// only to its result date. Focus missions already have an underlying habit row.
+export function assignmentsOn(missions: Mission[], date: string, today: string) {
+  return missions.filter(m => {
+    if (m.id.startsWith('focus:') || m.cancelled || m.local?.cancelled) return false;
+    if (!m.active) return (m.finishedOn ?? (m.local?.endedAt && localDay(new Date(m.local.endedAt)))) === date;
+    const due = missionDue(m);
+    const scheduled = due && Number.isFinite(due) ? localDay(new Date(due)) : today;
+    return (scheduled < today ? today : scheduled) === date;
+  });
+}
+
+export function dayStats(rows: AgendaRow[], missions: Mission[]) {
+  const stats = activity(rows);
+  stats.total += missions.length;
+  stats.done += missions.filter(m => !m.active).length;
+  stats.started += missions.filter(m => m.active && !!m.startedAt).length;
+  return stats;
+}
 
 export type AgendaRow = {
   item: Routine;

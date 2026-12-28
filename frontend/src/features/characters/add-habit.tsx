@@ -1,6 +1,6 @@
 import { HabitChoice } from './habit-choice';
-import { basic, goalSchema } from '../daily/model';
-import { GoalEditor } from '../daily/goal-editor';
+import { basic, goalSchema } from '../agenda/model';
+import { GoalEditor } from '../agenda/goal-editor';
 import { habits, HabitBadge } from './habits';
 import { Icon } from '@/components/art/symbols';
 import { IdentityStrip } from './update-card';
@@ -27,8 +27,9 @@ const input = {
 export function AddHabit({ kind, compact = false, onAdded }: { kind: 'jail' | 'academy'; compact?: boolean; onAdded?: () => void }) {
   const [goal, setGoal] = useState(basic);
   const jail = kind === 'jail';
-  const { cue, motion, roster, connected, cases, createCharacter, busy, uncertain, shift } =
+  const { cue, motion, roster, connected, cases, createCharacter, busy, uncertain, shift, appearance } =
     useSession();
+  const { minimal, names, portraits } = appearance;
   const faces: Face[] = connected
     ? jail
       ? ['later', 'snooze', 'cloud', 'scroll']
@@ -128,7 +129,7 @@ export function AddHabit({ kind, compact = false, onAdded }: { kind: 'jail' | 'a
         >
           <Icon name="plus" size={20} color={colors.ink} />
           <Label weight="heavy" color={colors.ink}>
-            {jail ? 'Add habit to avoid' : 'Add habit to practice'}
+            {minimal ? 'Add habit' : jail ? 'Add habit to avoid' : 'Add habit to practice'}
           </Label>
         </Button>
       )}
@@ -154,7 +155,9 @@ export function AddHabit({ kind, compact = false, onAdded }: { kind: 'jail' | 'a
                 gap: 9,
               }}
             >
-              <IdentityStrip
+              {minimal ? (
+                <Label size={20} weight="heavy">{jail ? 'Habit to reduce' : 'Habit to build'}</Label>
+              ) : <IdentityStrip
                 key={face}
                 face={face}
                 kind={kind}
@@ -162,12 +165,10 @@ export function AddHabit({ kind, compact = false, onAdded }: { kind: 'jail' | 'a
                 title={jail ? 'Jail · Intake' : 'Academy · Intake'}
                 name={name.trim() || 'New ' + role.toLowerCase()}
                 habit={habit.trim() || (jail ? 'Identify the habit' : 'Choose a skill to train')}
-              />
-              <Label size={14} color={colors.muted}>
-                {connected
-                  ? 'Your schedule stays on this device.'
-                  : 'Demo · This character stays in this session.'}
-              </Label>
+              />}
+              {!connected && <Label size={14} color={colors.muted}>
+                Demo · This habit stays in this session.
+              </Label>}
               <TextInput
                 accessibilityLabel="Habit"
                 placeholder={jail ? 'Habit to cut back on' : 'Habit to practice'}
@@ -193,7 +194,7 @@ export function AddHabit({ kind, compact = false, onAdded }: { kind: 'jail' | 'a
                   {browse ? 'Choose a starter' : 'Browse habit ideas'}
                 </Label>
                 <View style={row}>
-                  {!browse && [0, 1, 2].map((i) => <HabitBadge key={i} index={i} size={23} />)}
+                  {!minimal && !browse && [0, 1, 2].map((i) => <HabitBadge key={i} index={i} size={23} />)}
                   <Icon name={browse ? 'up' : 'down'} size={16} color={theme.accent} />
                 </View>
               </Button>
@@ -223,7 +224,7 @@ export function AddHabit({ kind, compact = false, onAdded }: { kind: 'jail' | 'a
                           cue('watch');
                         }}
                       >
-                        <HabitBadge index={i} />
+                        {!minimal && <HabitBadge index={i} />}
                         <Label weight="bold" size={12}>
                           {label}
                         </Label>
@@ -240,13 +241,13 @@ export function AddHabit({ kind, compact = false, onAdded }: { kind: 'jail' | 'a
                   {goal.weekly ? goal.weekly + ' days of your choice' : days.length
                     ? days.length + (days.length === 1 ? ' day a week' : ' days a week')
                     : 'Daily'}{' '}
-                  · {customize ? 'Hide options' : 'Schedule & character settings'}
+                  · {customize ? 'Hide options' : minimal ? 'More options' : 'Schedule & character settings'}
                 </Label>
               </Button>
               {customize && (
                 <>
                   {!goal.weekly && <DayPicker days={days} select={select} />}
-                  <TextInput
+                  {names && <TextInput
                     accessibilityLabel={role + ' name'}
                     placeholder={role + ' name (optional)'}
                     placeholderTextColor={colors.muted}
@@ -255,7 +256,8 @@ export function AddHabit({ kind, compact = false, onAdded }: { kind: 'jail' | 'a
                     editable={!blocked}
                     maxLength={30}
                     style={input}
-                  />
+                  />}
+                  {portraits && <>
                   <Label size={14} weight="bold" color={colors.muted}>
                     Choose a face
                   </Label>
@@ -288,7 +290,8 @@ export function AddHabit({ kind, compact = false, onAdded }: { kind: 'jail' | 'a
                       </Button>
                     ))}
                   </View>
-                  {cases?.suggestCharacter && (
+                  </>}
+                  {names && portraits && cases?.suggestCharacter && (
                     <Button disabled={!ready || blocked} style={center} onPress={suggest}>
                       <Label size={14} weight="bold" color={ready ? theme.accent : colors.muted}>
                         {thinking ? 'Checking aliases…' : 'Suggest name & face with AI'}
@@ -336,7 +339,7 @@ export function AddHabit({ kind, compact = false, onAdded }: { kind: 'jail' | 'a
                   ]}
                 >
                   <Label weight="heavy" color={ready ? colors.ink : colors.muted}>
-                    {compact ? (jail ? 'Open case' : 'Enlist recruit') : 'Add habit'}
+                    {minimal ? 'Save' : compact ? (jail ? 'Open case' : 'Enlist recruit') : 'Add habit'}
                   </Label>
                 </Button>
               </View>

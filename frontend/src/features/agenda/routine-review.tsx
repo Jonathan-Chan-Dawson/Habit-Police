@@ -2,7 +2,7 @@ import { typeface } from '@/constants/precinct';
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSession } from '../session';
-import { accent, ink, line, muted, soft, surface } from './minimal-theme';
+import { accent, ink, line, muted, soft, surface } from './theme';
 import { tier, units, type Entry, type Goal } from './model';
 import { periods, reviewSummary, type Period, type ReviewGroup } from './review-summary';
 

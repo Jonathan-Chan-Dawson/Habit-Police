@@ -2,7 +2,7 @@ import { typeface } from '@/constants/precinct';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { localDay } from '@/services/attempt';
-import { accent, ink, line, muted, paper, soft, surface } from './minimal-theme';
+import { accent, ink, line, muted, paper, soft, surface } from './theme';
 import { dateKey } from './model';
 
 type Counts = { total: number; done: number; started: number; rest: number };

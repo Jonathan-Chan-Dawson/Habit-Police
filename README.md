@@ -16,18 +16,15 @@ We built Habit Police for the moment after a plan falls apart. Giving oversleepi
 
 ## Try the V5 planner
 
-[Run this version locally](#run-locally). HQ opens in **Detective** by default. Your saved display mode carries over. Tap **+ HQ** on an Academy recruit or Jail suspect to include the habit in Today’s Shift.
+[Run this version locally](#run-locally). Start at HQ and tap the date beside **Today’s Shift** to open **Calendar**. Tap **Habit Police** to go home.
 
-1. In **HQ → Add → Quick add**, choose **Read**. On **Today**, open **Regular day**, choose **Light** and tap **+3** to log the minimum toward your ten-page goal.
-2. Use **Add → Task or routine** for a one-time task or repeating habit. Pick weekdays or a flexible weekly goal. Choose a time and **Remind me at this time** for an alert. Allow notifications on each device.
-3. For a personal goal measured in minutes, tap **Focus** on its scheduled day. Finish, review the minutes and choose **Save time**. Tap the shift heading to open the month to check or correct an entry.
-4. Open **Review** to see your last 7, 30 or 365 days. Expand any habit to check the dates and amounts behind its totals.
+1. Use **Add** to pin an existing habit, track a new one or create a task. A task can have checklist steps, a repeating schedule and a reminder. Allow notifications on each device.
+2. Pick a day to see its habits, tasks and missions. Open a mission to use its usual checklist and timer. For a goal measured in minutes, **Focus** uses the same timer controls. Review the elapsed time before logging it.
+3. Open **Review** for the last 7, 30 or 365 days. Tap an entry to see its date in Calendar.
 
-Open **Menu → Display mode** for **Minimal**. It keeps the same shift, roster and navigation with fewer illustrations and no sound effects. Choose **Detective** to bring back the full scenes.
+Choose **Detective** or **Minimal** in the menu. Both use the same progress. In Settings you can customize Minimal’s artwork, character names and colors, or turn on **Proactive coaching** for one daily suggestion in either mode.
 
-For a little guidance, choose **Menu → Display mode → Coach**. It offers one next step based on your plan and check-ins. You can dismiss it for the day. Suggestions run on your device.
-
-The demo keeps your plan on this device. With the [V5 backend](backend/README.md#v5-planner-backup) and a signed-in account, the planner also backs up and syncs. Check **Manage shift → Cloud backup** before changing devices. [See the V5 walkthrough and tests](frontend/README.md#v5-daily-planner).
+The demo saves personal tasks locally. Sample game progress resets on reload. Signed-in accounts on the [V5 backend](backend/README.md#v5-planner-backup) can check sync status under **Calendar → Manage → Cloud backup**. [See the walkthrough and tests](frontend/README.md#v5-daily-planner).
 
 ## Explore the Compounds!
 
@@ -38,7 +35,7 @@ The demo keeps your plan on this device. With the [V5 backend](backend/README.md
 
 ## Try it in one minute
 
-Open the [public demo](https://habit-police.vercel.app/) on a phone or desktop. If the checklist opens, tap **Detective mode**. Both walkthroughs use sample data and work without an account or API key.
+Open the [public demo](https://habit-police.vercel.app/) on a phone or desktop. Both walkthroughs use sample data and work without an account or API key.
 
 ### Investigate the Snooze Bandit
 

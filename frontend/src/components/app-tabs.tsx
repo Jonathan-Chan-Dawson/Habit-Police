@@ -2,12 +2,12 @@ import { NativeTabs } from 'expo-router/native-tabs';
 import { useSession } from '@/features/session';
 import { colors, palette } from '@/constants/precinct';
 export default function AppTabs() {
-  const { cue } = useSession();
+  const { cue, appearance } = useSession();
   return (
     <NativeTabs
       screenListeners={{ tabPress: () => cue('tick') }}
       backBehavior="initialRoute"
-      backgroundColor={palette.hq.bg}
+      backgroundColor={appearance.minimal ? appearance.background : palette.hq.bg}
       tintColor={colors.blue}
       iconColor={{ default: colors.muted, selected: colors.blue }}
       indicatorColor="#304c78"
@@ -15,7 +15,7 @@ export default function AppTabs() {
       disableTransparentOnScrollEdge
     >
       <NativeTabs.Trigger name="jail">
-        <NativeTabs.Trigger.Label>Jail</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{appearance.minimal ? 'Bad Habits' : 'Jail'}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           src={require('@/assets/images/tab-icons/jail.png')}
           renderingMode="template"
@@ -29,7 +29,7 @@ export default function AppTabs() {
         />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="academy">
-        <NativeTabs.Trigger.Label>Academy</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>{appearance.minimal ? 'Good Habits' : 'Academy'}</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           src={require('@/assets/images/tab-icons/academy.png')}
           renderingMode="template"

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { basic, journalSchema } from '../src/features/daily/model.ts';
-import { reviewSummary } from '../src/features/daily/review-summary.ts';
+import { basic, journalSchema } from '../src/features/agenda/model.ts';
+import { reviewSummary } from '../src/features/agenda/review-summary.ts';
 
 const pages = { ...basic, unit: 'Pages', target: 10, minimum: 3, stretch: 15 };
 const minutes = { ...basic, unit: 'Minutes', target: 20 };

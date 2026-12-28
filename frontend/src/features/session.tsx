@@ -1,11 +1,12 @@
 import { practicedOn, practiceOnce, currentLevel, undoPractice, useDemoRevision } from './academy/demo-progress';
-import { achieved, changePace, goalFor, paceFor, record, type Goal, type Pace } from './daily/model';
-import { useDaily } from './daily/use-daily';
-import { routinesOn, saveRoutine, type Routine, type Routines } from './daily/routines';
-import type { Focus } from './daily/focus';
+import { assignmentsOn, completed as agendaCompleted, agendaFor } from './agenda/schedule';
+import { achieved, changePace, goalFor, paceFor, record, type Goal, type Pace } from './agenda/model';
+import { useDaily } from './agenda/use-daily';
+import { reconcileSteps, routinesOn, saveRoutine, type Routine, type Routines } from './agenda/routines';
+import { focusMission, resolveFocusConflict, type Focus } from './agenda/focus';
 import { backup, personalOnly, WorkspaceConflict, type Backup, type Workspace } from '@/services/workspace';
-import { useCloud } from './daily/use-cloud';
-import { useReminders } from './daily/use-reminders';
+import { useCloud } from './agenda/use-cloud';
+import { useReminders } from './agenda/use-reminders';
 import { useEncounterClock } from './hq/encounter-clock';
 import { router, usePathname } from 'expo-router';
 import {
@@ -18,7 +19,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { timerLeft } from '@/services/timer';
+import { hasRunningTimer } from '@/services/timer';
 import { rememberOpening } from './hq/opening';
 import { progressCue, usePrecinctAudio } from '@/services/audio';
 import { AccessibilityInfo, AppState, type View } from 'react-native';
@@ -124,6 +125,15 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [draft, setDraft] = useState('');
   const path = usePathname();
   const quiet = preferences.viewMode !== 'Detective';
+  const appearance = {
+    minimal: quiet,
+    portraits: !quiet || !!preferences.minimalPortraits,
+    names: !quiet || !!preferences.minimalNames,
+    showXP: !quiet || !!preferences.minimalXP,
+    backgrounds: !quiet || !!preferences.minimalBackgrounds,
+    background: preferences.minimalColor === 'Forest' ? '#102c29' :
+      preferences.minimalColor === 'Charcoal' ? '#202126' : '#151f31',
+  };
   // Capture the launch route once. Tab changes and returning from another screen never rearm it.
   const hqBean = useRef<React.ComponentRef<typeof View>>(null);
   const [launching, setLaunching] = useState(path === '/');
@@ -247,7 +257,8 @@ function useSessionState(service: PrecinctService, owner: string) {
     const timer = setTimeout(() => tick(Date.now()), Math.max(1, +midnight - Date.now()));
     return () => clearTimeout(timer);
   }, [now]);
-  const missions = [...plans, ...(data?.missions ?? [])];
+  const [focus, setFocus] = useState<Focus>();
+  const missions = [...plans, ...(data?.missions ?? []), ...(focus ? [focusMission(focus)] : [])];
   const nextDue = Math.min(
     ...missions
       .filter((m) => m.active)
@@ -266,13 +277,19 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [workingSteps, setWorkingSteps] = useState<Record<string, string[]>>({});
   const [checks, setChecks] = useState<Record<string, number[]>>({});
   const [offsets, setOffsets] = useState<Record<string, number>>({});
+  useEffect(() => {
+    const resolved = focus && resolveFocusConflict(focus, [...plans, ...(data?.missions ?? [])], offsets);
+    if (!resolved || resolved === focus) return;
+    const pause = setTimeout(() => setFocus(current => current === focus ? resolved : current), 0);
+    return () => clearTimeout(pause);
+  }, [focus, plans, data, offsets]);
   useDemoRevision();
   const daily = useDaily(today, preferences.sunday, service.mode !== 'demo', (id) => encounters.signal('practice', id), cue);
   const { journal, setJournal, pins, setPins, weekdays, setWeekdays, notes, setNotes,
     watchDaily, configure, logAmount, week, weeklyDone, annotate, storageError, storageFailed } = daily;
   const [hydrated, hydrate] = useState(false);
   const [routines, setRoutines] = useState<Routines>({});
-  const [focus, setFocus] = useState<Focus>();
+  const [reminderTimes, setReminderTimes] = useState<Record<string, string>>({});
   const [savedWorkspace, setSavedWorkspace] = useState<Workspace>();
   const [cloudBase, setCloudBase] = useState<Backup>();
   const [conflict, setConflict] = useState(false);
@@ -294,6 +311,7 @@ function useSessionState(service: PrecinctService, owner: string) {
         setRoutines(saved.routines);
         setCloudBase(saved.cloudBase);
         setFocus(saved.focus);
+        setReminderTimes(saved.reminderTimes);
         if (saved.journal) setJournal(saved.journal);
         setPins((old) => Array.from(new Set([...saved.pins, ...old])));
         setWeekdays((old) => ({ ...saved.weekdays, ...old }));
@@ -316,6 +334,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     const ids = new Set(data?.missions.filter((m) => m.active).map((m) => m.id));
     const snapshot = {
       cloudBase,
+      reminderTimes,
       journal,
       routines,
       focus,
@@ -327,7 +346,7 @@ function useSessionState(service: PrecinctService, owner: string) {
       offsets: !data ? offsets : Object.fromEntries(Object.entries(offsets).filter(([id]) => ids.has(id))),
     };
     return service.mode === 'demo' ? personalOnly(snapshot) : snapshot;
-  }, [cloudBase, journal, routines, focus, pins, weekdays, notes, hydrated, data, workingSteps, checks, offsets, service.mode]);
+  }, [cloudBase, reminderTimes, journal, routines, focus, pins, weekdays, notes, hydrated, data, workingSteps, checks, offsets, service.mode]);
   useEffect(() => {
     if (!workspace) return;
     let current = true;
@@ -343,14 +362,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     });
     return () => { current = false; };
   }, [workspace, chatOwner, storageFailed, storageRetry]);
-  const running = active.find(
-    (m) =>
-      m.minutes &&
-      m.startedAt &&
-      !m.pausedAt &&
-      !m.local?.pausedAt &&
-      timerLeft(m.startedAt, m.minutes, offsets[m.id] ?? 0) > 0,
-  );
+  const running = active.find(m => hasRunningTimer(m, offsets));
   // A single waking timeout avoids rerendering every tab once a second.
   const featured =
     running ??
@@ -575,7 +587,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     backToChat.current = false;
     changePanel(undefined);
     setLaunching(false);
-    prefer({ viewMode });
+    prefer({ viewMode, coaching: preferences.coaching ?? preferences.viewMode === 'Coach' });
   }
   useEffect(() => {
     let current = true;
@@ -1040,11 +1052,16 @@ function useSessionState(service: PrecinctService, owner: string) {
         status(m) === 'Small step'),
   );
   const recorded = roster.filter((m) => !m.archived && logged(m));
-  const pendingHabits = watched.filter((m) => !logged(m));
   const completed = missions.filter((m) => shiftGroup(m, today) === 'done');
   const due = missions.filter((m) => shiftGroup(m, today) === 'today');
   const personal = routinesOn(routines, journal, day, preferences.sunday);
-  const reminders = useReminders(chatOwner, hydrated, routines, journal, preferences.sunday);
+  const reminders = useReminders(chatOwner, hydrated, routines, journal, preferences.sunday, {
+    reminderTimes, setReminderTimes, pins, weekdays, roster, missions, recorded, day,
+  });
+  const dailyRows = agendaFor({ date: day, today: day, routines, journal, sunday: preferences.sunday, roster, pins, weekdays });
+  const openCount = dailyRows.filter(row => row.member ? !logged(row.member)
+    : row.entry?.note !== 'Rest' && !agendaCompleted(row)).length
+    + assignmentsOn(missions, day, day).filter(m => m.active).length;
   const local = useMemo(() => {
     if (!service.planner || !workspace || workspace !== savedWorkspace || !preferencesReady || storageError) return;
     return backup.parse({ ...workspace, settings: preferences });
@@ -1054,6 +1071,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     setJournal(next.journal);
     setRoutines(next.routines);
     setFocus(next.focus);
+    setReminderTimes(next.reminderTimes);
     setPins(next.pins);
     setWeekdays(next.weekdays);
     setNotes(next.notes);
@@ -1075,13 +1093,15 @@ function useSessionState(service: PrecinctService, owner: string) {
       retryStorage(n => n + 1);
     },
     save(item: Routine) {
+      setJournal(old => reconcileSteps(old, day, routines[item.id]?.at(-1), item));
       setRoutines(old => saveRoutine(old, item, day));
     },
-    log(item: Routine, date: string, amount: number, rest = false) {
+    log(item: Routine, date: string, amount: number, rest = false, checked?: number[]) {
       if (date > day) return;
       setJournal(old => record(old, date, item.id, {
         goal: old.entries[date]?.[item.id]?.goal ?? item.goal,
         amount: rest ? 0 : amount,
+        checked,
         note: rest ? 'Rest' : undefined,
       }));
     },
@@ -1101,12 +1121,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     watched,
     completed,
     due,
-    summary:
-      due.length +
-      pendingHabits.length +
-      ' open · ' +
-      (completed.length + recorded.length) +
-      ' logged',
+    summary: openCount ? openCount + ' left' : 'All done',
     canUndo,
     undo,
     recorded,
@@ -1133,6 +1148,7 @@ function useSessionState(service: PrecinctService, owner: string) {
   ];
   return {
     cue,
+    appearance,
     planner,
     changeView,
     withClick,

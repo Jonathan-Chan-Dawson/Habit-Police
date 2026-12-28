@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { changeFocus, focusSchema, readFocus, startFocus } from '../src/features/daily/focus.ts';
+import {
+  changeFocus, focusMission, focusSchema, readFocus, resolveFocusConflict, startFocus,
+} from '../src/features/agenda/focus.ts';
+import { timerLeft } from '../src/services/timer.ts';
+import { available, shiftGroup } from '../src/services/attempt.ts';
 
 const start = Date.parse('2026-12-31T23:58:00Z');
 const session = startFocus('deep-work', 'Deep work', '2026-12-31', 5, start);
@@ -52,7 +56,47 @@ test('persisted timers reject invalid dates, durations and elapsed time', () => 
   for (const patch of [
     { id: '' }, { title: ' ' }, { day: '2026-12-32' }, { minutes: 0 }, { minutes: 1.5 },
     { elapsedMs: -1 }, { elapsedMs: 300_001 }, { status: 'done' }, { startedAt: NaN },
+    { startedAt: Number.MAX_SAFE_INTEGER },
   ]) {
     assert.equal(focusSchema.safeParse({ ...session, ...patch }).success, false);
+  }
+});
+
+test('HQ and Dispatch see the same focus countdown during pause, resume and review', () => {
+  const projected = (f, now) => {
+    const m = focusMission(restore(f));
+    assert.equal(m.id, 'focus:deep-work');
+    assert.equal(m.title, 'Deep work');
+    assert.equal(available(m, now), true);
+    assert.equal(shiftGroup(m, new Date(now)), 'today');
+    return timerLeft(m.startedAt, m.minutes, 0, m.pausedAt ? Date.parse(m.pausedAt) : now);
+  };
+  assert.equal(projected(session, start + 78_500), 222);
+  const paused = changeFocus(session, 'pause', start + 78_500);
+  assert.equal(projected(paused, start + 200_000), 222);
+  const resumed = changeFocus(paused, 'resume', start + 202_500);
+  assert.equal(projected(resumed, start + 220_000), 204);
+  assert.equal(projected(resumed, start + 424_000), 0);
+  const reviewed = changeFocus(resumed, 'finish', start + 220_000);
+  assert.equal(projected(reviewed, start + 220_000), 0);
+  assert.equal(readFocus(reviewed, start + 230_000).suggestedMinutes, 1);
+});
+
+test('restoring conflicting active timers pauses focus and retains its minutes', () => {
+  const mission = {
+    id: 'server', active: true, startedAt: new Date(start).toISOString(), minutes: 1,
+  };
+  const now = start + 65_000;
+  const offsets = { server: 10 };
+  const resolved = resolveFocusConflict(session, [mission], offsets, now);
+  assert.equal(resolved.status, 'paused');
+  assert.equal(resolved.elapsedMs, 65_000);
+  assert.equal(resolveFocusConflict(resolved, [mission], offsets, now), resolved);
+  assert.equal(resolveFocusConflict(session, [mission], {}, now), session);
+  for (const patch of [
+    { active: false }, { minutes: 0 }, { startedAt: undefined },
+    { pausedAt: mission.startedAt }, { local: { pausedAt: mission.startedAt } },
+  ]) {
+    assert.equal(resolveFocusConflict(session, [{ ...mission, ...patch }], offsets, now), session);
   }
 });

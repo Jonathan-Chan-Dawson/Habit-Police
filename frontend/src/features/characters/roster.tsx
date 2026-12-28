@@ -101,13 +101,15 @@ function Progress({ member: m }: { member: Recruit }) {
   if (m.source === 'server') return <RankLine member={m} />;
   return <DemoLevel member={m} />;
 }
+
 export function MemberLink({ member: m }: { member: Member }) {
-  const { pins, setPins, cue, preferences } = useSession();
-  const simple = preferences.viewMode !== 'Detective';
+  const { pins, setPins, cue, appearance, shift } = useSession();
+  const { minimal, portraits, names, showXP } = appearance;
+  const label = names ? m.name : m.habit;
   const pinned = pins.includes(m.id);
   const pin = (
     <Button
-      accessibilityLabel={pinned ? 'Remove ' + m.name + ' from Today’s Shift' : 'Show ' + m.name + ' in Today’s Shift'}
+      accessibilityLabel={pinned ? 'Remove ' + label + ' from Today’s Shift' : 'Show ' + label + ' in Today’s Shift'}
       accessibilityHint={pinned ? "Keep the habit in the roster" : "Show at HQ on scheduled days"}
       accessibilityState={{ selected: pinned }}
       style={[
@@ -118,7 +120,7 @@ export function MemberLink({ member: m }: { member: Member }) {
           top: 6,
           width: 44,
           borderRadius: 22,
-          backgroundColor: pinned ? colors.gold : colors.ink,
+          backgroundColor: pinned ? (m.kind === 'jail' ? colors.ink : '#ffcd5d26') : 'transparent',
         },
       ]}
       onPress={() => {
@@ -126,25 +128,41 @@ export function MemberLink({ member: m }: { member: Member }) {
         setPins((old) => (pinned ? old.filter((id) => id !== m.id) : [...old, m.id]));
       }}
     >
-      <Label weight="heavy" size={12} color={pinned ? colors.ink : colors.paper}>
-        {pinned ? '✓ HQ' : '+ HQ'}
-      </Label>
+      <Icon
+        name="watch"
+        size={19}
+        color={pinned ? colors.gold : !minimal && m.kind === 'jail' ? colors.ink : colors.muted}
+      />
     </Button>
   );
   function openFile() {
     cue('file');
     router.push({ pathname: '/character', params: { id: m.id } });
   }
-  if (simple) return (
-    <View style={{ borderRadius: 16, overflow: 'hidden', backgroundColor: palette[m.kind].panel }}>
-      <Button onPress={openFile} style={{ padding: 12, paddingRight: 54 }}>
-        <Label size={17} weight="heavy">{m.habit}</Label>
-        <Label size={14} color={palette[m.kind].accent}>{m.name} · {m.kind === 'jail' ? m.stage : 'Academy'}</Label>
-      </Button>
-      {pin}
-      <QuickLog member={m} integrated />
-    </View>
-  );
+  if (minimal) {
+    const { accent, panel } = palette[m.kind];
+    const weekly = shift.goal(m.id).weekly;
+    const days = shift.weekdays[m.id];
+    const schedule = weekly ? (weekly === 1 ? 'Once a week' : weekly + ' days a week') : days?.length && days.length < 7
+      ? [...days].sort().map(d => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ')
+      : 'Daily';
+    const detail = [names && m.name, m.kind === 'jail' && m.stage, pinned && schedule].filter(Boolean).join(' · ');
+    return (
+      <View style={{ borderRadius: 16, overflow: 'hidden', backgroundColor: panel }}>
+        <Button onPress={openFile} style={[row, { padding: 14, minHeight: 56, paddingRight: 56 }]}>
+          {portraits && <CasePortrait member={m} size={44} />}
+          <View style={{ flex: 1, gap: 3 }}>
+            <Label size={17} weight="heavy">{m.habit}</Label>
+            {!!detail && <Label size={13} color={colors.muted}>{detail}</Label>}
+            {m.kind === 'academy' && showXP && <Progress member={m} />}
+          </View>
+          <Icon name="right" color={accent} size={14} />
+        </Button>
+        {pin}
+        <QuickLog member={m} integrated />
+      </View>
+    );
+  }
   if (m.kind === 'jail')
     return (
       <View
@@ -216,29 +234,30 @@ export function MemberLink({ member: m }: { member: Member }) {
   );
 }
 export function Roster({ kind }: { kind: Member['kind'] }) {
-  const { preferences, data, connected, roster, active, pins, archiveMember, busy, caseFailure } = useSession();
+  const { appearance, shift, data, connected, roster, active, pins, archiveMember, busy, caseFailure } = useSession();
+  const { minimal, names, portraits, showXP } = appearance;
   useJailMissionRevision();
   useDemoRevision();
   const jail = kind === 'jail';
   const narrow = useWindowDimensions().width < 360;
-  const [filter, select] = useState('All');
+  const [selected, select] = useState('All');
+  const [sort, setSort] = useState('Default');
   const [managing, manage] = useState(false);
   const [target, confirm] = useState<Member>();
   const department = roster.filter((m) => m.kind === kind);
   const members = department.filter((m) => !m.archived);
   const archived = department.filter((m) => m.archived);
   const leads = data?.leads.filter((lead) => (lead.kind === 'bad') === jail) ?? [];
-  const title = jail ? 'Jail' : 'Academy';
+  const title = minimal ? (jail ? 'Bad Habits' : 'Good Habits') : jail ? 'Jail' : 'Academy';
+  const filters = jail ? ['All', 'At large', 'Contained', 'Closed']
+    : !showXP ? ['All', 'Due today', 'Logged']
+    : connected ? ['All', 'Ready to train', 'On a streak']
+    : ['All', 'Level 1–3', 'Level 4+'];
+  const filter = filters.includes(selected) ? selected : 'All';
   const tabs = (
     <Segments
       current={filter}
-      items={
-        jail
-          ? ['All', 'At large', 'Contained', 'Closed']
-          : connected
-            ? ['All', 'Ready to train', 'On a streak']
-            : ['All', 'Level 1–3', 'Level 4+']
-      }
+      items={filters}
       area={kind}
       onChange={select}
     />
@@ -248,7 +267,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
     return (
       <Screen title={title} area={kind}>
         <AddHabit kind={kind} />
-        {tabs}
+        {!minimal && tabs}
         {!!archived.length && (
           <Button style={[center]} onPress={() => manage(true)}>
             <Label color={accent} weight="bold">
@@ -266,7 +285,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
             <Insignia kind={kind} size={76} />
           </View>
           <Label weight="heavy" size={24} style={{ textAlign: 'center' }}>
-            {filter === 'All'
+            {minimal ? 'Add your first habit' : filter === 'All'
               ? jail
                 ? 'All quiet in Jail'
                 : archived.length
@@ -277,7 +296,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
                 : (jail ? 'No suspects ' : 'No recruits ') + filter.toLowerCase()}
           </Label>
           <Label style={{ textAlign: 'center', maxWidth: 270 }} color={colors.muted}>
-            {jail
+            {minimal ? 'Add one habit above or tell Bean what you want to change.' : jail
               ? 'Report a habit you want to break. Bean will look for a pattern.'
               : connected
                 ? 'Add a habit or tell Bean what you practiced. Each practice day earns 25 XP.'
@@ -310,19 +329,25 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
     ensureJailPortrait(member.id, member.portrait);
     return getJailCaseStage(member.id, member.stage);
   };
-  const visible = members.filter(
-    (m) =>
-      filter === 'All' ||
-      (m.kind === 'jail'
-        ? filter === 'At large'
-          ? ['Investigating', 'Jailbreak'].includes(stageOf(m))
-          : stageOf(m) === filter
-        : m.source === 'server'
-          ? filter === 'Ready to train'
-            ? active.some((t) => linked(t, m.id))
-            : m.streak > 0
-          : filter === (currentLevel(m.id, m.level) >= 4 ? 'Level 4+' : 'Level 1–3')),
-  );
+  const visible = members.filter((m) => {
+    if (filter === 'All') return true;
+    if (m.kind === 'jail') {
+      return filter === 'At large'
+        ? ['Investigating', 'Jailbreak'].includes(stageOf(m))
+        : stageOf(m) === filter;
+    }
+    if (!showXP) {
+      const logged = shift.recorded.some((habit) => habit.id === m.id);
+      return filter === 'Logged' ? logged : !logged && shift.watched.some((habit) => habit.id === m.id);
+    }
+    if (m.source === 'server') {
+      return filter === 'Ready to train' ? active.some((t) => linked(t, m.id)) : m.streak > 0;
+    }
+    return filter === (currentLevel(m.id, m.level) >= 4 ? 'Level 4+' : 'Level 1–3');
+  });
+  if (minimal && sort !== 'Default') {
+    visible.sort((a, b) => a.habit.localeCompare(b.habit) * (sort === 'A–Z' ? 1 : -1));
+  }
   const lineup = [...visible].sort(
     (a, b) => Number(pins.includes(b.id)) - Number(pins.includes(a.id)),
   );
@@ -411,7 +436,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
   );
   return (
     <Screen title={title} area={kind} contentContainerStyle={{ gap: 11 }}>
-      {preferences.viewMode !== 'Detective' ? null : members.length ? (
+      {minimal ? null : members.length ? (
         <Showcase member={lineup[0] ?? members[0]} lineup={lineup}>
           {banner}
         </Showcase>
@@ -442,6 +467,12 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
       </View>
       {managing ? (
         <>
+          {minimal && members.length > 1 && (
+            <>
+              <Label size={14} color={colors.muted}>Sort habits within each group</Label>
+              <Segments area={kind} current={sort} onChange={setSort} items={['Default', 'A–Z', 'Z–A']} />
+            </>
+          )}
           {caseFailure?.id === 'roster-' + kind && (
             <Label color="#ffaaa6">{caseFailure.text}</Label>
           )}
@@ -450,7 +481,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
               Archived cases still track progress. A confirmed return can trigger a Jailbreak.
             </Label>
           )}
-          {[members, archived].map(
+          {[visible, archived].map(
             (list, index) =>
               list.length > 0 && (
                 <View key={index} style={{ gap: 6 }}>
@@ -465,16 +496,16 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
                         { padding: 9, backgroundColor: palette[kind].panel, borderRadius: 16 },
                       ]}
                     >
-                      <CasePortrait member={m} size={48} />
+                      {portraits && <CasePortrait member={m} size={48} />}
                       <View style={{ flex: 1 }}>
-                        <Label weight="heavy">{m.name}</Label>
-                        <Label color={colors.muted} size={13}>
-                          {m.habit}
-                        </Label>
+                        <Label weight="heavy">{minimal ? m.habit : m.name}</Label>
+                        {names && <Label color={colors.muted} size={13}>
+                          {minimal ? m.name : m.habit}
+                        </Label>}
                       </View>
                       <Button
                         disabled={!!busy}
-                        accessibilityLabel={(m.archived ? 'Restore ' : 'Archive ') + m.name}
+                        accessibilityLabel={(m.archived ? 'Restore ' : 'Archive ') + (minimal ? m.habit : m.name)}
                         style={[center, { paddingHorizontal: 5 }]}
                         onPress={() => (m.archived ? archiveMember(m, false) : confirm(m))}
                       >
@@ -493,7 +524,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
           )}
           {target && (
             <ConfirmDialog
-              title={'Archive ' + target.name + '?'}
+              title={'Archive ' + (minimal ? target.habit : target.name) + '?'}
               icon="history"
               action="Archive file"
               cancel="Keep on roster"
@@ -536,7 +567,7 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
                       style={{ letterSpacing: 1.2 }}
                       color={watched ? colors.gold : colors.muted}
                     >
-                      {watched ? 'ON YOUR SHIFT' : jail ? 'OTHER SUSPECTS' : 'OTHER RECRUITS'} ·{' '}
+                      {watched ? 'WATCHLIST' : minimal ? 'OTHER HABITS' : jail ? 'OTHER SUSPECTS' : 'OTHER RECRUITS'} ·{' '}
                       {group.length}
                     </Label>
                     <View style={{ flex: 1, height: 1, backgroundColor: colors.line }} />
@@ -560,7 +591,8 @@ export function Roster({ kind }: { kind: Member['kind'] }) {
 
 export function CharacterProfile() {
   const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
-  const { connected, roster, cue } = useSession();
+  const { connected, roster, cue, appearance, shift } = useSession();
+  const { minimal, names, portraits, showXP } = appearance;
   const [section, choose] = useState<'Overview' | 'Service Record' | 'Training'>(
     tab === 'missions' || tab === 'training'
       ? 'Training'
@@ -597,28 +629,30 @@ export function CharacterProfile() {
   if (!connected) ensureAcademyPortrait(m.id, m.portrait);
   const academyPortrait = selectedPortrait ?? m.portrait;
   return (
-    <Screen title="Recruit profile" area="academy" back stickyHeaderIndices={[1]}>
+    <Screen title={minimal ? 'Habit details' : 'Recruit profile'} area="academy" back stickyHeaderIndices={[1]}>
       <ProfileHeader member={m} tab={section}>
         <View style={[row, { padding: 14 }]}>
-          <Button
+          {portraits && <Button
             accessibilityLabel="Choose recruit portrait"
             disabled={connected}
             onPress={() => setShowPortraitChoices((v) => !v)}
           >
-            <Portrait face={academyPortrait} size={90} />
-          </Button>
+            <Portrait face={academyPortrait} size={minimal ? 56 : 90} />
+          </Button>}
           <View style={{ flex: 1, gap: 4 }}>
-            {m.source === 'demo' ? (
+            {showXP && (m.source === 'demo' ? (
               <DemoRankLabel member={m} />
             ) : (
               <Label color={theme.accent} size={12} weight="heavy">
                 {m.rank.toUpperCase()} · AC-{m.id.slice(-6).toUpperCase()}
               </Label>
-            )}
+            ))}
             <Label weight="heavy" size={21}>
-              {m.name}
+              {minimal ? m.habit : m.name}
             </Label>
-            <Activity habit={m.habit} />
+            {minimal
+              ? names && <Label size={14} color={colors.muted}>{m.name}</Label>
+              : <Activity habit={m.habit} />}
             {m.source === 'demo' ? <DemoLevel member={m} streakOnly /> : <Streak days={m.streak} />}
           </View>
         </View>
@@ -631,7 +665,7 @@ export function CharacterProfile() {
           onChange={choose}
         />
       </View>
-      {showPortraitChoices ? (
+      {portraits && showPortraitChoices ? (
         <View style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: theme.panel }}>
           <Label size={12} weight="bold" color={theme.accent}>
             Choose a recruit character
@@ -680,7 +714,7 @@ export function CharacterProfile() {
               <View style={row}>
                 <Icon name="target" size={21} color={theme.accent} />
                 <Label size={21} weight="heavy" style={{ flex: 1 }} color={theme.accent}>
-                  {m.source === 'demo' ? m.ability : 'Field skill'}
+                  {minimal ? 'Practice tip' : m.source === 'demo' ? m.ability : 'Field skill'}
                 </Label>
               </View>
               <Label size={17} style={{ lineHeight: 25 }}>
@@ -700,23 +734,29 @@ export function CharacterProfile() {
               View training missions
             </Label>
           </Button>
-          <Label color={colors.muted}>“{m.quote}”</Label>
-          {connected && <RecruitDetails member={m} />}
+          {!minimal && <Label color={colors.muted}>“{m.quote}”</Label>}
+          {connected && showXP && <RecruitDetails member={m} />}
         </>
       ) : connected ? (
         <RecruitFile key={m.id} member={m} training={section === 'Training'} />
       ) : section === 'Training' ? (
         <>
           <MissionLibrary member={m} />
-          <RecruitDetails member={m} />
+          {showXP ? <RecruitDetails member={m} /> : <QuickLog member={m} />}
         </>
       ) : (
         <>
           <Label weight="heavy" size={18}>
-            Practice record · AC-{m.id.slice(-6).toUpperCase()}
+            Practice record{!minimal && ' · AC-' + m.id.slice(-6).toUpperCase()}
           </Label>
-          <Progress member={m} />
-          <Label color={colors.muted}>Demo · Practice once a day. XP lasts for this session.</Label>
+          {showXP ? <Progress member={m} /> : (
+            <Label color={theme.accent}>
+              Practice days this week · {shift.week(m.id)}
+            </Label>
+          )}
+          <Label color={colors.muted}>
+            {showXP ? 'Demo · Practice once a day. XP lasts for this session.' : 'Demo · Practice is saved for this session.'}
+          </Label>
         </>
       )}
     </Screen>

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { basic, journalSchema, record } from '../src/features/daily/model.ts';
-import { routinesOn, saveRoutine } from '../src/features/daily/routines.ts';
-import { recoverItem, recoveryItems } from '../src/features/daily/task-helpers.ts';
+import { basic, journalSchema, record } from '../src/features/agenda/model.ts';
+import { routinesOn, saveRoutine } from '../src/features/agenda/routines.ts';
+import { recoverItem, recoveryItems } from '../src/features/agenda/task-helpers.ts';
 
 const due = '2026-12-31', today = '2027-01-01', later = '2027-01-02';
 const empty = journalSchema.parse({});

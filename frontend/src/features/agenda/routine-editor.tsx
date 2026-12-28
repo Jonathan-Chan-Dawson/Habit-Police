@@ -12,10 +12,12 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { StepList } from '../missions/mission-editor';
+import { normalizeTime } from './reminders';
 import { useSession } from '../session';
 import { localDay } from '@/services/attempt';
 import { newKey } from '@/services/connected';
-import { accent, ink, line, muted, paper, soft, surface } from './minimal-theme';
+import { accent, ink, line, muted, paper, soft, surface } from './theme';
 import { basic, goalSchema, units } from './model';
 import { RoutineCalendar } from './routine-calendar';
 import { blocks, routineSchema, type Routine } from './routines';
@@ -46,12 +48,6 @@ const numFields = ['target', 'minimum', 'stretch'] as const;
 
 function frequency(item: Pick<Routine, 'days' | 'goal'>) {
   return item.goal.weekly ? 'Flexible' : item.days.length ? 'Pick days' : 'Daily';
-}
-
-function clock(value: string) {
-  // Accept a numeric keypad entry like 930 as well as a pasted 09:30.
-  const match = value.trim().match(/^(\d{1,2}):?(\d{2})$/);
-  return match ? match[1].padStart(2, '0') + ':' + match[2] : value.trim();
 }
 
 function Choice({
@@ -89,9 +85,10 @@ export function RoutineEditor({
   const { planner: { reminders } } = useSession();
   const [item, setItem] = useState<Routine>(() => initial ?? {
     id: 'routine-' + newKey(), title: '', block: 'Anytime', time: '',
-    start: day < today ? today : day, days: [], once: false, goal: basic,
+    start: day < today ? today : day, days: [], once: true, goal: basic,
   });
   const [repeat, setRepeat] = useState(() => frequency(item));
+  const [advanced, expand] = useState(!!initial);
   const [showDate, setShowDate] = useState(false);
   const [archive, setArchive] = useState(false);
   const { title, once, start, days, goal } = item;
@@ -99,7 +96,8 @@ export function RoutineEditor({
   const custom = !once && repeat === 'Pick days';
   const plannedGoal = { ...goal, weekly: weekly ? goal.weekly || 3 : 0 };
   const result = routineSchema.safeParse({
-    ...item, days: custom ? days : [], time: clock(item.time), goal: plannedGoal,
+    ...item, steps: goal.unit === 'Check' ? item.steps?.map(v => v.trim()).filter(Boolean) : undefined,
+    days: custom ? days : [], time: normalizeTime(item.time), goal: plannedGoal,
   });
   const problem = item.reminder && !item.time.trim() ? 'Enter a time for this reminder.'
     : once && start < today ? 'Choose today or a later date for this task.'
@@ -122,7 +120,7 @@ export function RoutineEditor({
           <View style={s.sheet} accessibilityViewIsModal>
             <View style={s.header}>
               <Text accessibilityRole="header" style={s.heading}>
-                {archive ? 'Archive ' + kind + '?' : initial ? 'Edit ' + kind : 'Add to plan'}
+                {archive ? 'Archive ' + kind + '?' : initial ? 'Edit ' + kind : 'New task'}
               </Text>
               <Pressable accessibilityRole="button" onPress={back} style={s.link}>
                 <Text style={s.linkText}>Cancel</Text>
@@ -149,11 +147,11 @@ export function RoutineEditor({
                   style={{ flexShrink: 1 }}
                 >
                   <View style={s.row}>
-                    <Choice label="Routine" active={!once} onPress={() => change({ once: false })} />
+                    <Choice label="Repeat" active={!once} onPress={() => { change({ once: false }); expand(true); }} />
                     <Choice label="One-time task" active={once} onPress={() => change({ once: true })} />
                   </View>
                   <View style={s.group}>
-                    <Text style={s.label}>Name</Text>
+                    <Text style={s.label}>{'Name · ' + date.toLocaleDateString('en', { month: 'short', day: 'numeric' })}</Text>
                     <TextInput
                       accessibilityLabel="Name"
                       value={title}
@@ -164,28 +162,20 @@ export function RoutineEditor({
                       style={s.input}
                     />
                   </View>
-                  {!initial && !once && (
+                  {goal.unit === 'Check' && (
                     <View style={s.group}>
-                      <Text style={s.label}>Start from a template</Text>
-                      <View style={s.row}>
-                        {templates.map((t) => (
-                          <Pressable
-                            key={t.title}
-                            accessibilityRole="button"
-                            accessibilityLabel={'Use template, ' + t.title + ', ' + t.detail}
-                            onPress={() => {
-                              change({ title: t.title, block: t.block, days: t.days, goal: t.goal });
-                              setRepeat(frequency(t));
-                            }}
-                            style={({ pressed }) => [s.template, pressed && s.press]}
-                          >
-                            <Text style={s.templateTitle}>{t.title}</Text>
-                            <Text style={s.caption}>{t.detail}</Text>
-                          </Pressable>
-                        ))}
-                      </View>
+                      {item.steps && <StepList items={item.steps.map(text => ({ text, done: false }))}
+                        change={next => change({ steps: next.length ? next.map(step => step.text) : undefined })} />}
+                      {!item.steps && <Pressable accessibilityRole="button" onPress={() => change({ steps: [''] })} style={s.link}>
+                        <Text style={s.linkText}>+ Add checklist</Text>
+                      </Pressable>}
                     </View>
                   )}
+                  <Pressable accessibilityRole="button" accessibilityState={{ expanded: advanced }}
+                    onPress={() => expand(!advanced)} style={s.link}>
+                    <Text style={s.linkText}>{advanced ? 'Hide options' : 'Schedule, reminder & goal  ⌄'}</Text>
+                  </Pressable>
+                  {advanced && <>
                   <View style={s.group}>
                     <View style={s.row}>
                       <View style={{ flexGrow: 2, flexBasis: 140, gap: 6 }}>
@@ -212,7 +202,7 @@ export function RoutineEditor({
                           keyboardType="number-pad"
                           value={item.time}
                           onChangeText={(time) => change({ time })}
-                          onBlur={() => change({ time: clock(item.time) })}
+                          onBlur={() => change({ time: normalizeTime(item.time) })}
                           maxLength={5}
                           style={s.input}
                         />
@@ -296,7 +286,7 @@ export function RoutineEditor({
                       ))}
                     </View>
                   </View>
-                  <View style={s.group}>
+                  {!item.steps?.length && <View style={s.group}>
                     <Text style={s.label}>Track by</Text>
                     <View style={s.row}>
                       {units.map((unit) => (
@@ -335,7 +325,8 @@ export function RoutineEditor({
                         <Text style={s.caption}>Minimum and stretch are optional. Reaching the minimum counts.</Text>
                       </>
                     )}
-                  </View>
+                  </View>}
+                  </>}
                   {initial && !initial.archived && (
                     <Pressable accessibilityRole="button" onPress={() => setArchive(true)} style={s.link}>
                       <Text style={s.danger}>Archive {initial.once ? 'task' : 'routine'}</Text>

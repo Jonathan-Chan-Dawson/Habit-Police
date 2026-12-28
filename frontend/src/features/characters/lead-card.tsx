@@ -18,7 +18,7 @@ export function DiscoveryOffer({
   offer: NonNullable<Guidance['discovery']>;
   onDismiss: () => void;
 }) {
-  const { motion, visitorActive, createCharacter, busy, uncertain, caseFailure } = useSession();
+  const { motion, visitorActive, createCharacter, busy, uncertain, caseFailure, appearance } = useSession();
   const accent = offer.kind === 'suspect' ? colors.gold : palette.academy.accent;
   return (
     <View
@@ -31,14 +31,14 @@ export function DiscoveryOffer({
         borderWidth: 1,
       }}
     >
-      <IdentityStrip
+      {appearance.minimal ? <Label weight="heavy" size={18} color={accent}>{offer.habit}</Label> : <IdentityStrip
         kind={offer.kind === 'suspect' ? 'jail' : 'academy'}
         face={offer.portrait_key}
         title={offer.kind === 'suspect' ? 'Suspect spotted' : 'Recruit spotted'}
         name={offer.name}
         habit={offer.habit}
         motion={motion}
-      />
+      />}
       {!compact && (
         <>
           <Label numberOfLines={2} size={14} color={colors.muted}>
@@ -46,14 +46,14 @@ export function DiscoveryOffer({
             {!offer.quote.includes(offer.frequency) && ' · “' + offer.frequency + '”'}
           </Label>
           <Label size={14}>
-            Add to {offer.kind === 'suspect' ? 'Jail' : 'the Academy'}? {visitorActive ? 'Session only.' : 'No report will be filed.'}
+            Add to {appearance.minimal ? (offer.kind === 'suspect' ? 'Bad Habits' : 'Good Habits') : offer.kind === 'suspect' ? 'Jail' : 'the Academy'}? {visitorActive ? 'Session only.' : 'No report will be filed.'}
           </Label>
         </>
       )}
       <View style={row}>
         <Button
           accessibilityLabel={
-            'Add ' + offer.name + (offer.kind === 'suspect' ? ' to Jail' : ' to Academy')
+            appearance.minimal ? 'Add ' + offer.habit : 'Add ' + offer.name + (offer.kind === 'suspect' ? ' to Jail' : ' to Academy')
           }
           disabled={!!busy || !!uncertain}
           style={[center, { flex: 1, backgroundColor: accent, borderRadius: 13 }]}
@@ -66,7 +66,7 @@ export function DiscoveryOffer({
           <Label weight="heavy" color={colors.ink}>
             {busy === 'create-character'
               ? 'Adding…'
-              : offer.kind === 'suspect'
+              : appearance.minimal ? 'Add habit' : offer.kind === 'suspect'
                 ? 'Add suspect'
                 : 'Add recruit'}
           </Label>
@@ -131,7 +131,7 @@ export function PatternCheck({ lead }: { lead: Lead }) {
 export function LeadCard({ lead, onOpen }: { lead: Lead; onOpen?: () => void }) {
   const [expanded, expand] = useState(false);
   const [confirm, setConfirm] = useState(false);
-  const { busy, promote, dismiss, discovered, caseFailure, reply, panel } = useSession();
+  const { busy, promote, dismiss, discovered, caseFailure, reply, panel, appearance } = useSession();
   const kind = lead.kind === 'bad' ? 'jail' : 'academy';
   const theme = palette[kind];
   const member = discovered[lead.id];
@@ -201,7 +201,7 @@ export function LeadCard({ lead, onOpen }: { lead: Lead; onOpen?: () => void }) 
         <View style={row} accessibilityLiveRegion="polite">
           <ActivityIndicator color={theme.accent} />
           <Label size={14} color={colors.muted} style={{ flex: 1 }}>
-            {kind === 'jail' ? 'Sketching the suspect' : 'Fitting the uniform'}… this can take up to
+            {appearance.minimal ? 'Adding habit' : kind === 'jail' ? 'Sketching the suspect' : 'Fitting the uniform'}… this can take up to
             a minute.
           </Label>
         </View>
@@ -236,7 +236,7 @@ export function LeadCard({ lead, onOpen }: { lead: Lead; onOpen?: () => void }) 
             ]}
           >
             <Label weight="heavy" color={colors.ink}>
-              {kind === 'jail' ? 'Open the case' : 'Recruit them'}
+              {appearance.minimal ? 'Add habit' : kind === 'jail' ? 'Open the case' : 'Recruit them'}
             </Label>
           </Button>
           <Button
@@ -257,7 +257,7 @@ export function LeadCard({ lead, onOpen }: { lead: Lead; onOpen?: () => void }) 
 
 export function Reveal({ member, onOpen }: { member: Member; onOpen?: () => void }) {
   const theme = palette[member.kind];
-  const { motion, panel } = useSession();
+  const { motion, panel, appearance } = useSession();
 
   return (
     <View accessibilityLiveRegion="polite" style={[center, { gap: 12 }]}>
@@ -267,9 +267,9 @@ export function Reveal({ member, onOpen }: { member: Member; onOpen?: () => void
         event={member.kind === 'jail' ? 'wanted' : 'arrival'}
         motion={motion}
       />
-      <Label numberOfLines={2} size={14} color={colors.muted} style={{ textAlign: 'center' }}>
+      {!appearance.minimal && <Label numberOfLines={2} size={14} color={colors.muted} style={{ textAlign: 'center' }}>
         {member.quote}
-      </Label>
+      </Label>}
       <Button
         onPress={() => {
           onOpen?.();
@@ -281,7 +281,7 @@ export function Reveal({ member, onOpen }: { member: Member; onOpen?: () => void
         ]}
       >
         <Label weight="heavy" color={colors.ink}>
-          {member.kind === 'jail' ? 'View case file' : 'Meet your recruit'}
+          {appearance.minimal ? 'View habit' : member.kind === 'jail' ? 'View case file' : 'Meet your recruit'}
         </Label>
       </Button>
     </View>

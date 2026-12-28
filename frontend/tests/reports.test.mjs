@@ -64,7 +64,7 @@ test('older preferences migrate per detective without persisting unrelated field
   const first = await loadPreferences('first');
   assert.deepEqual(first, {
     viewMode: 'Detective',
-    showShift: true, desk: false, sunday: false, moodTray: false, tapGame: true,
+    showShift: true, desk: false, sunday: false, moodExpanded: true, tapGame: true,
     jailBackground: false, academyBackground: false, backgroundHintDismissed: false,
     name: 'Inspector', season: 'Off', visitors: true, still: true, suggestions: false, humor: 'Moderate', guidance: 'Balanced',
     timerAlarm: true, effects: 60, musicVolume: 35, radio: 'Off',

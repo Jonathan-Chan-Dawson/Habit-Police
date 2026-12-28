@@ -401,10 +401,10 @@ export function LiveCaseFile({
   );
   const { dossier, failure, reload } = useDossier(suspect.id);
   const theme = palette.jail;
-  const { active } = useSession();
+  const { active, appearance } = useSession();
   const mission = active.find((m) => linked(m, suspect.id));
   return (
-    <Screen title="Case file" area="jail" back>
+    <Screen title={appearance.minimal ? 'Habit details' : 'Case file'} area="jail" back>
       <ProfileHeader member={suspect} tab={tab}>
         <Identity member={suspect} compact embedded/>
       </ProfileHeader>

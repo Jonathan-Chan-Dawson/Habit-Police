@@ -106,11 +106,11 @@ export function AskAbout({
   tab?: string;
   compact?: boolean;
 }) {
-  const { setIntent, setReferences, setOrigin, pending, uncertain } = useSession();
+  const { appearance, setIntent, setReferences, setOrigin, pending, uncertain } = useSession();
   function open() {
     setIntent('General');
-    setReferences((old) => addReference(old, memberRef(member)));
-    setOrigin({ id: member.id, name: member.name, tab: tab.toLowerCase() });
+    setReferences((old) => addReference(old, appearance.names ? memberRef(member) : { ...memberRef(member), title: member.habit }));
+    setOrigin({ id: member.id, name: appearance.names ? member.name : member.habit, tab: tab.toLowerCase() });
     router.dismissTo('/');
   }
   return (
@@ -177,7 +177,7 @@ export function ContextPicker({ onDone }: { onDone?: () => void } = {}) {
         kind: 'memory' as const, id: 'worked:' + m.id, title: 'Worked before',
         preview: [roster.find((person) => person.id === m.memberId)?.name, m.title].filter(Boolean).join(' · '),
       })),
-    ...active.map((m) => ({
+    ...active.filter(m => !m.id.startsWith('focus:')).map((m) => ({
       kind: 'mission' as const,
       id: m.id,
       title: m.title,
@@ -648,7 +648,7 @@ export function Composer({
     reply,
     setPanel,
     orders,
-    preferences: { guidance, moodTray, season },
+    preferences: { guidance, moodExpanded, season },
   } = useSession();
   const input = useRef<React.ComponentRef<typeof TextInput>>(null);
   const { width, fontScale } = useWindowDimensions();
@@ -775,7 +775,7 @@ export function Composer({
             if (value !== undefined) cue(value);
           }}
           disabled={locked}
-          expandedByDefault={moodTray && !onReply && !focused}
+          expandedByDefault={moodExpanded}
         />
         {(!intent || (!onReply && !connected && !visitorAvailable)) && (
           reportDraft ? (

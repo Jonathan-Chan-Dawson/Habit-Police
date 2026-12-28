@@ -2,7 +2,7 @@ import { typeface } from '@/constants/precinct';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSession } from '../session';
 import { coachHint } from './coaching';
-import { accent, ink, muted, soft } from './minimal-theme';
+import { accent, ink, muted, soft } from './theme';
 
 type Props = { openDate: (date: string) => void; dismiss: () => void };
 

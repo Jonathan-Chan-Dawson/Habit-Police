@@ -21,6 +21,7 @@ export const basic: Goal = { unit: 'Check', target: 1, minimum: 0, stretch: 0, w
 export const maxAmount = 99999;
 export const entrySchema = z.object({
   goal: goalSchema,
+  checked: z.array(z.number().int().min(0).max(39)).max(40).optional(),
   amount: z.number().int().min(0).max(maxAmount),
   note: z.enum(['Small step', 'Avoided', 'Close call', 'It happened', 'Rest']).optional(),
 });
@@ -93,7 +94,7 @@ export function weekCount(j: Journal, id: string, day: string, startSunday = fal
 export function record(j: Journal, day: string, id: string, entry?: Entry): Journal {
   const entries = { ...j.entries };
   const next = { ...entries[day] };
-  if (entry && (entry.amount || entry.note)) next[id] = entry;
+  if (entry && (entry.amount || entry.note || entry.checked?.length)) next[id] = entry;
   else delete next[id];
   if (Object.keys(next).length) entries[day] = next;
   else delete entries[day];
