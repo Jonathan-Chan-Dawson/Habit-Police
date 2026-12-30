@@ -2,6 +2,7 @@ import { useEffect, useId, useState } from 'react';
 import { Animated, Easing, Platform, View } from 'react-native';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { Star } from './symbols';
+import { usePalette } from '../themed';
 import { useOfficerBlink } from './officer';
 
 const ink = '#101d32';
@@ -29,13 +30,7 @@ function DeskPhone({ width, receiver }: { width: number; receiver?: boolean }) {
             <Stop stopColor="#68dbc0"/><Stop offset="1" stopColor="#229686"/>
           </LinearGradient>
         </Defs>
-        <Path d="M15 183Q-1 111 65 71Q97 49 169 72Q198 80 250 59C353 27 381 204 313 216Q258 224 180 220L55 219Q17 219 15 183Z"
-          fill="#86c9c1" />
-        <Path d="M13 175Q167 163 345 174Q349 215 301 218H54Q16 220 13 175" fill="#70b8ad"/>
-        <Ellipse cx="119" cy="207" rx="100" ry="9" fill="#244854" opacity=".38" />
-        <Ellipse cx="265" cy="209" rx="39" ry="5" fill="#244854" opacity=".38" />
         <Path d="M42 53L32 39M54 49L51 31M31 62L17 56" stroke={gold} strokeLinecap="round" strokeWidth="5" />
-        <Path d="M300 86l3 9 9 3-9 3-3 9-3-9-9-3 9-3ZM230 72l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" fill={cream} />
         <G {...line}>
           <Path d="M28 108Q1 118 15 151C24 168 43 144 27 143S17 184 33 174S18 155 18 177Q17 197 54 187" fill="none" />
           <Rect x="32" y="184" width="172" height="26" rx="10" fill="#162d40" />
@@ -58,6 +53,7 @@ function DeskPhone({ width, receiver }: { width: number; receiver?: boolean }) {
 
 function TinyOfficer({ size, level, motion }: { size: number; level: number; motion: boolean }) {
   const blink = useOfficerBlink(motion);
+  const outline = usePalette()?.light ? ink : '#ffe3af';
   const undercover = level === 6;
   const cap = level === 1 || level === 3 || level === 5;
   const suit = level === 4 ? cream : undercover ? '#374052' : '#4278c5';
@@ -66,7 +62,7 @@ function TinyOfficer({ size, level, motion }: { size: number; level: number; mot
       <G {...line} strokeWidth="4.5">
         {level === 5 && <Path fill="#e4494a" d="M82 101Q125 89 147 122L141 119L152 142Q103 128 91 117Z" />}
         {/* Legs, a dramatic pointing arm, and a single very important hip. */}
-        <Path d="M70 123L66 148H54M93 124L99 147H111M53 105Q35 120 27 91M107 97Q134 104 111 119" fill="none" />
+        <Path d="M70 123L66 148H54M93 124L99 147H111M53 105Q35 120 27 91M107 97Q134 104 111 119" fill="none" stroke={outline} />
         <Path d="M58 88C31 50 99 36 112 81C128 131 70 148 49 123C32 101 69 103 58 88Z" fill="#ec6145" />
         <Path d="M99 65Q121 119 53 121Q67 136 93 122Q125 105 99 65Z" stroke="none" fill="#b53940" />
         <Path d="M60 72q1-7 10-10m-13 49l-2 3" stroke="#ffbc86" fill="none" strokeWidth="5"/>
@@ -90,7 +86,7 @@ function TinyOfficer({ size, level, motion }: { size: number; level: number; mot
           <Path d="M56 68l12 4m17 0 13-6M72 98q7 0 10-4" fill="none" />
           {undercover && <Path d="M80 94q-7-9-16 1l-7-1q7 13 23 5 15 8 23-6l-8 2q-8-10-15-1Z" fill="#583228" strokeWidth="2" />}
         </G>
-        {level === 0 && <Path d="M76 56q-7-15 4-13 7 4-3 9" fill="none" />}
+        {level === 0 && <Path d="M76 56q-7-15 4-13 7 4-3 9" fill="none" stroke={outline} />}
         {level === 2 && <Path d="M45 69l19-11 6-23 35 5 7 23 14 12Z" fill="#db904b" />}
         {level === 3 && <G>
           <Rect x="108" y="68" width="16" height="25" rx="7" fill="#3f698e"/>
@@ -104,7 +100,7 @@ function TinyOfficer({ size, level, motion }: { size: number; level: number; mot
           <Star x={80} y={39} size={11} color={gold}/>
         </G>}
         {level === 2 && <G>
-          <Path d="M26 72L29 99" strokeWidth="8" />
+          <Path d="M26 72L29 99" stroke={gold} strokeWidth="7" />
           <Circle cx="24" cy="51" r="21" fill="#8ddfef" />
           <Path d="M12 51l11-12m-4 19 12-13" stroke="white" strokeWidth="3" />
         </G>}
@@ -114,8 +110,7 @@ function TinyOfficer({ size, level, motion }: { size: number; level: number; mot
   );
 }
 
-// The receiver jumps first, then Bean flies out and lands beside it. Keep all
-// motion inside the illustration so call controls never move or wait on a gag.
+// The ringing phone disappears mid-tumble. Only Bean remains on the line.
 export function HotlineBean({ width, level, motion, debut, onLand }: {
   width: number; level: number; motion: boolean; debut: boolean; onLand: () => void;
 }) {
@@ -137,28 +132,38 @@ export function HotlineBean({ width, level, motion, debut, onLand }: {
   const path = (outputRange: number[]) => time.interpolate({
     inputRange: [0, .12, .21, .31, .43, .54, .65, .79, .88, 1], outputRange,
   });
-  const lift = path([0,-7,0,-6,-42,-48,-31,0,-5,0]);
-  const hop = path(debut ? [-90,-90,-90,-90,-125,-143,-110,0,-19,0] : [0,-6,-13,-17,-16,-12,-5,0,-3,0]);
+  const lift = path([0,-7,0,-6,-36,-42,-32,0,0,0]);
+  const hop = path(debut ? [-56,-56,-56,-56,-80,-98,-73,0,-19,0] : [0,-6,-13,-17,-16,-12,-5,0,-3,0]);
+  const floor = unit * 176;
   return (
-    <View style={{ width, height: width * .65 }}>
-      <DeskPhone width={width} />
-      <Animated.View style={{ position: 'absolute', left: unit * 265 - size / 2, bottom: unit * 23 - size * .075,
+    <View style={{ width, height: unit * 202, overflow: 'hidden' }}>
+      <View style={{ position: 'absolute', top: floor - unit * 4, alignSelf: 'center',
+        width: size * .66, height: unit * 9, borderRadius: 99, backgroundColor: '#07152b38' }} />
+      {debut && <Animated.View pointerEvents="none" style={{ position: 'absolute', left: unit * 62, top: -unit * 28,
+        opacity: time.interpolate({ inputRange: [0,.44,.64,1], outputRange: [1,1,0,0] }),
+        transform: [
+          { translateY: time.interpolate({ inputRange: [0,.42,.64,1], outputRange: [0,0,unit * 60,unit * 60] }) },
+          { scale: time.interpolate({ inputRange: [0,.36,.44,.64,1], outputRange: [1,1,1.05,.45,.45] }) },
+        ] }}>
+        <DeskPhone width={width} />
+        <Animated.View style={{ position: 'absolute', top: 0, left: 0,
+          transform: [{ translateY: Animated.multiply(lift, unit) }, { rotate: time.interpolate({
+            inputRange: [0,.07,.14,.21,.29,.49,1],
+            outputRange: ['0deg','-4deg','4deg','-4deg','3deg','-5deg','0deg'],
+          }) }] }}>
+          <DeskPhone width={width} receiver />
+        </Animated.View>
+      </Animated.View>}
+      <Animated.View style={{ position: 'absolute', left: (width - size) / 2, top: floor - size * .925,
         opacity: debut ? time.interpolate({ inputRange: [0,.31,.4,1], outputRange: [0,0,1,1] }) : 1,
         transform: [
-          { translateX: debut ? time.interpolate({ inputRange: [0,.31,.54,.79,1], outputRange: [-145,-145,-65,0,0].map(n => n*unit) }) : 0 },
+          { translateX: debut ? time.interpolate({ inputRange: [0,.31,.54,.79,1], outputRange: [0,0,unit * 38,0,0] }) : 0 },
           { translateY: Animated.multiply(hop, unit) },
           { rotate: time.interpolate({ inputRange: [0,.32,.66,.79,.9,1], outputRange: debut ?
             ['-280deg','-280deg','-35deg','12deg','-7deg','0deg'] : ['-5deg','6deg','-3deg','2deg','0deg','0deg'] }) },
           { scale: time.interpolate({ inputRange: [0,.31,.52,.74,.79,.88,1], outputRange: debut ? [.1,.1,.55,.99,.83,1.08,1] : [1,1,1,1,.96,1,1] }) },
         ] }}>
         <TinyOfficer level={level} size={size} motion={motion} />
-      </Animated.View>
-      <Animated.View style={{ position: 'absolute', top: 0, left: 0,
-        transform: debut ? [{ translateY: Animated.multiply(lift, unit) }, { rotate: time.interpolate({
-          inputRange: [0,.07,.14,.21,.29,.49,.79,.86,1],
-          outputRange: ['0deg','-4deg','4deg','-4deg','3deg','-5deg','0deg','2deg','0deg'],
-        }) }] : [] }}>
-        <DeskPhone width={width} receiver />
       </Animated.View>
     </View>
   );
