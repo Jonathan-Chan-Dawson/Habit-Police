@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Animated, Platform, useWindowDimensions } from 'react-native';
+import { Animated, Platform, Pressable, useWindowDimensions } from 'react-native';
 import { View } from '@/components/themed';
 import { HotlineBean } from '@/components/art/hotline-bean';
 import { Icon } from '@/components/art/symbols';
@@ -40,10 +40,14 @@ export function Hotline() {
   const { level } = hotlineProgress(shift.journal, book?.chatDays ?? [], shift.day, book?.hotline);
   const funny = preferences.humor !== 'Off';
   const animate = motion && funny;
-  const [take, setTake] = useState(1);
-  const [finished, finish] = useState(0);
-  const landed = useCallback(() => finish(take), [take]);
-  const playing = animate && take > finished;
+  const [entering, setEntering] = useState(animate);
+  const landed = useCallback(() => setEntering(false), []);
+  const playing = animate && entering;
+  const [tilt] = useState(() => new Animated.Value(0));
+  function nudge() {
+    tilt.setValue(0);
+    Animated.timing(tilt, { toValue: 1, duration: 245, useNativeDriver: Platform.OS !== 'web' }).start();
+  }
   const rank = ranks[level];
   const ready = !!book;
   useEffect(() => {
@@ -54,13 +58,19 @@ export function Hotline() {
       backgroundColor: appearance.minimal ? palette.hq.panel : '#112938' }]}>
       <Label weight="heavy" size={14} color={radio} style={{ letterSpacing: 1.6 }}>OFFICER BEAN</Label>
       <View style={[center, { gap: 4, width: '100%' }]}>
-        <Button silent accessibilityLabel={'Officer Bean, ' + rank.look + (animate ? '. Replay entrance' : '')}
-          accessibilityRole={animate ? 'button' : 'image'} disabled={!animate}
-          onPress={() => setTake(n => n + 1)}>
-          <HotlineBean key={take} width={size} level={level}
-            motion={animate} debut={playing} onLand={landed} />
-        </Button>
-        <VoiceLine key={take + '-' + playing} color={radio} motion={animate} />
+        <View accessible={!animate || playing} accessibilityRole="image" accessibilityLabel={'Officer Bean, ' + rank.look}>
+          <Animated.View style={{ transform: animate ? [{ rotate: tilt.interpolate({
+            inputRange: [0, .28, .65, 1], outputRange: ['0deg', '-5deg', '3deg', '0deg'],
+          }) }] : [] }}>
+            <HotlineBean width={size} level={level} motion={animate} debut={playing} onLand={landed} />
+          </Animated.View>
+          {animate && !playing && (
+            <Pressable accessibilityRole="button" accessibilityLabel={'Nudge Officer Bean, ' + rank.look}
+              onPress={nudge} style={{ position: 'absolute', bottom: '10%', alignSelf: 'center',
+                width: size * .35, height: size * .38 }} />
+          )}
+        </View>
+        <VoiceLine key={String(playing)} color={radio} motion={animate} />
         {funny && <View style={[center, { minHeight: compact ? 62 : 78, width: '100%', maxWidth: 340, paddingHorizontal: 6 }]}>
           <Label weight="heavy" size={compact ? 16 : 19} style={{ textAlign: 'center' }} accessibilityLiveRegion="polite">
             {playing ? '“Please hold. I’m under the phone.”' : '“' + rank.line + '”'}
