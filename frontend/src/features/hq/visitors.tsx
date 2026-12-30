@@ -1,7 +1,7 @@
 import { habits, habitIndex } from '../characters/habits';
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState, type ComponentProps } from 'react';
-import { Animated, AppState, Platform, View, useWindowDimensions } from 'react-native';
+import { Animated, AppState, Platform, View } from 'react-native';
 import { Icon } from '@/components/art/symbols';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
@@ -879,7 +879,6 @@ function Actor({ member, size }: { member: Member; size: number }) {
 export function Visitor({ visit, size, motion }: { visit: Visit; size: number; motion: boolean }) {
   const { guest, accent, enter, open, link } = visit;
   const left = guest.kind === 'jail';
-  const screen = useWindowDimensions();
   const [slide] = useState(() => new Animated.Value(motion ? 0 : 1));
   useEffect(() => {
     if (!motion) {
@@ -990,8 +989,7 @@ export function Visitor({ visit, size, motion }: { visit: Visit; size: number; m
   const spot = {
     position: 'absolute',
     top: size < 190 ? 2 : size * 0.135,
-    [left ? 'left' : 'right']:
-      size < 190 ? 0 : -Math.max(0, Math.min(28, (screen.width - size) / 2 - 14)),
+    [left ? 'left' : 'right']: 0,
     width: width + 6,
     height: width + 6,
   } as const;

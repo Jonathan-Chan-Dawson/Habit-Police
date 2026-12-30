@@ -8,7 +8,7 @@ import type { ChatMessage, PrecinctService } from '@/services/precinct';
 export function useBeanChat(
   live: PrecinctService['chat'],
   file: () => string[],
-  onReply: () => void,
+  onReply: (onDevice: boolean) => void,
 ) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [pending, setPending] = useState(false);
@@ -27,6 +27,7 @@ export function useBeanChat(
       const question: ChatMessage = { role: 'user', text, onDevice: true };
       const answer: ChatMessage = { role: 'bean', text: fixed ?? '', onDevice: true };
       setMessages([...thread.slice(0, -1), question, answer]);
+      onReply(true);
       return;
     }
     const controller = new AbortController();
@@ -36,7 +37,7 @@ export function useBeanChat(
       const { reply } = await live(outgoing(thread, file()), controller.signal);
       if (controller.signal.aborted) return;
       setMessages([...thread, { role: 'bean', text: reply }]);
-      onReply();
+      onReply(false);
     } catch (reason) {
       if (controller.signal.aborted) return;
       setError(reason instanceof VisitorError ? reason.message : explain(reason, 'ask'));

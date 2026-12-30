@@ -3,6 +3,22 @@ import { Animated, Easing, Platform } from 'react-native';
 import { Label } from '@/components/ui';
 
 const native = Platform.OS !== 'web';
+
+// Fade a new message as a whole, keeping its final line breaks and scroll height.
+export function MessageFade({ active, children }: { active: boolean; children: ReactNode }) {
+  const [opacity] = useState(() => new Animated.Value(active ? 0.35 : 1));
+  useEffect(() => {
+    if (!active) {
+      opacity.setValue(1);
+      return;
+    }
+    const fade = Animated.timing(opacity, { toValue: 1, duration: 210, useNativeDriver: native });
+    fade.start();
+    return () => fade.stop();
+  }, [active, opacity]);
+  return <Animated.View style={{ opacity }}>{children}</Animated.View>;
+}
+
 export const dialogue = {
   return: [
     'Welcome back. Want to pick up where we left off?',
@@ -32,7 +48,6 @@ export const dialogue = {
   General: ['What’s on your mind?', 'Tell me what happened. We’ll look for a pattern.'],
   Advice: ["Let's find the part that feels hardest.", 'Want a practical idea or a minute to talk?'],
   Investigate: ['What happened just before that?', "Let's check my theory against yours."],
-  voice: '“Officer Bean speaking. They asked for a human being. There was a typo.”',
   support: ["I'm listening.", 'We can stop here.', 'Would a smaller step help?'],
   waiting: [
     'Reading your report…',

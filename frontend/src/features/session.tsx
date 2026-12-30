@@ -990,7 +990,10 @@ function useSessionState(service: PrecinctService, owner: string) {
         missions,
         data?.leads ?? [],
       ),
-    () => cue('reply'),
+    (onDevice) => {
+      encounters.train();
+      if (!onDevice) cue('reply');
+    },
   );
   function changeVisitorKey(key: string | null) {
     if (!visitorAvailable || locked.current) return;

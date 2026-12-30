@@ -8,7 +8,7 @@ import { Button, Label, Screen, center, row } from '@/components/ui';
 import { colors, typeface } from '@/constants/precinct';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { maxMessage } from '@/services/chat';
-import { Pondering, ThinkingNotes } from '../hq/thinking';
+import { MessageFade, Pondering, ThinkingNotes } from '../hq/thinking';
 import { useSession } from '../session';
 
 const starters = [
@@ -24,6 +24,7 @@ export function ChatScreen() {
   const { height } = useWindowDimensions();
   const scroll = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const { messages } = chat;
+  const [existing] = useState(() => new Set(messages));
   return (
     <Screen
       title="Chat with Bean"
@@ -110,9 +111,11 @@ export function ChatScreen() {
                     Officer Bean
                   </Label>
                 )}
-                <Label selectable style={{ lineHeight: 23 }}>
-                  {text}
-                </Label>
+                <MessageFade active={motion && !existing.has(messages[i])}>
+                  <Label selectable style={{ lineHeight: 23 }}>
+                    {text}
+                  </Label>
+                </MessageFade>
               </View>
             );
           })}

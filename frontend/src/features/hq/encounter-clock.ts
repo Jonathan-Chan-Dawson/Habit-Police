@@ -2,6 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { z } from 'zod';
+import { localDay } from '@/services/attempt';
+import { ranks } from './hotline-ranks';
 
 // Local stage directions only. Never store messages, report text or inferred habits here.
 const memory = z.object({
@@ -10,6 +12,8 @@ const memory = z.object({
   history: z.array(z.object({ id: z.string(), prop: z.string(), choice: z.string() })).default([]),
   declined: z.array(z.string()).default([]),
   tapsAt: z.number().default(0),
+  hotline: z.number().int().min(0).max(ranks.length - 1).optional().catch(undefined),
+  chatDays: z.array(z.iso.date()).catch([]),
 });
 type Memory = z.infer<typeof memory>;
 type Signal =
@@ -42,14 +46,23 @@ export function useEncounterClock(owner: string) {
   const key = 'habit-police:visits:' + owner;
   const [book, write] = useState<Memory>();
   const [activity, set] = useState(empty);
+  const train = useCallback(() => {
+    const day = localDay(new Date());
+    write(old => !old || old.chatDays.includes(day) || old.chatDays.length >= ranks[ranks.length - 1].days
+      ? old : { ...old, chatDays: [...old.chatDays, day] });
+  }, []);
+  const rememberRank = useCallback((level: number) => {
+    write(old => !old || (old.hotline ?? -1) >= level ? old : { ...old, hotline: level });
+  }, []);
   const signal = useCallback((reason: Signal, member = '') => {
+    if (reason === 'chat') train();
     set((old) => {
       // Short sessions never build up a backlog of visitors.
       const points = Math.min(3, old.points + weight[reason]);
       if (reason === 'return' || (reason === 'idle' && old.points === 3)) return { ...old, points };
       return { points, reason, member };
     });
-  }, []);
+  }, [train]);
   useEffect(() => {
     let current = true;
     async function load() {
@@ -96,5 +109,5 @@ export function useEncounterClock(owner: string) {
         },
     );
   }
-  return { book, activity, signal, consume };
+  return { book, activity, signal, consume, train, rememberRank };
 }

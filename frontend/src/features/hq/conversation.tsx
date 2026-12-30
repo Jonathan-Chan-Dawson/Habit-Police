@@ -3,7 +3,7 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { scenes } from './opening';
 import { CasePortrait } from '../characters/identity';
-import { Pondering, ThinkingNotes } from './thinking';
+import { MessageFade, Pondering, ThinkingNotes } from './thinking';
 import { reportLabel } from '@/services/precinct';
 import { LeadCard, DiscoveryOffer } from '../characters/lead-card';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
@@ -113,6 +113,7 @@ export function Conversation({ height }: { height?: number }) {
   }
   const [daily, reviewDaily] = useState(() => localRequest(request));
   const last = thread[thread.length - 1];
+  const [openedWith] = useState(last);
   // Only offer an explicit confirmation for the filed report attached to this conversation.
   const patternLead =
     receipt &&
@@ -783,7 +784,9 @@ export function Conversation({ height }: { height?: number }) {
                 padding: 12,
               }}
             >
-              <Label numberOfLines={showHistory ? undefined : 3}>{visibleNote}</Label>
+              <MessageFade key={visibleNote} active={motion && !!request}>
+                <Label numberOfLines={showHistory ? undefined : 3}>{visibleNote}</Label>
+              </MessageFade>
             </View>
           )}
         <View
@@ -823,13 +826,15 @@ export function Conversation({ height }: { height?: number }) {
               </View>
             )}
             {!waiting && (!compactQuestion || showHistory) && (
-              <Label
-                numberOfLines={compactOffer ? 3 : undefined}
-                size={compactOffer ? 14 : 15}
-                accessibilityLiveRegion="polite"
-              >
-                {error ? error + ' Your draft is still here.' : answer?.reply}
-              </Label>
+              <MessageFade active={motion && !error && last !== openedWith}>
+                <Label
+                  numberOfLines={compactOffer ? 3 : undefined}
+                  size={compactOffer ? 14 : 15}
+                  accessibilityLiveRegion="polite"
+                >
+                  {error ? error + ' Your draft is still here.' : answer?.reply}
+                </Label>
+              </MessageFade>
             )}
             {!request && !!question && !offer && <Label weight="heavy">{question}</Label>}
           </View>

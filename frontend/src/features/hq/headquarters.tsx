@@ -20,12 +20,11 @@ import { Reveal } from '../characters/lead-card';
 import { Reply } from '../dispatch/reports';
 import { Composer } from './composer';
 import { Officer } from '@/components/art/officer';
-import { HotlineBean } from '@/components/art/hotline-bean';
+import { Hotline } from './hotline';
 import { Icon, Insignia } from '@/components/art/symbols';
 import { Label, Button, Screen, center, row } from '@/components/ui';
-import { colors, column, habitColors, palette } from '@/constants/precinct';
+import { colors, column, palette } from '@/constants/precinct';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
-import { useOpenChat } from '../chat/chat-screen';
 import { useSession } from '../session';
 import { dialogue, Pondering, ThinkingNotes } from './thinking';
 
@@ -54,7 +53,7 @@ function Bean({ size, room, visit: guest, floatDate }: { size: number; room: num
     hqBean,
     shift,
     planner,
-    preferences: { humor, season, tapGame, desk, minimalBean = true, groupLabels, coachHiddenOn },
+    preferences: { humor, season, tapGame, minimalBean = true, groupLabels, coachHiddenOn },
     name,
     failure,
   } = useSession();
@@ -111,7 +110,6 @@ function Bean({ size, room, visit: guest, floatDate }: { size: number; room: num
   const playful = !quiet && humor !== 'Off';
   // Uniforms are an appearance preference. Keep serious conversations quiet.
   const theme = !quiet && !pending ? currentSeason(season) : 'Off';
-  const classic = desk && currentSeason(season) === 'Off';
   const decorated = theme !== 'Off';
   const combo = canPlay && playful && !pending ? tap : 0;
   function inspect() {
@@ -392,7 +390,7 @@ function Bean({ size, room, visit: guest, floatDate }: { size: number; room: num
   const radio = palette.academy.accent;
   return (
     <>
-      <View style={[center, { width: decorated || classic ? '100%' : Math.max(235, size + 64), maxWidth: '100%' }]}>
+      <View style={[center, { width: Math.max(235, size + 108), maxWidth: '100%' }]}>
         {decorated && combo === 7 && motion && (
           <Spotlight tint="#ffcf65" motion height={size} burst />
         )}
@@ -481,7 +479,7 @@ function Bean({ size, room, visit: guest, floatDate }: { size: number; room: num
             <Label
               accessibilityLiveRegion="polite"
               size={
-                small ? 16 : size < 170 ? 17 : line.length > 32 ? 19 : line.length > 23 ? 21 : 25
+                small ? 16 : size < 170 ? 17 : line.length > 32 ? 18 : line.length > 23 ? 20 : 22
               }
               style={{
                 textAlign: 'center',
@@ -497,56 +495,6 @@ function Bean({ size, room, visit: guest, floatDate }: { size: number; room: num
         </View>
       )}
     </>
-  );
-}
-function Hotline() {
-  const { motion, preferences, setPanel, appearance } = useSession();
-  const openChat = useOpenChat();
-  const { height, width } = useWindowDimensions();
-  const diameter = Math.min(300, width * 0.72, height * 0.36);
-  const radio = appearance.minimal ? colors.blue : habitColors.academy;
-  return (
-    <View
-      style={[
-        center,
-        {
-          flexGrow: 1, gap: height < 700 ? 10 : 16, borderRadius: 28, padding: 18,
-          backgroundColor: appearance.minimal ? palette.hq.panel : '#112938',
-        },
-      ]}
-    >
-      <View style={row}>
-        <Icon name="phone" color={radio} />
-        <Label weight="heavy" color={radio} style={{ letterSpacing: 1.6 }}>
-          OFFICER HOTLINE
-        </Label>
-      </View>
-      <View accessible accessibilityRole="image"
-        accessibilityLabel="Officer Bean, a red bean in a police cap holding a mint telephone">
-        <HotlineBean size={diameter} motion={motion && !appearance.minimal} />
-      </View>
-      <View style={[center, { gap: 8 }]}>
-        <Label weight="heavy" size={21} style={{ textAlign: 'center' }}>
-          {preferences.humor === 'Off' ? 'Officer Bean' : dialogue.voice}
-        </Label>
-        <Label weight="bold" size={14} color={colors.muted} style={{ textAlign: 'center' }}>
-          Calls aren’t available yet. Microphone off.
-        </Label>
-      </View>
-      <Button
-        style={[row, center, { paddingHorizontal: 24, borderRadius: 24, backgroundColor: radio }]}
-        onPress={openChat}
-      >
-        <Label weight="heavy" color={colors.ink}>
-          Chat with Bean
-        </Label>
-      </Button>
-      <Button style={{ paddingHorizontal: 24 }} onPress={() => setPanel(undefined)}>
-        <Label weight="heavy" color={radio}>
-          Return to HQ
-        </Label>
-      </Button>
-    </View>
   );
 }
 export default function Headquarters() {
@@ -606,7 +554,11 @@ export default function Headquarters() {
   const room = (stage || 280) / fontScale;
   const floatDate = showBean && room >= 140 && !visit?.open;
   const caption = room < 116 ? 0 : room < 185 ? 36 : room < 260 ? 58 : 84;
-  const size = Math.max(80, Math.min(412, width * 0.94, (stage || 280) - caption * fontScale));
+  // Keep the portrait stable when Mood folds and reserve space around it on short screens.
+  const portraitLimit = Math.min(320, width * 0.7, height * 0.32);
+  const portraitSpace = (stage || 280) - caption * fontScale;
+  const size = Math.max(80, Math.round(Math.min(portraitLimit, portraitSpace * 0.88)));
+  const portraitTop = stageTop + Math.max(0, (portraitSpace - size) / 2);
   return (
     <Screen
       offline={<View style={[center, { flex: 1, gap: 14 }]}>
@@ -621,7 +573,7 @@ export default function Headquarters() {
             season={backdrop}
             motion={motion && !panel}
             height={height}
-            stage={{ top: stageTop, viewport: viewport.height, size }}
+            stage={{ top: portraitTop, viewport: viewport.height, size }}
           />
         )
       }

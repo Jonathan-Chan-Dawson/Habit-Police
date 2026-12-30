@@ -1,76 +1,165 @@
-import { useId } from 'react';
-import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Stop } from 'react-native-svg';
-import { useOfficerBlink } from './officer';
+import { useEffect, useId, useState } from 'react';
+import { Animated, Easing, Platform, View } from 'react-native';
+import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { Star } from './symbols';
+import { useOfficerBlink } from './officer';
 
-// The hotline reveals the "artificial human bean" behind the uniform.
-export function HotlineBean({ size, motion }: { size: number; motion: boolean }) {
-  const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const blink = useOfficerBlink(motion);
-  const ink = '#151f36';
-  const gold = '#ffcc65';
+const ink = '#101d32';
+const cream = '#fff1c5';
+const gold = '#ffc660';
+const line = { stroke: ink, strokeWidth: 4, strokeLinecap: 'round', strokeLinejoin: 'round' } as const;
+
+// Separate the receiver so it can jump without moving the dial or the desk.
+function DeskPhone({ width, receiver }: { width: number; receiver?: boolean }) {
+  const id = 'dial' + useId().replace(/[^a-zA-Z0-9]/g, '');
   return (
-    <Svg width={size} height={size} viewBox="0 0 300 300">
-      <Defs>
-        <LinearGradient id={'bean' + id} x2="35%" y2="100%">
-          <Stop stopColor="#ffab6e" />
-          <Stop offset="0.55" stopColor="#e86649" />
-          <Stop offset="1" stopColor="#b43c3f" />
-        </LinearGradient>
-        <LinearGradient id={'cap' + id} x2="0%" y2="100%">
-          <Stop stopColor="#609cff" />
-          <Stop offset="1" stopColor="#2451b2" />
-        </LinearGradient>
-      </Defs>
-      <Circle cx="150" cy="151" r="132" fill="#163449" />
-      <Circle cx="150" cy="151" r="120" fill="#205061" stroke="#37727a" strokeWidth="2" />
-      <Ellipse cx="151" cy="268" rx="78" ry="9" fill={ink} opacity={0.6} />
-      <Path d="M40 94l4 10 9 3-9 3-4 10-3-10-10-3 10-3ZM252 141l4 11 10 4-10 3-4 12-4-12-10-3 10-4Z" fill="#ffdb80" />
-      <G stroke={ink} strokeWidth="5" strokeLinejoin="round" strokeLinecap="round">
-        {/* Boots and the arm resting on his hip. */}
-        <Path d="M111 235l-3 13q-20 0-20 15 0 5 32 3l7-26 M171 240l3 26q39 2 39-4 0-14-21-14l-4-18" fill="#263958" />
-        <Path d="M96 257l7-3m91-1 7 3" stroke="#6c89ac" strokeWidth="3" />
-        <Path d="M212 169q44 16 12 52l-19-8" fill="#2856a3" />
-        <Path d="M105 78C150 41 221 70 230 140C242 229 160 266 99 240C60 223 57 177 94 159C113 149 91 140 85 124Q77 99 105 78Z"
-          fill={'url(#bean' + id + ')'} />
-        <Path d="M209 104C245 200 153 258 77 211C110 280 276 232 209 104Z" fill="#972c3b" opacity={0.52} stroke="none" />
-        <Path d="M117 151Q118 166 99 174Q89 179 90 192" stroke="#ffac79" strokeWidth="7" fill="none" />
-        <Path d="M83 213Q144 238 220 185L218 207Q170 269 100 241Z" fill="#285cb5" />
-        <Path d="M165 214l18-11 20 2q7 24-9 37-24-4-29-28Z" fill={gold} strokeWidth="4" />
-        <Path d="M210 204q7-10 14-2 12 1 8 13-4 14-18 12-13-1-9-12Z" fill="#fff0d5" strokeWidth="4" />
-        <Path d="M105 108q11-9 23-4m41 7q13-6 23 5" fill="none" />
-        <Path d="M135 157Q152 162 168 151Q163 176 147 171Q139 169 135 157Z" fill={ink} strokeWidth="3" />
-      </G>
-      <Star x={186} y={220} size={11} color="#aa5b23" />
-      {[122, 183].map((x) => (
-        <G key={x} transform={`translate(${x} ${x === 122 ? 129 : 136})`}>
-          <Ellipse cx={x === 122 ? -6 : 9} cy="18" rx="12" ry="5" fill="#ff9881" />
-          {blink ? <Path d="M-10 1q10 7 20 0" fill="none" stroke={ink} strokeWidth="5" strokeLinecap="round" /> : <>
-            <Ellipse rx="11" ry="15" fill={ink} />
-            <Circle cx="-3" cy="-6" r="4" fill="white" />
-            <Circle cx="3" cy="6" r="2" fill="#97bcf1" />
-          </>}
+    <Svg width={width} height={width * 0.65} viewBox="0 0 360 234">
+      {receiver ? <G {...line}>
+        <Path fill="#168575" d="M24 101Q26 69 56 61Q115 45 181 62Q211 70 213 101L209 110L164 108L160 87Q118 78 76 87L72 108L29 110Z" />
+        <Path d="M34 87Q42 69 75 67Q132 57 183 70Q199 74 203 90L165 86Q122 74 70 86Z" fill="#47c6a3" stroke="none"/>
+        <Path d="M49 75Q67 64 111 63M127 63l10 1" stroke="#acf7d7" fill="none" />
+        {[19,158].map(x => <G key={x} transform={'translate(' + x + ' 0)'}>
+          <Rect x="0" y="95" rx="7" width="58" height="23" fill="#146a67" />
+          <Rect x="1" y="95" rx="6" width="56" height="14" fill="#46c4a5" />
+          <Path d="M10 101h16" stroke="#9aefd3" strokeWidth="3" />
+        </G>)}
+      </G> : <>
+        <Defs>
+          <LinearGradient id={id} x2="0%" y2="100%">
+            <Stop stopColor="#68dbc0"/><Stop offset="1" stopColor="#229686"/>
+          </LinearGradient>
+        </Defs>
+        <Path d="M15 183Q-1 111 65 71Q97 49 169 72Q198 80 250 59C353 27 381 204 313 216Q258 224 180 220L55 219Q17 219 15 183Z"
+          fill="#86c9c1" />
+        <Path d="M13 175Q167 163 345 174Q349 215 301 218H54Q16 220 13 175" fill="#70b8ad"/>
+        <Ellipse cx="119" cy="207" rx="100" ry="9" fill="#244854" opacity=".38" />
+        <Ellipse cx="265" cy="209" rx="39" ry="5" fill="#244854" opacity=".38" />
+        <Path d="M42 53L32 39M54 49L51 31M31 62L17 56" stroke={gold} strokeLinecap="round" strokeWidth="5" />
+        <Path d="M300 86l3 9 9 3-9 3-3 9-3-9-9-3 9-3ZM230 72l2 6 6 2-6 2-2 6-2-6-6-2 6-2Z" fill={cream} />
+        <G {...line}>
+          <Path d="M28 108Q1 118 15 151C24 168 43 144 27 143S17 184 33 174S18 155 18 177Q17 197 54 187" fill="none" />
+          <Rect x="32" y="184" width="172" height="26" rx="10" fill="#162d40" />
+          <Path d="M24 186L50 125L77 113L81 90Q83 84 91 87L96 105H140L147 87Q153 83 156 90L160 113L187 125L211 185Q216 202 202 202H35Q19 202 24 186Z" fill="#136b65" />
+          <Path d="M25 178L49 125Q51 118 63 118H174Q185 118 188 125L211 178Q214 189 201 189H36Q21 189 25 178Z" fill={'url(#'+id+')'} />
+          <Path d="M39 166l14-34q2-6 11-6h13" fill="none" stroke="#aff9dc"/>
+          <Path d="M170 166h19m-16 8h19" stroke="#157368" strokeWidth="3"/>
+          <G transform="translate(115 151) scale(1 .83)">
+            <Circle r="50" fill="#196e68" /><Circle r="45" fill={cream} />
+            {Array.from({length:10},(_,i)=><Circle key={i} r="6" cy="-33" transform={'rotate('+i*32+')'} fill="#2f5a65" strokeWidth="2"/>)}
+            <Circle r="20" fill="#264458" strokeWidth="3"/>
+            <Star x={0} y={0} size={13} color={gold} />
+            <Path d="M-12 -24L-26 -46" strokeWidth="7"/><Path d="M-12 -24L-26 -46" stroke={gold} strokeWidth="3"/>
+          </G>
         </G>
-      ))}
-      {/* A tilted version of the precinct cap, sized for a very small officer. */}
-      <G transform="rotate(10 155 77)" stroke={ink} strokeLinejoin="round" strokeWidth="5">
-        <Path d="M94 77L77 49Q73 41 84 36L147 10Q155 7 163 10L232 36Q241 40 236 50L219 79Z" fill={'url(#cap' + id + ')'} />
-        <Path d="M86 44L154 17L225 42" fill="none" stroke="#92c5ff" strokeWidth="4" />
-        <Path d="M91 66Q155 51 222 66L218 86H94Z" fill="#163874" />
-        <Path d="M95 73Q154 60 216 73" fill="none" stroke={gold} strokeWidth="4" />
-        <Path d="M94 80Q154 68 218 80Q193 104 130 99Q79 96 94 80Z" fill="#294874" />
-        <Path d="M134 36L154 28L175 36Q175 60 154 66Q135 60 134 36Z" fill={gold} strokeWidth="3" />
-        <Star x={154} y={46} size={12} color="#a76121" />
-        <Star x={154} y={44} size={10} color="#fff4b5" />
-      </G>
-      {/* Cord, handset and glove. */}
-      <G stroke={ink} strokeWidth="5" strokeLinecap="round" strokeLinejoin="round">
-        <Path d="M91 205C70 246 37 222 53 216C67 212 73 246 48 238Q33 233 35 219" fill="none" />
-        <Path d="M52 128Q73 107 87 119L99 140Q103 148 93 153L78 157Q76 174 91 184L103 174Q110 168 116 175L131 195Q138 206 117 213C85 225 29 156 52 128Z" fill="#32b392" />
-        <Path d="M57 134Q68 121 80 123M98 191L109 182" fill="none" stroke="#b6ffde" strokeWidth="5" />
-        <Path d="M52 152Q64 141 71 151Q79 150 80 159Q89 167 78 176Q58 192 48 174Q40 162 52 152Z" fill="#fff0d5" strokeWidth="4" />
-        <Path d="M61 160l10-9M70 168l10-8" strokeWidth="3" />
+      </>}
+    </Svg>
+  );
+}
+
+function TinyOfficer({ size, level, motion }: { size: number; level: number; motion: boolean }) {
+  const blink = useOfficerBlink(motion);
+  const undercover = level === 6;
+  const cap = level === 1 || level === 3 || level === 5;
+  const suit = level === 4 ? cream : undercover ? '#374052' : '#4278c5';
+  return (
+    <Svg width={size} height={size} viewBox="0 0 160 160">
+      <G {...line} strokeWidth="4.5">
+        {level === 5 && <Path fill="#e4494a" d="M82 101Q125 89 147 122L141 119L152 142Q103 128 91 117Z" />}
+        {/* Legs, a dramatic pointing arm, and a single very important hip. */}
+        <Path d="M70 123L66 148H54M93 124L99 147H111M53 105Q35 120 27 91M107 97Q134 104 111 119" fill="none" />
+        <Path d="M58 88C31 50 99 36 112 81C128 131 70 148 49 123C32 101 69 103 58 88Z" fill="#ec6145" />
+        <Path d="M99 65Q121 119 53 121Q67 136 93 122Q125 105 99 65Z" stroke="none" fill="#b53940" />
+        <Path d="M60 72q1-7 10-10m-13 49l-2 3" stroke="#ffbc86" fill="none" strokeWidth="5"/>
+        {level > 1 && <G>
+          <Path fill={suit} d="M47 108q24 15 65-4l-3 15q-34 31-62 4Z" />
+          <Path d="M69 114l5 14 7-14" fill={gold} strokeWidth="3"/>
+        </G>}
+        <G transform="rotate(-16 91 115)">
+          <Path d="M80 108l11-4 11 4q0 14-11 18-11-4-11-18Z" strokeWidth="3" fill={gold} />
+          <Star x={91} y={114} size={6} color="#9c5429" />
+        </G>
+        <G transform={level === 1 ? 'translate(0 9)' : undefined}>
+          {undercover ? <Path d="M53 78h55l-6 13Q90 98 84 83H77Q68 97 56 89Z" fill={ink}/> :
+            [67,92].map((x,i)=><G key={x} transform={'translate('+x+' '+(i ? 82 : 80)+')'}>
+              {blink ? <Path d="M-6 0h12" /> : <>
+                <Ellipse rx={i ? 11 : 9} ry={i ? 14 : 11} fill="white" strokeWidth="3" />
+                <Circle cx="-3" cy="1" r="4" fill={ink} stroke="none"/>
+              </>}
+              {level === 4 && <Circle r="15" strokeWidth="3" fill="none"/>}
+            </G>)}
+          <Path d="M56 68l12 4m17 0 13-6M72 98q7 0 10-4" fill="none" />
+          {undercover && <Path d="M80 94q-7-9-16 1l-7-1q7 13 23 5 15 8 23-6l-8 2q-8-10-15-1Z" fill="#583228" strokeWidth="2" />}
+        </G>
+        {level === 0 && <Path d="M76 56q-7-15 4-13 7 4-3 9" fill="none" />}
+        {level === 2 && <Path d="M45 69l19-11 6-23 35 5 7 23 14 12Z" fill="#db904b" />}
+        {level === 3 && <G>
+          <Rect x="108" y="68" width="16" height="25" rx="7" fill="#3f698e"/>
+          <Path d="M116 92q0 12-23 10" fill="none" />
+          <Rect x="86" y="98" width="11" height="7" rx="3" fill={ink} />
+        </G>}
+        {cap && <G transform={level === 1 ? 'translate(-29 6) scale(1.38) rotate(9 80 50)' : 'rotate(-7 80 50)'}>
+          <Path d="M46 55L33 36L79 16L129 36L115 56Z" fill="#477bd5"/>
+          <Path d="M46 51Q82 44 117 53L114 63L43 61Z" fill="#233867"/>
+          <Path d="M44 60Q77 55 114 62Q69 76 38 64Z" fill="#3962a3"/>
+          <Star x={80} y={39} size={11} color={gold}/>
+        </G>}
+        {level === 2 && <G>
+          <Path d="M26 72L29 99" strokeWidth="8" />
+          <Circle cx="24" cy="51" r="21" fill="#8ddfef" />
+          <Path d="M12 51l11-12m-4 19 12-13" stroke="white" strokeWidth="3" />
+        </G>}
+        <Path d="M22 96l-4-13q0-5 5-3l3 5 4-6q5-1 3 7l-1 8Z" fill={cream} strokeWidth="3"/>
       </G>
     </Svg>
+  );
+}
+
+// The receiver jumps first, then Bean flies out and lands beside it. Keep all
+// motion inside the illustration so call controls never move or wait on a gag.
+export function HotlineBean({ width, level, motion, debut, onLand }: {
+  width: number; level: number; motion: boolean; debut: boolean; onLand: () => void;
+}) {
+  const [time] = useState(() => new Animated.Value(motion ? 0 : 1));
+  useEffect(() => {
+    if (!motion) {
+      time.setValue(1);
+      return;
+    }
+    const show = Animated.timing(time, {
+      toValue: 1, duration: debut ? 1580 : 460,
+      easing: Easing.linear, useNativeDriver: Platform.OS !== 'web',
+    });
+    show.start(({ finished }) => { if (finished && debut) onLand(); });
+    return () => show.stop();
+  }, [time, motion, debut, onLand]);
+  const unit = width / 360;
+  const size = unit * [103, 119, 131, 140, 147, 161, 161][level];
+  const path = (outputRange: number[]) => time.interpolate({
+    inputRange: [0, .12, .21, .31, .43, .54, .65, .79, .88, 1], outputRange,
+  });
+  const lift = path([0,-7,0,-6,-42,-48,-31,0,-5,0]);
+  const hop = path(debut ? [-90,-90,-90,-90,-125,-143,-110,0,-19,0] : [0,-6,-13,-17,-16,-12,-5,0,-3,0]);
+  return (
+    <View style={{ width, height: width * .65 }}>
+      <DeskPhone width={width} />
+      <Animated.View style={{ position: 'absolute', left: unit * 265 - size / 2, bottom: unit * 23 - size * .075,
+        opacity: debut ? time.interpolate({ inputRange: [0,.31,.4,1], outputRange: [0,0,1,1] }) : 1,
+        transform: [
+          { translateX: debut ? time.interpolate({ inputRange: [0,.31,.54,.79,1], outputRange: [-145,-145,-65,0,0].map(n => n*unit) }) : 0 },
+          { translateY: Animated.multiply(hop, unit) },
+          { rotate: time.interpolate({ inputRange: [0,.32,.66,.79,.9,1], outputRange: debut ?
+            ['-280deg','-280deg','-35deg','12deg','-7deg','0deg'] : ['-5deg','6deg','-3deg','2deg','0deg','0deg'] }) },
+          { scale: time.interpolate({ inputRange: [0,.31,.52,.74,.79,.88,1], outputRange: debut ? [.1,.1,.55,.99,.83,1.08,1] : [1,1,1,1,.96,1,1] }) },
+        ] }}>
+        <TinyOfficer level={level} size={size} motion={motion} />
+      </Animated.View>
+      <Animated.View style={{ position: 'absolute', top: 0, left: 0,
+        transform: debut ? [{ translateY: Animated.multiply(lift, unit) }, { rotate: time.interpolate({
+          inputRange: [0,.07,.14,.21,.29,.49,.79,.86,1],
+          outputRange: ['0deg','-4deg','4deg','-4deg','3deg','-5deg','0deg','2deg','0deg'],
+        }) }] : [] }}>
+        <DeskPhone width={width} receiver />
+      </Animated.View>
+    </View>
   );
 }
