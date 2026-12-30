@@ -133,7 +133,8 @@ export function HotlineBean({ width, level, motion, debut, onLand }: {
     inputRange: [0, .12, .21, .31, .43, .54, .65, .79, .88, 1], outputRange,
   });
   const lift = path([0,-7,0,-6,-36,-42,-32,0,0,0]);
-  const hop = path(debut ? [-56,-56,-56,-56,-80,-98,-73,0,-19,0] : [0,-6,-13,-17,-16,-12,-5,0,-3,0]);
+  // Leave room for the bigger hats during the tumble.
+  const hop = path([-56,-56,-56,-56,-80,-98,-73,0,-19,0]);
   const floor = unit * 176;
   return (
     <View style={{ width, height: unit * 202, overflow: 'hidden' }}>
@@ -158,7 +159,7 @@ export function HotlineBean({ width, level, motion, debut, onLand }: {
         opacity: debut ? time.interpolate({ inputRange: [0,.31,.4,1], outputRange: [0,0,1,1] }) : 1,
         transform: [
           { translateX: debut ? time.interpolate({ inputRange: [0,.31,.54,.79,1], outputRange: [0,0,unit * 38,0,0] }) : 0 },
-          { translateY: Animated.multiply(hop, unit) },
+          { translateY: Animated.multiply(hop, unit * (1 - level * .075)) },
           { rotate: time.interpolate({ inputRange: [0,.32,.66,.79,.9,1], outputRange: debut ?
             ['-280deg','-280deg','-35deg','12deg','-7deg','0deg'] : ['-5deg','6deg','-3deg','2deg','0deg','0deg'] }) },
           { scale: time.interpolate({ inputRange: [0,.31,.52,.74,.79,.88,1], outputRange: debut ? [.1,.1,.55,.99,.83,1.08,1] : [1,1,1,1,.96,1,1] }) },

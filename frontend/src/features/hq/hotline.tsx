@@ -37,29 +37,18 @@ export function Hotline() {
   const compact = height < 700 || width < 350;
   const size = Math.max(140, Math.min(360, width - 70, height * (compact ? .36 : .43)));
   const radio = appearance.minimal ? colors.blue : habitColors.academy;
-  const { level, remaining } = hotlineProgress(shift.journal, book?.chatDays ?? [], shift.day, book?.hotline);
-  const [preview, setPreview] = useState<number>();
+  const { level } = hotlineProgress(shift.journal, book?.chatDays ?? [], shift.day, book?.hotline);
   const funny = preferences.humor !== 'Off';
   const animate = motion && funny;
-  const [take, setTake] = useState(book?.hotline === undefined && animate ? 1 : 0);
+  const [take, setTake] = useState(1);
   const [finished, finish] = useState(0);
   const landed = useCallback(() => finish(take), [take]);
   const playing = animate && take > finished;
-  const selected = preview ?? (playing ? 0 : level);
-  const rank = ranks[selected];
-  const browsing = preview !== undefined && preview !== level;
+  const rank = ranks[level];
   const ready = !!book;
   useEffect(() => {
     if (ready) rememberRank(level);
   }, [level, ready, rememberRank]);
-  function browse(delta: number) {
-    finish(0);
-    setTake(0);
-    setPreview((selected + delta + ranks.length) % ranks.length);
-  }
-  const status = browsing ? (selected > level ? 'Preview · ' + rank.days + (rank.days === 1 ? ' active day' : ' active days') : 'Unlocked · Preview')
-    : remaining ? 'Chat or check in · ' + remaining + (remaining === 1 ? ' day' : ' days') + ' to next rank'
-    : 'All ranks unlocked';
   return (
     <View style={[center, { flexGrow: 1, gap: compact ? 5 : 15, borderRadius: 28, padding: compact ? 8 : 14,
       backgroundColor: appearance.minimal ? palette.hq.panel : '#112938' }]}>
@@ -67,34 +56,16 @@ export function Hotline() {
       <View style={[center, { gap: 4, width: '100%' }]}>
         <Button silent accessibilityLabel={'Officer Bean, ' + rank.look + (animate ? '. Replay entrance' : '')}
           accessibilityRole={animate ? 'button' : 'image'} disabled={!animate}
-          onPress={() => { setPreview(undefined); setTake(n => n + 1); }}>
-          <HotlineBean key={selected + '-' + take} width={size} level={selected}
+          onPress={() => setTake(n => n + 1)}>
+          <HotlineBean key={take} width={size} level={level}
             motion={animate} debut={playing} onLand={landed} />
         </Button>
-        <VoiceLine key={selected + '-' + take + '-' + playing} color={radio} motion={animate} />
+        <VoiceLine key={take + '-' + playing} color={radio} motion={animate} />
         {funny && <View style={[center, { minHeight: compact ? 62 : 78, width: '100%', maxWidth: 340, paddingHorizontal: 6 }]}>
           <Label weight="heavy" size={compact ? 16 : 19} style={{ textAlign: 'center' }} accessibilityLiveRegion="polite">
             {playing ? '“Please hold. I’m under the phone.”' : '“' + rank.line + '”'}
           </Label>
         </View>}
-        <View style={[row, { gap: 6, maxWidth: '100%' }]}>
-          <Button accessibilityLabel="Preview previous rank" onPress={() => browse(-1)}
-            style={[center, { width: 44 }]}>
-            <View style={{ transform: [{ rotate: '180deg' }] }}><Icon name="right" size={20} color={radio}/></View>
-          </Button>
-          <View style={[center, { width: 143, flexShrink: 1 }]}>
-            <Label weight="heavy" size={15} color={radio} style={{ textAlign: 'center' }} accessibilityLiveRegion="polite">
-              {'0' + selected + ' · ' + rank.name}
-            </Label>
-          </View>
-          <Button accessibilityLabel="Preview next rank" onPress={() => browse(1)}
-            style={[center, { width: 44 }]}>
-            <Icon name="right" size={20} color={radio}/>
-          </Button>
-        </View>
-        <Label size={13} weight="bold" color={colors.muted} style={{ textAlign: 'center' }}>
-          {playing ? 'Officer Bean speaking…' : status}
-        </Label>
       </View>
       <View style={[center, { gap: compact ? 3 : 9, width: '100%' }]}>
         <Button style={[row, center, { paddingHorizontal: 24, borderRadius: 24, backgroundColor: radio + '18' }]}
