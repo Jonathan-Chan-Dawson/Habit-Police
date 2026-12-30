@@ -32,11 +32,7 @@ export const dialogue = {
   General: ['What’s on your mind?', 'Tell me what happened. We’ll look for a pattern.'],
   Advice: ["Let's find the part that feels hardest.", 'Want a practical idea or a minute to talk?'],
   Investigate: ['What happened just before that?', "Let's check my theory against yours."],
-  voice: [
-    'Voice calls aren’t available yet. You can type a message to me.',
-    'Dispatch is untangling the cord.',
-    'The switchboard is on a donut break.',
-  ],
+  voice: '“Officer Bean speaking. They asked for a human being. There was a typo.”',
   support: ["I'm listening.", 'We can stop here.', 'Would a smaller step help?'],
   waiting: [
     'Reading your report…',

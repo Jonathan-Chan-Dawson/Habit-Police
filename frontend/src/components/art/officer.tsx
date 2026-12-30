@@ -4,6 +4,16 @@ import { View } from 'react-native';
 import Svg, { Circle, Ellipse, Path, G, Defs, LinearGradient, Stop, Rect } from 'react-native-svg';
 import { Star } from './symbols';
 
+export function useOfficerBlink(motion: boolean) {
+  const [blink, setBlink] = useState(false);
+  useEffect(() => {
+    if (!motion) return;
+    const id = setTimeout(() => setBlink(!blink), blink ? 135 : 3500 + Math.random() * 3400);
+    return () => clearTimeout(id);
+  }, [motion, blink]);
+  return motion && blink;
+}
+
 export function Officer({
   size,
   happy,
@@ -23,13 +33,7 @@ export function Officer({
 }) {
   // Stacked screens can render several officers in the same SVG document.
   const id = useId().replace(/[^a-zA-Z0-9]/g, '');
-  const [blink, setBlink] = useState(false);
-  useEffect(() => {
-    if (!motion) return;
-    // Schedule just the two expression frames, with a different pause each time.
-    const id = setTimeout(() => setBlink(!blink), blink ? 135 : 3500 + Math.random() * 3400);
-    return () => clearTimeout(id);
-  }, [motion, blink]);
+  const blink = useOfficerBlink(motion);
   const ink = '#17253d';
   const startled = reaction === 'startled';
   const imp = reaction === 'imp';
@@ -155,7 +159,7 @@ export function Officer({
                 <Circle cx="94" cy="163" r="10" fill={ink} />
                 <Circle cx="91" cy="159" r="3" fill="#fff" />
               </>
-            ) : reaction === 'laugh' || (reaction === 'wink' && flip) || (!reaction && motion && blink) ? (
+            ) : reaction === 'laugh' || (reaction === 'wink' && flip) || (!reaction && blink) ? (
               <Path
                 d="M80 166Q93 154 106 166"
                 stroke={ink}

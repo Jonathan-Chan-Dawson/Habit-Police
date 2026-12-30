@@ -20,9 +20,10 @@ import { Reveal } from '../characters/lead-card';
 import { Reply } from '../dispatch/reports';
 import { Composer } from './composer';
 import { Officer } from '@/components/art/officer';
+import { HotlineBean } from '@/components/art/hotline-bean';
 import { Icon, Insignia } from '@/components/art/symbols';
 import { Label, Button, Screen, center, row } from '@/components/ui';
-import { colors, column, palette } from '@/constants/precinct';
+import { colors, column, habitColors, palette } from '@/constants/precinct';
 import { useKeyboardInset } from '@/hooks/use-keyboard-inset';
 import { useOpenChat } from '../chat/chat-screen';
 import { useSession } from '../session';
@@ -499,16 +500,19 @@ function Bean({ size, room, visit: guest, floatDate }: { size: number; room: num
   );
 }
 function Hotline() {
-  const { motion, preferences, setPanel } = useSession();
+  const { motion, preferences, setPanel, appearance } = useSession();
   const openChat = useOpenChat();
   const { height, width } = useWindowDimensions();
-  const diameter = Math.min(300, width * 0.7, height * 0.34);
-  const radio = palette.academy.accent;
+  const diameter = Math.min(300, width * 0.72, height * 0.36);
+  const radio = appearance.minimal ? colors.blue : habitColors.academy;
   return (
     <View
       style={[
         center,
-        { flexGrow: 1, gap: 18, backgroundColor: '#112938', borderRadius: 28, padding: 18 },
+        {
+          flexGrow: 1, gap: height < 700 ? 10 : 16, borderRadius: 28, padding: 18,
+          backgroundColor: appearance.minimal ? palette.hq.panel : '#112938',
+        },
       ]}
     >
       <View style={row}>
@@ -517,54 +521,18 @@ function Hotline() {
           OFFICER HOTLINE
         </Label>
       </View>
-      <View
-        style={[
-          center,
-          {
-            width: diameter,
-            height: diameter,
-            borderRadius: diameter / 2,
-            borderColor: '#377a79',
-            borderWidth: 1,
-            backgroundColor: '#19404b',
-          },
-        ]}
-      >
-        <View
-          style={[
-            center,
-            {
-              width: '88%',
-              height: '88%',
-              borderRadius: diameter / 2,
-              borderColor: '#449b91',
-              borderWidth: 1,
-            },
-          ]}
-        >
-          <Officer size={diameter * 0.85} motion={motion} happy />
-        </View>
+      <View accessible accessibilityRole="image"
+        accessibilityLabel="Officer Bean, a red bean in a police cap holding a mint telephone">
+        <HotlineBean size={diameter} motion={motion && !appearance.minimal} />
       </View>
-      <Label weight="heavy" size={19} style={{ textAlign: 'center' }}>
-        {preferences.humor === 'Off' ? 'Voice calls aren’t available yet. Send a written message instead.' : dialogue.voice[0]}
-      </Label>
-      <View style={[row, { gap: 4 }]}>
-        {[4, 7, 12, 6, 16, 28, 18, 8, 14, 32, 23, 12, 6, 16, 24, 11, 5, 8, 4].map((height, i) => (
-          <View
-            key={i}
-            style={{
-              height,
-              width: 4,
-              borderRadius: 3,
-              backgroundColor: radio,
-              opacity: 0.28 + height / 70,
-            }}
-          />
-        ))}
+      <View style={[center, { gap: 8 }]}>
+        <Label weight="heavy" size={21} style={{ textAlign: 'center' }}>
+          {preferences.humor === 'Off' ? 'Officer Bean' : dialogue.voice}
+        </Label>
+        <Label weight="bold" size={14} color={colors.muted} style={{ textAlign: 'center' }}>
+          Calls aren’t available yet. Microphone off.
+        </Label>
       </View>
-      <Label weight="bold" color={radio}>
-        Voice preview · Microphone off
-      </Label>
       <Button
         style={[row, center, { paddingHorizontal: 24, borderRadius: 24, backgroundColor: radio }]}
         onPress={openChat}
