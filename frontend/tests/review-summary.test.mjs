@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { basic, journalSchema } from '../src/features/agenda/model.ts';
-import { reviewSummary } from '../src/features/agenda/review-summary.ts';
+import { completedToday, reviewSummary } from '../src/features/agenda/review-summary.ts';
+import { dayStats } from '../src/features/agenda/schedule.ts';
 
 const pages = { ...basic, unit: 'Pages', target: 10, minimum: 3, stretch: 15 };
 const minutes = { ...basic, unit: 'Minutes', target: 20 };
@@ -15,6 +16,56 @@ const routines = { read: [read], call: [call], walk: [walk] };
 const checked = { goal: basic, amount: 1 };
 const reviewed = (entries, period = 7, today = '2025-01-03', items = routines) =>
   reviewSummary(items, journalSchema.parse({ entries }), today, period);
+
+test('the completion message requires a real win and no incomplete goal, incident or pending session', () => {
+  const complete = (rows, missions = [], focus = false) =>
+    completedToday(dayStats(rows, missions), missions, focus);
+  const done = { item: walk, entry: checked };
+  const rest = { item: read, entry: { goal: pages, amount: 0, note: 'Rest' } };
+  const resisted = { member: { kind: 'jail' }, entry: { note: 'Close call' } };
+  assert.equal(complete([]), false);
+  assert.equal(complete([rest]), false);
+  assert.equal(complete([done, rest, resisted]), true);
+  assert.equal(complete([done, { item: read }]), false);
+  assert.equal(complete([done, { item: read, entry: { goal: pages, amount: 1 } }]), false);
+  assert.equal(complete([done, { ...resisted, filed: true }]), false);
+  assert.equal(complete([done, { ...resisted, entry: { note: 'It happened' } }]), false);
+  assert.equal(complete([done], [], true), false);
+  for (const mission of [{ active: true }, { active: false }, { active: false, result: 'partly' }]) {
+    assert.equal(complete([done], [mission]), false);
+  }
+  assert.equal(complete([done], [{ active: false, result: 'worked' }]), true);
+});
+
+test('one weekly insight links to the same dated records and adjusts after a correction', () => {
+  const entries = {
+    '2024-12-31': { walk: checked },
+    '2025-01-01': { walk: checked },
+    '2025-01-02': { walk: checked },
+    '2025-01-03': { call: checked, read: { goal: pages, amount: 2 } },
+  };
+  const report = reviewed(entries);
+  assert.equal(report.highlight.id, report.habits[0].id);
+  assert.equal(report.highlight.text, 'You logged wins 3 days in a row.');
+  assert.deepEqual(report.habits[0].records.map(r => r.date), ['2025-01-02', '2025-01-01', '2024-12-31']);
+  assert.equal(reviewed(entries, 30).highlight, undefined);
+  assert.equal(reviewed(entries, 365).highlight, undefined);
+  entries['2025-01-01'].walk = { goal: basic, amount: 0, note: 'Rest' };
+  assert.equal(reviewed(entries).highlight, undefined);
+});
+
+test('minimums and resisted days qualify and disputed wins never appear in weekly evidence', () => {
+  const dates = ['2024-12-31', '2025-01-01', '2025-01-03'];
+  const reading = Object.fromEntries(dates.map((date, i) => [date, { read: { goal: pages, amount: i ? 10 : 3 } }]));
+  assert.equal(reviewed(reading).highlight.text, 'Your minimum earned 1 of your 3 wins.');
+  const suspect = { id: 'scroll', kind: 'jail', habit: 'Scrolling' };
+  const entries = Object.fromEntries(dates.map((date, i) => [date, {
+    scroll: { goal: basic, amount: 0, note: i ? 'Close call' : 'Avoided' },
+  }]));
+  const summary = lastSeen => reviewSummary({}, journalSchema.parse({ entries }), dates[2], 7, [{ ...suspect, lastSeen }]);
+  assert.equal(summary().highlight.text, 'You resisted on 2 of your 3 winning days.');
+  assert.equal(summary(dates[1]).highlight, undefined);
+});
 
 test('practice days count distinct dates, full targets include stretches, and tasks stay separate', () => {
   const report = reviewed({
@@ -87,7 +138,7 @@ test('30 and 365 day windows include the first and last local date across leap d
   assert.equal(leap.practiceDays, 2);
 });
 
-test('HQ reviews include recruits and avoided days without giving credit for incidents', () => {
+test('HQ reviews count avoided days and resisted urges but exclude incidents', () => {
   const roster = [
     { id: 'recruit', kind: 'academy', habit: 'Write' },
     { id: 'suspect', kind: 'jail', habit: 'Scrolling', lastSeen: '2025-01-03' },
@@ -101,8 +152,9 @@ test('HQ reviews include recruits and avoided days without giving credit for inc
     '2025-01-03': { suspect: incident('Avoided'), call: checked },
   } });
   const review = reviewSummary(routines, journal, '2025-01-03', 7, roster);
-  assert.equal(review.practiceDays, 2);
-  assert.equal(review.counts.full, 3);
+  assert.equal(review.practiceDays, 3);
+  assert.equal(review.counts.full, 4);
+  assert.deepEqual(review.habits.find(h => h.id === 'suspect').records.map(r => r.entry.note), ['Avoided', 'Close call']);
   assert.equal(review.tasks.counts.full, 1);
   assert.deepEqual(review.habits.map(h => h.title).sort(), ['Scrolling', 'Walk', 'Write']);
 });

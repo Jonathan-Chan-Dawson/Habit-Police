@@ -1,9 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Animated, View } from 'react-native';
+import { Animated } from 'react-native';
+import { View } from '@/components/themed';
 
 import { Label, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
-import { QuickLog } from '../characters/quick-log';
 import { useDemoProgress } from './demo-progress';
 import { useSession } from '@/features/session';
 import type { Recruit } from '@/services/precinct';
@@ -64,7 +64,7 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
   }, [xp, motion, fill]);
 
   return (
-    <Panel title="Practice session">
+    <Panel title="Practice progress">
       <View style={[row, { justifyContent: 'space-between' }]}>
         <Label weight="bold" color={colors.gold}>
           Level {level}
@@ -83,7 +83,6 @@ function DemoPractice({ member }: { member: DemoRecruit }) {
           }}
         />
       </View>
-      <QuickLog member={member} />
       <Label size={12} color={colors.muted}>
         Demo only. Progress resets when the app reloads.
       </Label>

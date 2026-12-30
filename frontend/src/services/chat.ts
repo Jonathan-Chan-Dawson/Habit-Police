@@ -80,7 +80,7 @@ const guide: [RegExp, string][] = [
   ],
   [
     /\bshift\b|\bplan\b|\bcalendar\b|\blight day\b/i,
-    'Today’s Shift at HQ holds your watched habits and goals for the day. Tough day? Light day drops the targets to their minimum.',
+    'Open Today to see your tasks and scheduled habits. Tap the calendar to pick a date. Light day suggests a smaller step while keeping your goal.',
   ],
   [
     /\b(?:jokes?|funny|laugh|riddle|fun)\b/i,

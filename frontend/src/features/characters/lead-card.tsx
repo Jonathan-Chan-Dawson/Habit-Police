@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { Spotlight, IdentityStrip, EventBean } from './update-card';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator } from 'react-native';
+import { View } from '@/components/themed';
 import { useState } from 'react';
 import { Icon, Insignia } from '@/components/art/symbols';
 import { ConfirmDialog, Button, Label, center, row } from '@/components/ui';
@@ -59,8 +60,8 @@ export function DiscoveryOffer({
           style={[center, { flex: 1, backgroundColor: accent, borderRadius: 13 }]}
           onPress={() => {
             // Send only the same fields as manual creation. No chat text or practice credit.
-            const { kind, habit, name, portrait_key } = offer;
-            void createCharacter({ kind, habit, name, portrait_key });
+            const { kind, habit, name, portrait_key, check_in_label } = offer;
+            void createCharacter({ kind, habit, name, portrait_key, check_in_label });
           }}
         >
           <Label weight="heavy" color={colors.ink}>

@@ -1,11 +1,14 @@
+import { minimalThemes, resolveTheme } from '@/constants/minimal';
+import { MinimalPalette } from '@/components/themed';
 import { practicedOn, practiceOnce, currentLevel, undoPractice, useDemoRevision } from './academy/demo-progress';
-import { assignmentsOn, completed as agendaCompleted, agendaFor } from './agenda/schedule';
-import { achieved, changePace, goalFor, paceFor, record, type Goal, type Pace } from './agenda/model';
+import { assignmentsOn, dailyProgress, agendaFor } from './agenda/schedule';
+import { achieved, changePace, goalFor, jailCheckIn, paceFor, record, type Goal, type Pace } from './agenda/model';
 import { useDaily } from './agenda/use-daily';
 import { reconcileSteps, routinesOn, saveRoutine, type Routine, type Routines } from './agenda/routines';
-import { focusMission, resolveFocusConflict, type Focus } from './agenda/focus';
+import { focusMission, focusReviewLabel, missionTimeOffer, resolveFocusConflict, timerOffsets, type Focus } from './agenda/focus';
 import { backup, personalOnly, WorkspaceConflict, type Backup, type Workspace } from '@/services/workspace';
 import { useCloud } from './agenda/use-cloud';
+import { same } from '@/services/planner-sync';
 import { useReminders } from './agenda/use-reminders';
 import { useEncounterClock } from './hq/encounter-clock';
 import { router, usePathname } from 'expo-router';
@@ -22,7 +25,7 @@ import {
 import { hasRunningTimer } from '@/services/timer';
 import { rememberOpening } from './hq/opening';
 import { progressCue, usePrecinctAudio } from '@/services/audio';
-import { AccessibilityInfo, AppState, type View } from 'react-native';
+import { AccessibilityInfo, AppState, useColorScheme, type View } from 'react-native';
 import {
   localDay,
   shiftGroup,
@@ -33,6 +36,8 @@ import {
   type Change,
 } from '@/services/attempt';
 import { getJailCaseStage, completeJailMission, useJailEvents } from './jail/mission-state';
+import { checkInCue } from './characters/everyday-actions';
+import { practiceRank } from './characters/case-notice';
 import { addCustomMember, useCustomMembers } from './characters/custom-members';
 import { configuredService } from '@/services/config';
 import type { Account } from '@/services/auth';
@@ -75,14 +80,8 @@ import type {
 import { onFile } from '@/services/guidance';
 
 export const sections = ['Missions', 'Police Report', 'Case History'] as const;
-export type HabitMenuTarget = {
-  id: string;
-  calendar: boolean;
-  afterSave?: () => void;
-  anchor: { right: number; top: number; bottom: number };
-};
-
 export type Panel =
+  | import('./settings/quick-settings').QuickSetting
   | (typeof sections)[number]
   | 'Mission'
   | 'Mission editor'
@@ -92,8 +91,6 @@ export type Panel =
   | 'Reaction'
   | 'Demo & AI'
   | 'Officer Hotline'
-  | 'Jail'
-  | 'Academy'
   | 'Bean chat'
   | 'Context'
   | 'Conversation'
@@ -113,7 +110,6 @@ function useSessionState(service: PrecinctService, owner: string) {
   const [previewEntrance, setPreviewEntrance] = useState<string>();
   const [testDays, setTestDays] = useState(0);
   // The menu outlives its row when a filter or a calendar change moves the habit.
-  const [habitMenu, setHabitMenu] = useState<HabitMenuTarget>();
   const [panel, changePanel] = useState<Panel>();
   // Chat style overlays HQ. Replacing the current panel would unmount the exchange.
   const [choosingStyle, setChoosingStyle] = useState(false);
@@ -143,14 +139,16 @@ function useSessionState(service: PrecinctService, owner: string) {
     return () => clearTimeout(timer);
   }, [confirmation]);
   const quiet = preferences.viewMode !== 'Detective';
+  const themeName = resolveTheme(preferences.minimalColor, useColorScheme());
   const appearance = {
+    themeName,
+    layout: quiet ? preferences.minimalLayout : preferences.detectiveLayout,
     minimal: quiet,
     portraits: !quiet || !!preferences.minimalPortraits,
     names: !quiet || !!preferences.minimalNames,
     showXP: !quiet || !!preferences.minimalXP,
     backgrounds: !quiet || !!preferences.minimalBackgrounds,
-    background: preferences.minimalColor === 'Forest' ? '#102c29' :
-      preferences.minimalColor === 'Charcoal' ? '#202126' : '#151f31',
+    background: minimalThemes[themeName].bg,
   };
   // Capture the launch route once. Tab changes and returning from another screen never rearm it.
   const hqBean = useRef<React.ComponentRef<typeof View>>(null);
@@ -307,6 +305,8 @@ function useSessionState(service: PrecinctService, owner: string) {
     watchDaily, configure, logAmount, week, weeklyDone, annotate, storageError, storageFailed } = daily;
   const [hydrated, hydrate] = useState(false);
   const [routines, setRoutines] = useState<Routines>({});
+  // Demo recruits disappear on reload. Keep the original task in local storage.
+  const [demoOriginals, rememberOriginals] = useState<Routines>({});
   const [reminderTimes, setReminderTimes] = useState<Record<string, string>>({});
   const [savedWorkspace, setSavedWorkspace] = useState<Workspace>();
   const [cloudBase, setCloudBase] = useState<Backup>();
@@ -316,7 +316,6 @@ function useSessionState(service: PrecinctService, owner: string) {
   const selected = missions.find((m) => m.id === selectedMission);
   function openMission(id: string) {
     selectMission(id);
-    setHabitMenu(undefined);
     setPanel('Mission');
   }
   useEffect(() => {
@@ -331,7 +330,8 @@ function useSessionState(service: PrecinctService, owner: string) {
         setCloudBase(saved.cloudBase);
         setFocus(saved.focus);
         setReminderTimes(saved.reminderTimes);
-        if (saved.journal) setJournal(saved.journal);
+        const restored = saved.journal;
+        if (restored) setJournal(initial => ({ ...restored, goals: { ...initial.goals, ...restored.goals } }));
         setPins((old) => Array.from(new Set([...saved.pins, ...old])));
         setStarts((old) => ({ ...saved.starts, ...old }));
         setWeekdays((old) => ({ ...saved.weekdays, ...old }));
@@ -366,8 +366,8 @@ function useSessionState(service: PrecinctService, owner: string) {
       checks: !data ? checks : Object.fromEntries(Object.entries(checks).filter(([id]) => ids.has(id))),
       offsets: !data ? offsets : Object.fromEntries(Object.entries(offsets).filter(([id]) => ids.has(id))),
     };
-    return service.mode === 'demo' ? personalOnly(snapshot) : snapshot;
-  }, [cloudBase, reminderTimes, journal, routines, focus, pins, starts, weekdays, notes, hydrated, data, workingSteps, checks, offsets, service.mode]);
+    return service.mode === 'demo' ? personalOnly({ ...snapshot, routines: { ...routines, ...demoOriginals } }) : snapshot;
+  }, [cloudBase, demoOriginals, reminderTimes, journal, routines, focus, pins, starts, weekdays, notes, hydrated, data, workingSteps, checks, offsets, service.mode]);
   useEffect(() => {
     if (!workspace) return;
     let current = true;
@@ -383,27 +383,29 @@ function useSessionState(service: PrecinctService, owner: string) {
     });
     return () => { current = false; };
   }, [workspace, chatOwner, storageFailed, storageRetry]);
-  const running = active.find(m => hasRunningTimer(m, offsets));
+  const displayOffsets = timerOffsets(focus, offsets);
+  const running = active.find(m => hasRunningTimer(m, displayOffsets));
   // A single waking timeout avoids rerendering every tab once a second.
   const featured =
     running ??
+    active.find((m) => m.id.startsWith('focus:')) ??
     active.find((m) => m.startedAt && !m.minutes && !m.pausedAt && !m.local?.pausedAt) ??
     active.find((m) => m.startedAt);
-  const [alarmTitle, setAlarmTitle] = useState<string>();
+  const [alarm, setAlarm] = useState<{ id: string; title: string }>();
   const deadline = running?.startedAt
-    ? Date.parse(running.startedAt) + (running.minutes * 60 + (offsets[running.id] ?? 0)) * 1000
+    ? Date.parse(running.startedAt) + (running.minutes * 60 + (displayOffsets[running.id] ?? 0)) * 1000
     : 0;
   useEffect(() => {
     if (!deadline) return;
     const timeout = setTimeout(
       () => {
         tick(Date.now());
-        if (preferences.timerAlarm && running?.title) setAlarmTitle(running.title);
+        if (preferences.timerAlarm && running?.title) setAlarm({ id: running.id, title: running.title });
       },
       Math.max(0, deadline - Date.now() + 10),
     );
     return () => clearTimeout(timeout);
-  }, [deadline, running?.title, preferences.timerAlarm]);
+  }, [deadline, running?.id, running?.title, preferences.timerAlarm]);
   const approval = useRef('');
   function editPlan(draft: Plan) {
     approval.current = newKey();
@@ -448,7 +450,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     else setPanel('Missions');
     setOutcome(undefined);
   }
-  function changeLocal(m: Mission, change: Change) {
+  function changeLocal(m: Mission, change: Change, finishedAt?: number) {
     if (!m.local || !m.active || locked.current || uncertain) return;
     if ((change.action === 'start' || change.action === 'resume') && m.minutes && running) return;
     const updated = changeAttempt(m, change, new Date().toISOString());
@@ -488,6 +490,7 @@ function useSessionState(service: PrecinctService, owner: string) {
           title: m.title,
           memberId: m.memberId,
           result: change.result,
+          time: finishedAt ? missionTimeOffer(m, roster, journal, offsets[m.id] ?? 0, finishedAt) : undefined,
           updates: [],
         });
     } else {
@@ -598,11 +601,26 @@ function useSessionState(service: PrecinctService, owner: string) {
       current = false;
     };
   }, [owner]);
-  function prefer(change: Partial<Preferences>) {
+  const prefer = useCallback((change: Partial<Preferences>) => {
     const next = { ...preferences, ...change };
     setPreferences(next);
     void savePreferences(owner, next).then(() => setPreferenceError(false), () => setPreferenceError(true));
-  }
+  }, [owner, preferences]);
+
+  // Establish the existing roster silently. Only additions get an individual invitation.
+  const knownProfiles = useRef<Set<string> | undefined>(undefined);
+  useEffect(() => {
+    if (!preferencesReady || !data) return;
+    const current = new Set(data.members.map(m => m.id));
+    if (!connected) custom.forEach(m => current.add(m.id));
+    const previous = knownProfiles.current;
+    knownProfiles.current = current;
+    const additions = previous ? [...current].filter(id => !previous.has(id)) : [];
+    if (!additions.length) return;
+    const pending = preferences.unopenedProfiles.filter(id => current.has(id));
+    prefer({ unopenedProfiles: [...new Set([...pending, ...additions])] });
+  }, [connected, custom, data, preferencesReady, preferences.unopenedProfiles, prefer]);
+
   function changeView(viewMode: Preferences['viewMode']) {
     if (preferences.viewMode === viewMode) return;
     setLaunching(false);
@@ -637,6 +655,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     title: string;
     memberId: string;
     result: MissionResult;
+    time?: ReturnType<typeof missionTimeOffer>;
     updates: Update[];
   }>();
   // A level boundary can be crossed without a rank event, even after a streak gap.
@@ -708,6 +727,7 @@ function useSessionState(service: PrecinctService, owner: string) {
           habit: body.habit,
           name: body.name,
           portrait: body.portrait_key,
+          checkInLabel: body.check_in_label ?? undefined,
         });
         dismissOffer(body.habit);
         saved = member.id;
@@ -800,7 +820,7 @@ function useSessionState(service: PrecinctService, owner: string) {
         (old) => old && { ...old, missions: old.missions.map((m) => (m.id === id ? started : m)) },
       );
     });
-  const finishMission = (id: string, result: MissionResult) =>
+  const finishMission = (id: string, result: MissionResult, finishedAt?: number) =>
     act(id, async () => {
       const mission = data?.missions.find((m) => m.id === id);
       if (!cases || !mission) return;
@@ -820,7 +840,10 @@ function useSessionState(service: PrecinctService, owner: string) {
       cue(progressCue(updates) ?? levelCue(rest.members) ?? (result === 'worked' ? 'worked' : 'tick'));
       if (panel === 'Mission') setPanel('Missions');
       encounters.signal(result === 'worked' ? 'win' : 'retry', mission.memberId);
-      setOutcome({ id, title: mission.title, memberId: mission.memberId, result, updates });
+      setOutcome({
+        id, title: mission.title, memberId: mission.memberId, result, updates,
+        time: finishedAt ? missionTimeOffer(mission, roster, journal, offsets[id] ?? 0, finishedAt) : undefined,
+      });
     });
 
   function receive({ reports, response, members, missions, history, leads }: Receipt) {
@@ -1026,8 +1049,9 @@ function useSessionState(service: PrecinctService, owner: string) {
       m.lastPractice === day
     )
       return 'Credit earned';
-    if (m.lastSeen === day) return m.kind === 'jail' ? 'It happened' : 'Practiced';
-    return notes[m.id]?.day === day ? notes[m.id].value : undefined;
+    const note = notes[m.id]?.day === day ? notes[m.id].value : undefined;
+    if (m.kind === 'jail') return jailCheckIn(journal.entries[day]?.[m.id], m.lastSeen === day, note);
+    return m.lastSeen === day ? 'Practiced' : note;
   }
   // Undo only the local event created by this check-in. A recovery mission owns
   // its jailbreak once assigned, and the API has no reversal for filed reports.
@@ -1053,13 +1077,13 @@ function useSessionState(service: PrecinctService, owner: string) {
       undoPractice(m.id);
       setJournal(old => record(old, day, m.id));
     } else {
-      const note = notes[m.id];
-      if (note.transitionId)
+      const note = notes[m.id]?.day === day ? notes[m.id] : undefined;
+      if (note?.transitionId)
         recordTransition((old) => old.filter((e) => e.id !== note.transitionId));
       // Tapping a selected check-in clears it, even if it replaced an earlier note.
-      annotate(m.id, replaceWith === undefined ? note.prior?.value : replaceWith ?? undefined);
+      annotate(m.id, replaceWith === undefined ? note?.prior?.value : replaceWith ?? undefined);
     }
-    cue('tick');
+    cue(checkInCue(replaceWith));
   }
   const logged = (m: Member) => {
     const e = journal.entries[day]?.[m.id];
@@ -1080,9 +1104,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     reminderTimes, setReminderTimes, pins, starts, weekdays, roster, missions, recorded, day,
   });
   const dailyRows = agendaFor({ date: day, today: day, routines, journal, sunday: preferences.sunday, roster, pins, weekdays, starts });
-  const openCount = dailyRows.filter(row => row.member ? !logged(row.member)
-    : row.entry?.note !== 'Rest' && !agendaCompleted(row)).length
-    + assignmentsOn(missions, day, day).filter(m => m.active).length;
+  const progress = dailyProgress(dailyRows, assignmentsOn(missions, day, day));
   const local = useMemo(() => {
     if (!service.planner || !workspace || workspace !== savedWorkspace || !preferencesReady || storageError) return;
     return backup.parse({ ...workspace, settings: preferences });
@@ -1100,19 +1122,25 @@ function useSessionState(service: PrecinctService, owner: string) {
     setChecks(next.checks);
     setWorkingSteps(next.steps);
     setOffsets(next.offsets);
-    const { viewMode, sunday, coachHiddenOn } = next.settings;
+    const { viewMode, sunday, coachHiddenOn, grouping, groupLabels } = next.settings;
     if (viewMode !== preferences.viewMode || sunday !== preferences.sunday ||
-        coachHiddenOn !== preferences.coachHiddenOn) {
-      prefer({ viewMode, sunday, coachHiddenOn });
+        coachHiddenOn !== preferences.coachHiddenOn || grouping !== preferences.grouping ||
+        !same(groupLabels, preferences.groupLabels)) {
+      prefer({ viewMode, sunday, coachHiddenOn, grouping, groupLabels });
       if (viewMode !== 'Detective') setLaunching(false);
     }
   });
   const planner = {
     cloud, reminders,
+    focusReviewLabel: focusReviewLabel(focus, journal),
     routines, personal, focus, setFocus, hydrated, saving: workspace !== savedWorkspace, preferenceError, conflict,
     retry: () => {
       if (preferenceError) prefer({});
       retryStorage(n => n + 1);
+    },
+    retireTask(item: Routine) {
+      if (!connected) rememberOriginals(old => ({ ...old, [item.id]: routines[item.id] }));
+      setRoutines(old => saveRoutine(old, { ...item, archived: true }, day));
     },
     save(item: Routine) {
       setJournal(old => reconcileSteps(old, day, routines[item.id]?.at(-1), item));
@@ -1144,8 +1172,9 @@ function useSessionState(service: PrecinctService, owner: string) {
     completed,
     due,
     dailyRows,
-    summary: openCount ? openCount + ' left' : 'All done',
+    progress,
     canUndo,
+    logPastCheckIn: daily.logPastCheckIn,
     undo,
     recorded,
     status,
@@ -1155,33 +1184,35 @@ function useSessionState(service: PrecinctService, owner: string) {
     weekdays,
     setWeekdays,
   };
+  // Some saved attempts have no event (e.g. cancelled, or outside the loaded
+  // history window). Keep them reachable in Dispatch without repeating a result.
+  const history = [...(!connected ? dailyLog : []), ...(data?.history ?? [])];
+  const reported = new Set(history.filter(e => e.mission).map(e => e.missionId));
   const log = [
     ...transitions,
-    ...plans
-      .filter((m) => m.local?.endedAt && (!m.local.plan.daily || m.local.cancelled))
+    ...missions
+      .filter(m => !m.active && !m.id.startsWith('focus:') && !reported.has(m.id))
       .map((m) => ({
         id: m.id,
         missionId: m.id,
         at: m.local?.endedAt,
+        day: m.finishedOn,
         memberId: m.memberId,
         mission: true,
-        summary: (m.local?.cancelled ? 'Cancelled · ' : 'Completed · ') + m.title,
+        summary: (m.cancelled || m.local?.cancelled ? 'Cancelled · ' : 'Completed · ') + m.title,
       })),
-    ...(!connected ? dailyLog : []),
-    ...(data?.history ?? []),
+    ...history,
   ];
   return {
     cue,
     appearance,
     planner,
     changeView,
-    habitMenu,
-    setHabitMenu,
     confirmChange,
     confirmation: !panel && confirmation?.path === path ? confirmation.text : undefined,
     withClick,
-    alarmTitle,
-    setAlarmTitle,
+    alarm,
+    setAlarm,
     stopAlarmSound,
     shift,
     launching,
@@ -1221,7 +1252,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     setWorkingSteps,
     checks,
     setChecks,
-    offsets,
+    offsets: displayOffsets,
     setOffsets,
     selected,
     openMission,
@@ -1232,6 +1263,17 @@ function useSessionState(service: PrecinctService, owner: string) {
     reveal,
     outcome,
     clearOutcome: () => setOutcome(undefined),
+    applyMissionTime() {
+      const offer = outcome?.time;
+      if (!offer || offer.day > day) return;
+      const member = roster.find(m => m.id === offer.id && !m.archived && m.kind === 'academy');
+      const entry = journal.entries[offer.day]?.[offer.id];
+      if (!member || entry?.note === 'Rest' || (entry?.amount ?? 0) !== offer.before ||
+          goalFor(journal, offer.id, offer.day).unit !== 'Minutes') return;
+      logAmount(member, offer.day, offer.before + offer.minutes);
+      setOutcome(previous => previous === outcome ? { ...previous, time: undefined } : previous);
+      confirmChange(member.habit + ' · ' + offer.minutes + ' min added');
+    },
     createCharacter,
     showDiscovery,
     confirmPattern: (id: string) =>
@@ -1261,8 +1303,14 @@ function useSessionState(service: PrecinctService, owner: string) {
           if (!rest.members) retry((n) => n + 1);
           rememberOpening(chatOwner, response.updates);
         }
-        cue(progressCue(response.updates) ?? levelCue(rest.members) ?? (incident ? 'tick' : 'worked'));
-        if (response.updates.length) {
+        const rank = practiceRank(response, id);
+        if (!response.flagged && response.counted !== false) {
+          cue(progressCue(response.updates) ?? levelCue(rest.members) ?? (incident ? 'tick' : 'watch'));
+        }
+        if (rank) {
+          daily.announce({ id, day, rank, promoted: true });
+          if (!appearance.showXP) confirmChange(response.updates[0].member.habit + ' · Practice logged');
+        } else if (response.updates.length) {
           setReply(response);
           router.navigate('/');
           setPanel('Reaction');
@@ -1320,7 +1368,7 @@ function useSessionState(service: PrecinctService, owner: string) {
     setReferences,
     origin,
     setOrigin,
-    resetPreferences: () => prefer({ ...defaults, viewMode: preferences.viewMode }),
+    resetPreferences: () => prefer({ ...defaults, minimalColor: undefined, viewMode: preferences.viewMode }),
     clearDraft: () => {
       if (!locked.current && !uncertain) clearDraft();
     },
@@ -1393,5 +1441,10 @@ export function SessionProvider(props: SessionProps) {
 function AccountSession({ children, service, account }: SessionProps) {
   const [source] = useState(() => service ?? configuredService(account));
   const value = useSessionState(source, account?.userId ?? 'guest');
-  return <Session.Provider value={value}>{children}</Session.Provider>;
+  const theme = value.appearance.minimal ? minimalThemes[value.appearance.themeName] : null;
+  return (
+    <Session.Provider value={value}>
+      <MinimalPalette.Provider value={theme}>{children}</MinimalPalette.Provider>
+    </Session.Provider>
+  );
 }

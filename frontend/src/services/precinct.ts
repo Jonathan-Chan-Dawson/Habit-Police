@@ -30,6 +30,7 @@ export type Suspect = Character & {
   kind: 'jail';
   stage: 'Investigating' | 'Contained' | 'Closed' | 'Jailbreak';
   cleanDays?: number;
+  checkInLabel?: string;
 };
 export type Rank = 'Recruit' | 'Private' | 'Corporal' | 'Sergeant';
 export type Recruit = Character & { kind: 'academy' } & (
@@ -232,6 +233,7 @@ export type ManualCharacter = {
   habit: string;
   name: string;
   portrait_key: Portrait;
+  check_in_label?: string | null;
 };
 export interface CaseActions {
   confirmPattern?(id: string): Promise<Lead>;
@@ -240,7 +242,7 @@ export interface CaseActions {
   createCharacter?(body: ManualCharacter): Promise<Member>;
   suggestCharacter?(
     body: Pick<ManualCharacter, 'kind' | 'habit'>,
-  ): Promise<{ name: string; portrait_key: Portrait }>;
+  ): Promise<{ name: string; portrait_key: Portrait; check_in_label?: string | null }>;
   approve?(plan: Plan, start: boolean, key: string): Promise<Mission>;
   control?(id: string, action: MissionControl): Promise<{ mission: Mission; history?: CaseEvent[] }>;
   dossier(memberId: string): Promise<Dossier>;

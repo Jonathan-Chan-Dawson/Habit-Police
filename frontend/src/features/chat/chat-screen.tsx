@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Platform, TextInput, View, useWindowDimensions, type ScrollView } from 'react-native';
+import { Platform, useWindowDimensions, type ScrollView } from 'react-native';
+import { TextInput, View } from '@/components/themed';
 import { Icon } from '@/components/art/symbols';
 import { Officer } from '@/components/art/officer';
 import { Button, Label, Screen, center, row } from '@/components/ui';

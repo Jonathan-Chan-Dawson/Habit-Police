@@ -1,14 +1,40 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { reconcileSteps } from '../src/features/agenda/routines.ts';
-import { activity, agendaFor, assignmentsOn, completed, dailyList, dayStats, schedule } from '../src/features/agenda/schedule.ts';
+import { shiftAlerts, upcoming } from '../src/features/agenda/reminders.ts';
+import { reconcileSteps, saveRoutine } from '../src/features/agenda/routines.ts';
+import { activity, agendaFor, assignmentsOn, checklistTime, completed, dailyList, dayStats, schedule } from '../src/features/agenda/schedule.ts';
 import { startFocus } from '../src/features/agenda/focus.ts';
-import { basic, changePace, journalSchema, nextStep, paceFor, record, suggestedGoal, unitName } from '../src/features/agenda/model.ts';
+import { basic, changePace, journalSchema, nextStep, paceFor, record, resistanceStreak, suggestedGoal, unitName } from '../src/features/agenda/model.ts';
 import { orderedStorage, personalOnly, workspace, WorkspaceConflict } from '../src/services/workspace.ts';
 
 const monday = '2026-12-28';
 const tuesday = '2026-12-29';
 const wednesday = '2026-12-30';
+
+test('checklist captions never add a repeat to a one-off', () => {
+  assert.equal(checklistTime(''), '');
+  assert.equal(checklistTime('09:00'), '09:00');
+  assert.equal(checklistTime('', []), 'Daily');
+  assert.equal(checklistTime('08:00', [1, 2, 3, 4, 5]), '08:00 · Weekdays');
+  assert.equal(checklistTime(undefined, [0, 6]), 'Weekends');
+  assert.equal(checklistTime('', [3, 1, 5]), 'Mon, Wed, Fri');
+  assert.equal(checklistTime('', [], 3), '3 days a week');
+});
+
+test('both resistance wins count once and corrections preserve earlier wins', () => {
+  let journal = journalSchema.parse({});
+  for (const [day, note] of [[monday, 'Avoided'], [tuesday, 'Close call'], [wednesday, 'Avoided']]) {
+    journal = record(journal, day, 'later', { goal: basic, amount: 0, note });
+  }
+  assert.equal(resistanceStreak(journal, 'later', wednesday, 'Avoided'), 3);
+  assert.equal(resistanceStreak(journal, 'later', wednesday, 'Close call'), 3);
+  assert.equal(resistanceStreak(journal, 'later', wednesday, 'It happened'), 0);
+  journal = record(journal, wednesday, 'later');
+  assert.equal(resistanceStreak(journal, 'later', wednesday), 2);
+  assert.equal(resistanceStreak(journal, 'later', '2026-12-31'), 0);
+  assert.equal(resistanceStreak(journal, 'other', wednesday), 0);
+});
+
 const pages = { ...basic, unit: 'Pages', minimum: 3, target: 10 };
 const read = {
   id: 'read', title: 'Read', start: monday, block: 'Evening', time: '20:00',
@@ -224,7 +250,7 @@ test('minimum, partial, rest and blank days are distinct, with one total per row
       entries: { [tuesday]: { read: { goal: pages, amount: 3 }, walk: note('Rest'), scroll: note('Close call') } },
     },
   });
-  assert.deepEqual(activity(rows), { done: 1, rest: 1, started: 1, total: 4 });
+  assert.deepEqual(activity(rows), { done: 2, rest: 1, started: 0, total: 4 });
   assert.deepEqual(activity(agenda(monday)), { done: 0, rest: 0, started: 0, total: 0 });
 });
 
@@ -246,7 +272,8 @@ test('a confirmed incident never earns completion even when an earlier local not
     journal: value ? { ...empty, entries: { [tuesday]: { scroll: note(value) } } } : empty,
   });
   assert.equal(activity(check('Avoided')).done, 1);
-  for (const value of ['It happened', 'Avoided', undefined]) {
+  assert.equal(activity(check('Close call')).done, 1);
+  for (const value of ['It happened', 'Avoided', 'Close call', undefined]) {
     const rows = check(value, true);
     assert.equal(rows.length, 1);
     assert.equal(activity(rows).done, 0, String(value));
@@ -282,7 +309,7 @@ test('Calendar leaves unscheduled missions in Dispatch and shows scheduled or st
   assert.deepEqual(list(monday).map(m => m.id), ['ran']);
   assert.deepEqual(list(tuesday).map(m => m.id), ['late', 'started']);
   assert.deepEqual(list(wednesday).map(m => m.id), ['next']);
-  assert.deepEqual(dayStats([], list(monday)), { done: 1, rest: 0, started: 0, total: 1 });
+  assert.deepEqual(dayStats([], list(monday)), { done: 1, rest: 0, started: 0, incidents: 0, total: 1 });
 });
 
 test('partial checklists survive reload, follow reordered steps and reset each day', () => {
@@ -312,4 +339,22 @@ test('the checklist interleaves tasks, habit reminders and missions without jump
   assert.deepEqual(list.map(x => x.mission?.id ?? x.row.item.id), ['early', 'walk', 'mission', 'late', 'any']);
   assert.deepEqual(list.map(x => x.time), ['06:30', '09:30', '12:00', '', '']);
   assert.equal(rows[0].item.id, 'any');
+});
+
+test('switching a task to Academy keeps past totals and schedules one row and reminder', () => {
+  const original = { ...read, reminder: true };
+  const member = { ...walk, habit: original.title };
+  const journal = record(empty, monday, read.id, { goal: pages, amount: 6 });
+  const routines = saveRoutine({ read: [original] }, { ...original, archived: true }, tuesday);
+  const scope = { roster: [member], pins: [member.id], starts: { walk: tuesday }, weekdays: {} };
+  const plan = { ...scope, routines, journal };
+  assert.deepEqual(ids(agenda(tuesday, plan)), ['walk']);
+  assert.deepEqual(ids(agenda(monday, plan)), ['read']);
+  assert.equal(agenda(monday, plan)[0].entry.amount, 6);
+  assert.equal(agenda(tuesday, plan)[0].entry, undefined);
+  const alerts = shiftAlerts({ ...scope, reminderTimes: { 'habit:walk': '20:00' },
+    missions: [], recorded: [], day: tuesday });
+  const now = +new Date(tuesday + 'T08:00:00');
+  const reminders = upcoming(routines, journal, false, now, alerts);
+  assert.equal(reminders.filter(x => x.at === +new Date(tuesday + 'T20:00:00')).length, 1);
 });

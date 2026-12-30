@@ -1,6 +1,12 @@
 import { useSyncExternalStore } from 'react';
+import type { Rank } from '@/services/precinct';
 
 export type DemoProgress = { level: number; xp: number; day: string | null; streak: number; best: number };
+export type PracticeAward = { rank: Rank; promoted: boolean; level?: number };
+
+export function demoRank(best: number): Rank {
+  return best >= 7 ? 'Sergeant' : best >= 5 ? 'Corporal' : best >= 3 ? 'Private' : 'Recruit';
+}
 
 // Fictional practice through yesterday, scoped to the four sample recruits only.
 const sampleStreaks: Record<string, number> = { focus: 6, books: 3, strong: 4 };
@@ -80,6 +86,17 @@ export function trainedOn(id: string, date: Date) {
 const previous = new Map<string, DemoProgress>();
 export function practicedOn(id: string, date: Date) {
   return observations.get(id) === date.toDateString();
+}
+// Rank follows the best streak, while levels follow XP. Announce only changes
+// from this practice, even if a mission already earned today's credit.
+export function logDemoPractice(id: string, initial: { level: number; xp: number }) {
+  const before = read(id, initial);
+  const next = practiceOnce(id, initial);
+  if (!next) return;
+  const rank = demoRank(next.best);
+  const promoted = rank !== demoRank(before.best);
+  const level = next.level > before.level ? next.level : undefined;
+  return { day: next.day, award: promoted || level ? { rank, promoted, level } : undefined };
 }
 export function practiceOnce(id: string, initial: { level: number; xp: number }, mission = false) {
   const before = read(id, initial);

@@ -1,5 +1,5 @@
-import type { Member } from '../../services/precinct';
-import { dateKey, tier, type Entry, type Goal, type Journal } from './model.ts';
+import type { Member, Mission } from '../../services/precinct';
+import { achieved, dateKey, resisted, tier, type Entry, type Goal, type Journal } from './model.ts';
 import type { Routines } from './routines.ts';
 
 export const periods = [7, 30, 365] as const;
@@ -18,6 +18,41 @@ const emptyCounts = (): Counts => ({ full: 0, minimum: 0, partial: 0, rest: 0 })
 const group = (id: string, title: string): ReviewGroup => ({
   id, title, counts: emptyCounts(), totals: {}, records: [],
 });
+
+// A check-in can leave the to-do list without being a win. Never infer success
+// from a closed row, an expired timer or an unreviewed mission.
+export function completedToday(
+  { total, done, rest }: { total: number; done: number; rest: number },
+  assignments: Mission[], pendingTimer: boolean,
+) {
+  return !pendingTimer && done > 0 && done + rest === total &&
+    assignments.every(m => !m.active && m.result === 'worked');
+}
+
+function weeklyHighlight(groups: ReviewGroup[]) {
+  // Each habit has at most one entry per local date. Use only the records
+  // already visible under that habit, including the goal as it was that day.
+  let best: { id: string; text: string; days: number } | undefined;
+  for (const group of groups) {
+    const wins = group.records.filter(record => achieved(record.entry));
+    const days = wins.length;
+    if (days < 3 || days <= (best?.days ?? 0) || wins.some(record => record.title !== group.title)) continue;
+    const resistedDays = wins.filter(record => record.entry.note === 'Close call').length;
+    const minimum = group.counts.minimum;
+    let run = 1, longest = 1;
+    for (let i = 1; i < days; i++) {
+      run = wins[i].date === dateKey(wins[i - 1].date, -1) ? run + 1 : 1;
+      longest = Math.max(longest, run);
+    }
+    const text = resistedDays ? 'You resisted on ' + resistedDays + ' of your ' + days + ' winning days.'
+      : minimum ? 'Your minimum earned ' + minimum + ' of your ' + days + ' wins.'
+      : longest >= 3 ? 'You logged wins ' + longest + ' days in a row.'
+      : 'You logged wins on ' + wins.map(({ date }) =>
+          new Date(date + 'T12:00:00').toLocaleDateString('en', { weekday: 'short' })).reverse().join(', ') + '.';
+    best = { id: group.id, text, days };
+  }
+  return best;
+}
 
 function category(entry: Entry): keyof Counts | undefined {
   switch (tier(entry)) {
@@ -51,7 +86,7 @@ export function reviewSummary(
     for (const [id, entry] of Object.entries(entries)) {
       const member = members.get(id);
       const kind = member?.kind === 'jail'
-        ? entry.note === 'Avoided' && member.lastSeen !== date ? 'full' : undefined
+        ? resisted(entry.note) && member.lastSeen !== date ? 'full' : undefined
         : category(entry);
       if (!kind) continue;
       let item: { title: string; once: boolean };
@@ -83,8 +118,14 @@ export function reviewSummary(
     }
     if (practiced) practiceDays++;
   }
+  const groups = Array.from(habits.values());
+  const highlight = period === 7 ? weeklyHighlight(groups) : undefined;
+  if (highlight) {
+    const index = groups.findIndex(group => group.id === highlight.id);
+    if (index > 0) groups.unshift(...groups.splice(index, 1));
+  }
   return {
     from: dateKey(today, 1 - period), through: today, practiceDays, counts,
-    habits: Array.from(habits.values()), tasks,
+    habits: groups, tasks, highlight,
   };
 }

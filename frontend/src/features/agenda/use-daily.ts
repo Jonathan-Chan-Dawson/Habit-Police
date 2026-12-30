@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { Member } from '@/services/precinct';
 import type { ShiftNote } from '@/services/preferences';
 import { localDay } from '@/services/attempt';
-import { currentLevel, practiceOnce, practicedOn, undoPractice } from '../academy/demo-progress';
+import { initialCalendarPins } from '@/services/demo';
+import { logDemoPractice, practicedOn, undoPractice, type PracticeAward } from '../academy/demo-progress';
 import {
   achieved,
+  basic,
   goalFor,
   journalSchema,
   record,
@@ -18,18 +20,25 @@ export function useDaily(
   sunday: boolean,
   connected: boolean,
   onPromotion: (id: string) => void,
-  cue: (sound: 'promotion' | 'worked' | 'tick') => void,
+  cue: (sound: 'promotion' | 'watch' | 'tick') => void,
 ) {
   const day = localDay(today);
-  const [journal, setJournal] = useState(() => journalSchema.parse({}));
-  const [promotion, announce] = useState<{
-    id: string;
-    day: string;
-    level: number;
-    best: number;
-  }>();
+  // Two measured examples make quick totals and focus discoverable in the
+  // sample roster. Never seed goals into a signed-in workspace.
+  const [journal, setJournal] = useState(() => journalSchema.parse(connected ? {} : {
+    goals: {
+      books: { ...basic, unit: 'Pages', target: 10 },
+      riff: { ...basic, unit: 'Minutes', target: 15 },
+    },
+  }));
+  const [promotion, announce] = useState<PracticeAward & { id: string; day: string }>();
+  useEffect(() => {
+    if (!promotion) return;
+    const timer = setTimeout(() => announce(undefined), 3000);
+    return () => clearTimeout(timer);
+  }, [promotion]);
   const [storageError, storageFailed] = useState(false);
-  const [pins, setPins] = useState<string[]>([]);
+  const [pins, setPins] = useState(() => initialCalendarPins(connected));
   const [starts, setStarts] = useState<Record<string, string>>({});
   const [weekdays, setWeekdays] = useState<Record<string, number[]>>({});
   const [notes, setNotes] = useState<
@@ -60,14 +69,13 @@ export function useDaily(
       });
       if (m.source === 'demo') {
         if (achieved(next) && !practicedOn(m.id, today)) {
-          const level = currentLevel(m.id, m.level);
-          const result = practiceOnce(m.id, m);
-          if (result && result.level > level) {
-            announce({ id: m.id, day, level: result.level, best: result.best });
+          const result = logDemoPractice(m.id, m);
+          if (result?.award) {
+            announce({ id: m.id, day, ...result.award });
             onPromotion(m.id);
             cue('promotion');
-          } else cue('worked');
-          return;
+          } else cue('watch');
+          return result?.award;
         }
         if (!achieved(next) && achieved(before)) {
           if (promotion?.id === m.id) announce(undefined);
@@ -75,7 +83,11 @@ export function useDaily(
         }
       }
     }
-    cue(achieved(next) && !achieved(before) ? 'worked' : 'tick');
+    cue(achieved(next) && !achieved(before) ? 'watch' : 'tick');
+  }
+  function logPastCheckIn(id: string, date: string, note?: 'Avoided' | 'Close call') {
+    if (date >= day) return;
+    setJournal(old => record(old, date, id, note ? { goal: goalFor(old, id, date), amount: 0, note } : undefined));
   }
   function annotate(id: string, value?: ShiftNote['value'], transitionId?: string) {
     setJournal((old) => {
@@ -119,6 +131,7 @@ export function useDaily(
     week,
     weeklyDone,
     annotate,
+    logPastCheckIn,
     storageError,
     storageFailed,
   };

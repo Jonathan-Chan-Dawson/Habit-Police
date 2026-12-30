@@ -7,7 +7,8 @@ import { Pondering, ThinkingNotes } from './thinking';
 import { reportLabel } from '@/services/precinct';
 import { LeadCard, DiscoveryOffer } from '../characters/lead-card';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
-import { TextInput, ScrollView, useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions } from 'react-native';
+import { TextInput, ScrollView, View } from '@/components/themed';
 import { Icon } from '@/components/art/symbols';
 import { Officer } from '@/components/art/officer';
 import { Button, Label, center, row } from '@/components/ui';
@@ -25,8 +26,10 @@ import {
 } from '@/services/guidance';
 import { Composer, ContextPicker, modes } from './composer';
 import { Action, wrap, fieldStyle } from '../missions/mission-editor';
-import { MissionBrief, resultLabel } from '../missions/mission-card';
+import { MissionBrief } from '../missions/mission-brief';
+import { resultLabel } from '../missions/mission-outcome';
 import { useOpenChat } from '../chat/chat-screen';
+import { DailyConversation, dailyRequest } from './daily-conversation';
 import { useSession } from '../session';
 
 // Actions sent to the model guide the exchange but are never user observations.
@@ -45,6 +48,7 @@ const isDirection = (note: string) =>
 export function Conversation({ height }: { height?: number }) {
   const {
     panel,
+    shift,
     motion,
     askBean,
     visitorActive,
@@ -103,6 +107,11 @@ export function Conversation({ height }: { height?: number }) {
   const [reviewHistory, toggleHistory] = useState(false);
   const [approved, approve] = useState<string>();
   const [request, send] = useState(() => (panel === 'Bean chat' ? '' : draft.trim()));
+  function localRequest(text: string) {
+    if (intent !== 'General' || references.length || sensitive(text) || isDirection(text)) return;
+    return dailyRequest(text, shift.day, roster, shift.journal, !askBean);
+  }
+  const [daily, reviewDaily] = useState(() => localRequest(request));
   const last = thread[thread.length - 1];
   // Only offer an explicit confirmation for the filed report attached to this conversation.
   const patternLead =
@@ -173,7 +182,7 @@ export function Conversation({ height }: { height?: number }) {
     references.some(
       (r) => r.kind === 'report' && data?.reports.some((x) => x.id === r.id && x.flagged),
     );
-  const waiting = !!request && !editingRefs && !review && !guarded && !error;
+  const waiting = !daily && !!request && !editingRefs && !review && !guarded && !error;
   // A stable value keeps unrelated session renders from repeating a paid request.
   const history = thread.map(({ note, answer, draftSteps }) => ({
     note,
@@ -282,6 +291,7 @@ export function Conversation({ height }: { height?: number }) {
       controller.abort();
     };
   }, [askBean, local, payload, waiting]);
+  if (daily) return <DailyConversation request={daily} text={request} height={height} />;
   // The blue shortcut opens a conversation without submitting an existing HQ draft.
   if (panel === 'Bean chat' && !last && !request && !local) {
     return (
@@ -310,7 +320,7 @@ export function Conversation({ height }: { height?: number }) {
             </Label>
           </Button>
         </ScrollView>
-        <Composer onReply={askBean ? reply : () => setPanel('Conversation')} />
+        <Composer onReply={reply} />
       </View>
     );
   }
@@ -563,6 +573,7 @@ export function Conversation({ height }: { height?: number }) {
 
     setDraft(text);
     fail('');
+    reviewDaily(localRequest(text.trim()));
     send(text.trim());
   }
   const answer = last?.answer;

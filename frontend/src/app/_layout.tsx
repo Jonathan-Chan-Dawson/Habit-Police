@@ -1,5 +1,5 @@
 import { DarkTheme, Stack, ThemeProvider } from 'expo-router';
-import { View } from 'react-native';
+import { View, usePalette } from '@/components/themed';
 import Welcome from './welcome';
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
@@ -9,7 +9,7 @@ import { Nunito_900Black } from '@expo-google-fonts/nunito/900Black';
 import { AuthGate } from '@/features/auth/gate';
 import { useSession } from '@/features/session';
 import { TimerAlarm } from '@/features/missions/timer-alarm';
-import { HabitMenu } from '@/features/characters/habit-menu';
+import { CaseEvents } from '@/features/characters/update-card';
 import { Panels } from '@/features/panels';
 import { Label, row } from '@/components/ui';
 import { Icon } from '@/components/art/symbols';
@@ -17,16 +17,17 @@ import { colors, typeface } from '@/constants/precinct';
 import '@/global.css';
 
 function Navigation() {
-  const { motion, launching, preferencesReady, planner, shift, confirmation, habitMenu, panel } = useSession();
+  const theme = usePalette();
+  const { motion, launching, preferencesReady, planner, shift, confirmation } = useSession();
   if (!preferencesReady || (!planner.hydrated && !shift.storageError)) return null;
   return (
     <ThemeProvider value={DarkTheme}>
-      <StatusBar style="light" />
+      <StatusBar style={theme?.light ? 'dark' : 'light'} />
       <View style={{ flex: 1 }} aria-hidden={launching} pointerEvents={launching ? 'none' : 'auto'}>
-        <Stack screenOptions={{ headerShown: false, animation: motion ? 'default' : 'none' }} />
-        {!(habitMenu && panel === 'Reaction') && <Panels />}
-        {habitMenu && <HabitMenu key={habitMenu.id} {...habitMenu} />}
+        <Stack screenOptions={{ headerShown: false, contentStyle: theme ? { backgroundColor: theme.bg } : undefined, animation: motion ? 'default' : 'none' }} />
+        <Panels />
         <TimerAlarm />
+        <CaseEvents />
         {!!confirmation && !shift.storageError && (
           <View pointerEvents="none" style={[row, {
             position: 'absolute', bottom: '14%', alignSelf: 'center', maxWidth: '90%',

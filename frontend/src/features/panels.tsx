@@ -1,18 +1,11 @@
 import { useEffect, useState } from 'react';
-import { SoundControls } from './settings/personal';
-import { DepartmentPreview } from './hq/headquarters';
+import { quickSettings, SettingsShortcuts, SoundControls } from './settings/quick-settings';
+import { ModePicker, ThemePicker } from './settings/daily-options';
 import { ContextPicker, ComposerPanel } from './hq/composer';
 import { Dispatch, DispatchTabs } from './dispatch/dispatch';
-import { router } from 'expo-router';
-import {
-  useWindowDimensions,
-  KeyboardAvoidingView,
-  Platform,
-  Modal,
-  Pressable,
-  ScrollView,
-  View,
-} from 'react-native';
+import { router, usePathname } from 'expo-router';
+import { useWindowDimensions, KeyboardAvoidingView, Platform, Modal } from 'react-native';
+import { Pressable, ScrollView, View } from '@/components/themed';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Icon } from '@/components/art/symbols';
 
@@ -21,17 +14,18 @@ import { colors, column } from '@/constants/precinct';
 import { useSession } from './session';
 import { AccountMenu } from './auth/menu-entry';
 import { VisitorAccess } from './settings/visitor-access';
+import { changeFocus, readFocus } from './agenda/focus';
 import { MissionCard } from './missions/mission-card';
 import { MissionEditor } from './missions/mission-editor';
 
 export function Panels() {
   const {
     panel: currentPanel,
-    changeView,
     planner,
+    confirmChange,
     detective,
     modeLabel,
-    preferences,
+    appearance,
     choosingStyle: picker,
     setChoosingStyle,
     cue,
@@ -57,17 +51,26 @@ export function Panels() {
   // Restore the server's test day even when the first screen after reload is Academy.
   useEffect(() => tools?.syncClock({ offset: 0 }, setTestDays), [tools, setTestDays]);
   const { bottom, top } = useSafeAreaInsets();
+  const path = usePathname();
   const panel = picker ? 'Chat style' : currentPanel;
   const [immersive, focus] = useState(false);
   const [sound, showSound] = useState(false);
   const mission = panel === 'Mission';
+  const timer = mission && planner.focus && selected?.id === 'focus:' + planner.focus.id ? planner.focus : undefined;
+  const quick = quickSettings.find(item => item.title === panel);
+  const fromMenu = !!quick && path !== '/settings';
   // Keep the detective’s preferred view when reopening a running mission.
   const fullscreen = mission && immersive;
   const editing = panel === 'Mission editor';
   function close() {
     cue('exit');
-    if (sound) return showSound(false);
+    if (mission && sound) return showSound(false);
     if (picker) return setChoosingStyle(false);
+    if (timer && readFocus(timer).status === 'running') {
+      const paused = changeFocus(timer, 'pause');
+      planner.setFocus(current => current === timer ? paused : current);
+      confirmChange(timer.title + ' · Timer paused');
+    }
     if (!editing) return setPanel(undefined);
     if (picking) return setPicking(false);
     if (
@@ -105,7 +108,7 @@ export function Panels() {
   const menu = panel === 'Menu';
   const dispatch = panel === 'Missions' || panel === 'Case History' || panel === 'Police Report';
   const title =
-    (mission || menu) && sound
+    mission && sound
       ? 'Sound & music'
       : editing && picking
         ? 'Choose your team'
@@ -115,18 +118,20 @@ export function Panels() {
             ? 'Review report'
             : panel === 'Context'
               ? 'Attach context'
-              : mission && selected?.id.startsWith('focus:') ? 'Focus timer' : panel;
+              : timer ? 'Focus timer' : panel;
   const full = dispatch || panel === 'Context';
   // Keep the mission flow anchored as people switch between the list, editor and timer.
   const sheet = width < 600 && !fullscreen && (dispatch || mission || editing);
   return (
-    <Modal transparent animationType={motion ? 'fade' : 'none'} onRequestClose={close}>
+    // Switching appearance changes motion. Never restart an open menu's entrance.
+    <Modal transparent animationType={!menu && !quick && motion ? 'fade' : 'none'}
+      onRequestClose={fromMenu ? () => setPanel('Menu') : close}>
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{
           flex: 1,
-          justifyContent: sheet ? 'flex-end' : 'center',
-          paddingTop: fullscreen ? 0 : top + 12,
+          justifyContent: sheet ? 'flex-end' : menu ? 'flex-start' : 'center',
+          paddingTop: fullscreen ? 0 : top + 12 + (menu ? Math.max(0, (height - top - bottom - 730) / 2) : 0),
           paddingBottom: fullscreen || sheet ? 0 : bottom + 12,
           paddingHorizontal: fullscreen || sheet ? 0 : gutter,
           backgroundColor: '#060d1bc9',
@@ -186,26 +191,21 @@ export function Panels() {
             ]}
           >
             <View style={[row, { flex: 1 }]}>
-              <Icon
-                name={
-                  sound ? 'sound' : panel === 'Dev tools'
-                    ? 'calendar'
-                    : dispatch || editing || panel === 'Mission'
-                      ? 'missions'
-                      : panel === 'Context'
-                        ? 'clip'
-                        : panel === 'Jail'
-                          ? 'jail'
-                          : panel === 'Academy'
-                            ? 'academy'
-                            : menu
-                              ? 'hq'
-                              : panel === 'Demo & AI'
-                                ? 'info'
-                                : 'ask'
-                }
-                color={colors.blue}
-              />
+              {fromMenu ? (
+                <Button accessibilityLabel="Back to menu" onPress={() => setPanel('Menu')} style={[center, { width: 44 }]}>
+                  <Icon name="back" color={colors.blue} />
+                </Button>
+              ) : (
+                <Icon name={quick?.icon ?? (
+                  mission && sound ? 'sound'
+                    : timer ? 'clock'
+                    : panel === 'Dev tools' ? 'calendar'
+                    : dispatch || editing || mission ? 'missions'
+                    : panel === 'Context' ? 'clip'
+                    : menu ? 'hq'
+                    : panel === 'Demo & AI' ? 'info' : 'ask'
+                )} color={colors.blue} />
+              )}
               <Label weight="heavy" size={21} style={{ flex: 1 }}>
                 {title}
               </Label>
@@ -235,7 +235,8 @@ export function Panels() {
               accessibilityLabel="Close"
               accessibilityHint={
                 sound
-                  ? menu ? 'Return to menu' : 'Return to mission'
+                  ? timer ? 'Return to focus timer' : 'Return to mission'
+                  : timer ? 'Close and pause a running focus timer'
                   : panel === 'Mission'
                     ? 'Close the workspace without stopping the mission'
                     : undefined
@@ -255,7 +256,7 @@ export function Panels() {
             <MissionEditor />
           ) : (
             <ScrollView
-              key={menu && sound ? 'audio' : panel}
+              key={panel}
               showsVerticalScrollIndicator={!dispatch}
               keyboardShouldPersistTaps="handled"
             >
@@ -269,7 +270,7 @@ export function Panels() {
                         onPress={() => showSound(false)}
                       >
                         <Label color={colors.blue} weight="heavy">
-                          Back to mission
+                          {timer ? 'Back to timer' : 'Back to mission'}
                         </Label>
                       </Button>
                     </>
@@ -293,19 +294,12 @@ export function Panels() {
                     </Button>}
                   </View>
                 </View>
-              ) : panel === 'Jail' || panel === 'Academy' ? (
-                <DepartmentPreview kind={panel === 'Jail' ? 'jail' : 'academy'} />
               ) : composer ? (
                 <ComposerPanel />
               ) : DevTools && panel === 'Dev tools' ? (
                 <DevTools />
-              ) : menu && sound ? (
-                <View style={{ gap: 14 }}>
-                  <SoundControls />
-                  <Button style={[center, { backgroundColor: '#2b4161', borderRadius: 15 }]} onPress={() => showSound(false)}>
-                    <Label color={colors.blue} weight="heavy">Back to menu</Label>
-                  </Button>
-                </View>
+              ) : quick ? (
+                <quick.Controls />
               ) : menu ? (
                 <>
                   <Button
@@ -314,62 +308,38 @@ export function Panels() {
                       close();
                       router.push('/profile');
                     }}
-                    style={[row, { backgroundColor: '#ffedce', padding: 14, borderRadius: 16, gap: 12, marginBottom: 8 }]}
+                    style={[row, { backgroundColor: appearance.minimal ? colors.ink : '#ffedce', padding: 10, borderRadius: 16, gap: 12, marginBottom: 8 }]}
                   >
-                    <View style={[center, { backgroundColor: colors.ink, width: 54, height: 54, borderRadius: 27 }]}>
-                      <Icon name="hq" size={34} color={colors.gold} />
+                    <View style={[center, { backgroundColor: colors.ink, width: 44, height: 44, borderRadius: 22 }]}>
+                      <Icon name="hq" size={29} color={appearance.minimal ? colors.blue : colors.gold} />
                     </View>
                     <View style={{ flex: 1, gap: 2 }}>
-                      <Label color="#804516" size={12} weight="heavy">{width < 370 ? 'Profile' : 'Profile · ' + modeLabel}</Label>
-                      <Label color={colors.ink} size={19} weight="heavy">{detective}</Label>
+                      <Label color={appearance.minimal ? colors.muted : '#804516'} size={12} weight="heavy">{width < 370 ? 'Profile' : 'Profile · ' + modeLabel}</Label>
+                      <Label color={appearance.minimal ? colors.paper : colors.ink} size={18} weight="heavy">{detective}</Label>
                     </View>
-                    <Icon name="right" size={18} color={colors.ink} />
+                    <Icon name="right" size={18} color={appearance.minimal ? colors.muted : colors.ink} />
                   </Button>
-                  <Label size={14} color={colors.muted} weight="bold">Appearance</Label>
-                  <View style={[row, { gap: 4, backgroundColor: colors.ink, borderRadius: 15, padding: 4 }]}>
-                    {(['Detective', 'Minimal'] as const).map((mode) => {
-                      const selected = mode === 'Minimal' ? preferences.viewMode !== 'Detective' : preferences.viewMode === mode;
-                      return (
-                        <Button key={mode} accessibilityState={{ selected }}
-                          onPress={() => changeView(mode)}
-                          style={[row, center, { flex: 1, gap: 5, borderRadius: 12, backgroundColor: selected ? colors.gold : 'transparent' }]}>
-                          {selected && <Icon name="check" color={colors.ink} size={16} />}
-                          <Label size={14} weight="heavy" color={selected ? colors.ink : colors.paper}>{mode}</Label>
-                        </Button>
-                      );
-                    })}
-                  </View>
-                  <View style={{ height: 8 }} />
+                  <ModePicker />
+                  <View style={{ height: 6 }} />
+                  <ThemePicker />
                   {planner.preferenceError && (
-                    <Label color="#ffab92">Couldn’t save the mode on this device.</Label>
+                    <Label color="#ffab92">Couldn’t save settings on this device.</Label>
                   )}
-                  {DevTools && (
-                    <ListLink
-                      icon={<Icon name="calendar" color={colors.gold} />}
-                      title="Dev tools"
-                      onPress={() => setPanel('Dev tools')}
-                    />
-                  )}
-                  {visitorAvailable && (
-                    <ListLink
-                      icon={<Icon name="info" color={colors.blue} />}
-                      title="Demo & AI"
-                      onPress={() => setPanel('Demo & AI')}
-                    />
-                  )}
-                  <ListLink
-                    icon={<Icon name="sound" color={colors.blue} />}
-                    title="Sound & music"
-                    onPress={() => showSound(true)}
-                  />
-                  <ListLink
-                    icon={<Icon name="settings" />}
-                    title="Settings"
+                  <SettingsShortcuts />
+                  <ListLink title="All settings" icon={<Icon name="settings" color={colors.blue} />}
                     onPress={() => {
                       close();
                       router.push('/settings');
                     }}
                   />
+                  {visitorAvailable && (
+                    <ListLink icon={<Icon name="info" color={colors.blue} />} title="Demo & AI"
+                      onPress={() => setPanel('Demo & AI')} />
+                  )}
+                  {DevTools && (
+                    <ListLink icon={<Icon name="calendar" color={colors.gold} />} title="Dev tools"
+                      onPress={() => setPanel('Dev tools')} />
+                  )}
                   <AccountMenu />
                 </>
               ) : panel === 'Demo & AI' ? (

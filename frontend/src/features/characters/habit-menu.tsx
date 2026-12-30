@@ -1,94 +1,165 @@
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useEffect, useRef, useState } from 'react';
+import { Animated, StyleSheet, useWindowDimensions } from 'react-native';
+import { View, paint, usePalette } from '@/components/themed';
+import Svg, { Path } from 'react-native-svg';
 import { Icon } from '@/components/art/symbols';
-import { Button, Label, center, row } from '@/components/ui';
-import { colors } from '@/constants/precinct';
+import { ActionDialog, Button, ConfirmDialog, Label, center, row } from '@/components/ui';
+import { colors, habitColors } from '@/constants/precinct';
 import type { Member, Suspect } from '@/services/precinct';
-import { type HabitMenuTarget, useSession } from '../session';
+import { useSession } from '../session';
 import { trainedOn } from '../academy/demo-progress';
-import { AmountSheet } from '../agenda/measure';
-import { achieved, nextStep, unitName } from '../agenda/model';
-import { ReminderButton } from '../agenda/reminder-button';
-import { FocusButton } from '../agenda/routine-row';
-import { DayPicker } from './add-habit';
+import { useRevealScale } from '../academy/rank';
+import { CasePortrait } from './identity';
+import { HabitIcon } from './habits';
+import { checkInCue, checkInLabels, practiceIncrement, resistedLine } from './everyday-actions';
+import { AmountSheet, Correction, skipDetail } from '../agenda/measure';
+import { achieved, resisted, unitName } from '../agenda/model';
+import { HabitSchedule } from './habit-schedule';
+import { FocusButton } from '../agenda/focus-button';
+
 
 const choices = [
-  { value: 'Avoided', label: 'Avoided', detail: 'I stayed clear of it.', color: '#83e6c8' },
-  { value: 'Close call', label: 'Close call', detail: 'I almost did it, but stopped.', color: '#ffcf82' },
-  { value: 'It happened', label: 'Did the habit', detail: 'Logs a sighting for today.', color: '#ffa99f' },
+  { value: 'Avoided', detail: 'I stayed clear of it. That counts as a win.', color: habitColors.academy },
+  { value: 'Close call', detail: 'I stopped myself. That counts!', color: habitColors.resisted },
+  { value: 'It happened', detail: 'I did it today.', color: colors.incident },
 ] as const;
 
-export function checkInChoice(status?: string) {
-  return choices.find(choice => choice.value === status);
+export function checkInChoice(member: Suspect, status?: string) {
+  const index = choices.findIndex(choice => choice.value === status);
+  return index < 0 ? undefined : { ...choices[index], label: checkInLabels(member.habit, member.checkInLabel)[index] };
+}
+
+function SuspectReaction({ member, line }: { member: Suspect; line: string }) {
+  const { motion } = useSession();
+  const scale = useRevealScale(motion);
+  return (
+    <View style={[row, center, { gap: 6 }]}>
+      <Animated.View style={{ transform: [{ scale }] }}><CasePortrait member={member} size={28} /></Animated.View>
+      <Label style={{ flexShrink: 1 }} size={13} color={colors.paper}>{member.name} · “{line}”</Label>
+    </View>
+  );
+}
+
+function ActionTile({ label, name, hint, active, color, disabled, press, children }: {
+  label: string; name?: string; hint?: string; active?: boolean; color: string;
+  disabled?: boolean; press: () => void; children: React.ReactNode;
+}) {
+  const { width, fontScale } = useWindowDimensions();
+  return (
+    <Button accessibilityLabel={name ?? label} accessibilityHint={hint} accessibilityState={{ selected: active }}
+      disabled={disabled} onPress={press} style={[s.tile, { backgroundColor: color + (active ? '28' : '10') }]}>
+      {children}
+      {active && <View pointerEvents="none" style={s.check}><Icon name="check" size={15} color={color} /></View>}
+      <Label style={s.caption} weight="heavy" size={width / fontScale < 360 ? 13 : 14}
+        color={active ? color : colors.paper}>{label}</Label>
+    </Button>
+  );
 }
 
 function CheckIn({ member, afterSave }: { member: Suspect; afterSave?: () => void }) {
-  const { shift, connected, changeCase, logPractice, busy, cue } = useSession();
+  const { shift, connected, changeCase, logPractice, busy, cue, appearance, preferences } = useSession();
   const [confirm, ask] = useState(false);
   const status = shift.status(member);
+  const theme = usePalette();
+  const labels = checkInLabels(member.habit, member.checkInLabel);
   const locked = status === 'It happened' && !shift.canUndo(member);
   const reopens = member.stage === 'Closed' || member.stage === 'Contained';
+  // Only a new, deliberate choice can trigger feedback. Loading a saved status never does.
+  const touched = useRef(!!status);
+  const [fresh, flash] = useState<typeof choices[number]['value']>();
+  useEffect(() => {
+    if (!fresh) return;
+    const timer = setTimeout(() => flash(undefined), 2200);
+    return () => clearTimeout(timer);
+  }, [fresh]);
+  const saved = fresh && status === fresh;
+  const wins = resisted(status) ? shift.week(member.id) : 0;
+  const playful = saved && status === 'Close call' && wins === 1 && !appearance.minimal
+    && preferences.humor !== 'Off' && appearance.names && appearance.portraits && !!member.name
+    && resistedLine(member.habit);
+
+  function feedback(value: typeof choices[number]['value']) {
+    if (!status && !touched.current && !appearance.minimal) flash(value);
+    touched.current = true;
+  }
 
   async function report() {
     ask(false);
     if (connected) {
-      if (await logPractice(member.id, true)) afterSave?.();
+      if (await logPractice(member.id, true)) {
+        feedback('It happened');
+        afterSave?.();
+      }
     } else {
-      shift.annotate(member.id, 'It happened', changeCase(member));
-      cue('tick');
+      const event = changeCase(member);
+      shift.annotate(member.id, 'It happened', event);
+      if (!event) {
+        cue('tick');
+        feedback('It happened');
+      }
     }
   }
   function choose(value: typeof choices[number]['value']) {
     if (locked || busy) return;
+    flash(undefined);
+    ask(false);
     if (value === status) shift.undo(member, null);
     else if (value === 'It happened') {
-      if (connected || reopens) ask(true);
+      if (connected || reopens) ask(!confirm);
       else void report();
     } else if (status === 'It happened') shift.undo(member, value);
     else {
       shift.annotate(member.id, value);
-      cue(value === 'Avoided' ? 'worked' : 'tick');
+      feedback(value);
+      cue(checkInCue(value));
     }
   }
 
-  if (confirm && !locked) return (
-    <View style={{ gap: 10 }}>
-      <Label weight="heavy">Log that you did this habit today?</Label>
-      <Label color={colors.muted} size={14}>{connected
-        ? 'This files a permanent report. It can reset mission credits or reopen the case.'
-        : 'This reopens the case. You can clear the check-in until you start a recovery mission.'}</Label>
-      <View style={row}>
-        <Button style={s.action} onPress={() => ask(false)}><Label weight="bold">Cancel</Label></Button>
-        <Button style={[s.action, { backgroundColor: '#ffb4a6' }]} disabled={!!busy} onPress={report}>
-          <Label weight="heavy" color={colors.ink}>Log it</Label>
-        </Button>
-      </View>
-    </View>
-  );
-
   return (
     <>
-      <View style={s.list}>
-        {choices.map(({ value, label, detail, color }, index) => {
+      <View style={s.tiles}>
+        {choices.map(({ value, detail, color }, index) => {
+          const label = labels[index];
           const selected = value === status;
           return (
-            <Button key={value} accessibilityLabel={label} accessibilityState={{ selected }}
-              accessibilityHint={selected && !locked ? 'Tap again to clear today’s check-in' : detail}
-              disabled={locked || !!busy} onPress={() => choose(value)}
-              style={[s.item, !!index && s.divider, selected && { backgroundColor: color + '1e' }]}>
-              <View style={s.copy}>
-                <Label weight="heavy" size={15} color={selected ? color : colors.paper}>{label}</Label>
-                <Label size={13} color={colors.muted}>{selected && !locked ? 'Tap again to clear' : detail}</Label>
-              </View>
-              <View style={[center, s.mark, selected && { backgroundColor: color, borderColor: color }]}>
-                {selected && <Icon name="check" size={16} color={colors.ink} />}
-              </View>
-            </Button>
+            <ActionTile key={value} label={label} color={color} active={selected}
+              hint={selected && !locked ? 'Tap again to clear today’s check-in'
+                : index === 2 && (connected || reopens) ? 'Review this incident before saving' : detail}
+              disabled={locked || !!busy} press={() => choose(value)}>
+              {value === 'Avoided' ? <Icon name="shieldCheck" color={color} size={24} />
+                : value === 'Close call' ? (
+                  <Svg width={24} height={24} viewBox="0 0 24 24">
+                    <Path d="M8 12V5a1.5 1.5 0 0 1 3 0v5-7a1.5 1.5 0 1 1 3 0v7-5.5a1.5 1.5 0 1 1 3 0V11 8a1.5 1.5 0 1 1 3 0v6a8 8 0 0 1-14.3 5L2 13a1.6 1.6 0 0 1 2.6-2l3.4 4z"
+                      fill="none" stroke={paint(theme, color)} strokeWidth={1.8} strokeLinejoin="round" strokeLinecap="round" />
+                  </Svg>
+                ) : <HabitIcon habit={member.habit} size={24} ink={color} />}
+            </ActionTile>
           );
         })}
       </View>
+      {confirm && !locked && (
+        <View style={{ gap: 5 }}>
+          <Label accessibilityLiveRegion="polite" size={14} style={s.caption}>
+            Log “{labels[2]}”? {resisted(status) && 'This replaces today’s win. '}
+            {connected ? 'This report is permanent and can reset mission credits or reopen the case.'
+              : 'This reopens the case. You can undo it until you start a recovery mission.'}
+          </Label>
+          <View style={[row, { gap: 8 }]}>
+            <Button style={s.action} onPress={() => ask(false)}>
+              <Label weight="bold" size={14}>Cancel</Label>
+            </Button>
+            <Button style={s.action} disabled={!!busy} onPress={report}>
+              <Label style={s.wrap} weight="heavy" color={choices[2].color} size={14}>{connected ? 'File report' : 'Reopen case'}</Label>
+            </Button>
+          </View>
+        </View>
+      )}
+      {playful && <SuspectReaction member={member} line={playful} />}
+      {!confirm && !locked && !!status && <Label accessibilityLiveRegion="polite" size={13} color={colors.muted} style={s.caption}>
+        {resisted(status) && <Label weight="bold" color={choices[0].color} size={13}>
+          {!appearance.minimal && (wins === 3 || wins === 5 || wins === 7) ? wins + ' wins this week' : 'Daily win'} · </Label>}
+        {saved && status === 'It happened' && 'Fresh start tomorrow · '}Tap again to clear
+      </Label>}
       {locked && <Label accessibilityLiveRegion="polite" color={colors.muted} size={13} style={{ textAlign: 'center' }}>
         {connected ? 'Report filed. This check-in is permanent.' : 'Linked to a recovery mission. This check-in is locked.'}
       </Label>}
@@ -96,184 +167,202 @@ function CheckIn({ member, afterSave }: { member: Suspect; afterSave?: () => voi
   );
 }
 
-function CalendarActions({ member, calendar, close }: { member: Member; calendar: boolean; close: () => void }) {
-  const { pins, setPins, shift, cue, planner: { reminders } } = useSession();
-  const [section, show] = useState<'tip' | 'days'>();
-  const { id } = member;
-  const pinned = pins.includes(id);
-  const weekly = shift.goal(id).weekly;
-  const tip = section === 'tip';
-  const days = section === 'days';
-  function schedule() {
-    if (!pinned) {
-      shift.watchDaily(id, shift.weekdays[id] ?? []);
-      cue('watch');
-      show('days');
-    } else show(days ? undefined : 'days');
-  }
+export function HabitSettings({ member }: { member: Member }) {
+  const [section, show] = useState<'tip' | 'schedule' | 'goal'>();
+  const { shift } = useSession();
+  const close = () => show(undefined);
   return (
     <>
-      <View style={[row, { gap: 8 }]}>
+      <View style={[row, s.divider, { gap: 8, paddingTop: 5 }]}>
+        {member.kind === 'academy' && <Button style={s.action} onPress={() => show('goal')}>
+          <Icon name="pencil" size={18} color={colors.blue} />
+          <Label weight="bold" color={colors.blue} size={14} style={s.wrap}>Edit goal</Label>
+        </Button>}
         {member.kind === 'jail' && (
-          <Button style={s.action} accessibilityState={{ expanded: tip }} onPress={() => show(tip ? undefined : 'tip')}>
-            <Icon name="idea" color={colors.gold} size={18} />
-            <Label weight="bold" color={colors.blue} size={14}>{tip ? 'Hide tip' : 'Show tip'}</Label>
+          <Button style={s.action} onPress={() => show('tip')}>
+            <Icon name="idea" color={colors.blue} size={18} />
+            <Label weight="bold" color={colors.blue} size={14} style={s.wrap}>Bean’s tip</Label>
           </Button>
         )}
-        <Button style={[s.action, { flex: 1.38 }]} accessibilityState={{ expanded: days }} onPress={schedule}>
-          <Icon name="calendar" color={colors.blue} size={17} />
+        <Button style={s.action} onPress={() => show('schedule')}>
+          <Icon name="schedule" color={colors.blue} size={18} />
           <Label weight="bold" color={colors.blue} size={14} style={s.wrap}>
-            {pinned ? 'Schedule' : 'Add to calendar'}
+            Schedule
           </Label>
         </Button>
       </View>
-      {tip && <Label size={15} style={s.note}>{member.tip || 'What could you put out of reach for a minute?'}</Label>}
-      {pinned && days && (
-        <View style={s.list}>
-          <View style={{ padding: 6 }}>
-            {weekly ? <Label size={14}>Flexible schedule · {weekly} days per week</Label> :
-              <DayPicker days={shift.weekdays[id] ?? []} select={value => shift.setWeekdays(old => ({ ...old, [id]: value }))} />}
-            <View style={row}>
-              <Label style={{ flex: 1 }} color={colors.muted} size={14}>Reminder</Label>
-              <Label size={14}>{reminders.times['habit:' + id] ?? 'Off'}</Label>
-              <ReminderButton member={member} />
-            </View>
+      {section === 'goal' && <AmountSheet editingGoal member={member} day={shift.day} close={close} />}
+      {section === 'schedule' && <HabitSchedule member={member} close={close} />}
+      {section === 'tip' && member.kind === 'jail' && (
+        <ActionDialog title="Bean’s tip" onCancel={close}>
+          <View style={row}>
+            <Icon name="idea" color={colors.gold} size={23} />
+            <Label color={colors.gold} weight="bold" style={{ flex: 1 }}>{member.habit}</Label>
           </View>
-          <Button style={[center, s.divider]} onPress={() => {
-            setPins(old => old.filter(pin => pin !== id));
-            show(undefined);
-            cue('tick');
-          }}>
-            <Label size={14} weight="bold" color={colors.blue}>Remove from calendar</Label>
+          <Label style={{ lineHeight: 23 }}>{member.tip || 'What could you put out of reach for a minute?'}</Label>
+          <Button style={[center, { backgroundColor: colors.blue, borderRadius: 14 }]} onPress={close}>
+            <Label weight="heavy" color={colors.ink}>Got it</Label>
           </Button>
-        </View>
+        </ActionDialog>
       )}
-      {calendar && <Button style={center} onPress={() => {
-        close();
-        router.push({ pathname: '/character', params: { id } });
-      }}><Label size={14} weight="bold" color={colors.blue}>Habit details</Label></Button>}
     </>
   );
 }
 
-export function HabitMenu({ id, calendar, afterSave, anchor }: HabitMenuTarget) {
-  const { roster, shift, setHabitMenu, caseFailure, busy, connected, cue, logPractice, appearance } = useSession();
-  const { width, height, fontScale } = useWindowDimensions();
-  const insets = useSafeAreaInsets();
-  useEffect(() => {
-    const resize = Dimensions.addEventListener('change', () => setHabitMenu(undefined));
-    return () => resize.remove();
-  }, [setHabitMenu]);
-  const [editing, edit] = useState(false);
+function PracticeAction({ icon, ...action }: {
+  label: string; icon: React.ComponentProps<typeof Icon>['name']; press: () => void;
+  name?: string; active?: boolean; disabled?: boolean;
+}) {
+  const tint = habitColors.academy;
+  return (
+    <ActionTile {...action} color={tint}>
+      <Icon name={icon} color={tint} size={24} />
+    </ActionTile>
+  );
+}
+
+export function HabitActions({ member, profile, afterSave, complete, ribbon }: {
+  member: Member;
+  ribbon?: React.ReactNode;
+  afterSave?: () => void;
+  complete?: () => void;
+  profile?: boolean;
+}) {
+  const { shift, caseFailure, busy, connected, cue, logPractice, appearance } = useSession();
   const [confirm, ask] = useState(false);
-  const member = roster.find(m => m.id === id);
-  const close = () => setHabitMenu(undefined);
-  if (!member || member.archived) return null;
-  const status = shift.status(member);
+  const [editing, edit] = useState(false);
+  const [pending, change] = useState<0 | 'rest'>();
+  const { id } = member;
   const goal = shift.goal(id);
   const entry = shift.entry(id);
   const amount = entry?.amount ?? 0;
+  const status = shift.status(member);
   const measured = goal.unit !== 'Check';
-  const step = measured && entry?.note !== 'Rest' ? nextStep(goal, amount, shift.pace) : 0;
   const filed = status === 'Practiced' || status === 'Credit earned';
-  const today = calendar && shift.dailyRows.find(r => r.item.id === id);
-  const canUndo = shift.canUndo(member);
-  const saving = busy === id;
-  const jail = member.kind === 'jail';
-  const small = status === 'Small step';
-  const credited = !jail && (member.source === 'server' ? member.lastPractice === shift.day : trainedOn(id, shift.today));
-  // Keep the button visible. Only open upward when the first actions would be cut off.
-  const gap = 8;
-  const below = height - anchor.bottom - insets.bottom - gap - 8;
-  const above = anchor.top - insets.top - gap - 8;
-  const up = below < (jail ? 224 : 172) * fontScale && above > below;
-  const menuWidth = Math.min(282 * Math.max(1, fontScale), width - insets.left - insets.right - 16);
-  const left = Math.max(insets.left + 8, Math.min(anchor.right, width - insets.right - 8) - menuWidth);
-  const position = up ? { bottom: height - anchor.top + gap } : { top: anchor.bottom + gap };
+  const done = filed || achieved(entry);
+  const small = status === 'Small step' || entry?.note === 'Small step';
+  const rest = entry?.note === 'Rest';
+  const tint = habitColors[member.kind];
+  const next = practiceIncrement(goal, amount);
+  const total = amount + ' / ' + goal.target + ' ' + unitName(goal, goal.target);
+  const focus = goal.unit === 'Minutes' || goal.unit === 'Pages';
+  const locked = filed && !shift.canUndo(member);
+  const credited = member.kind === 'academy' && (member.source === 'server' ? member.lastPractice === shift.day : trainedOn(id, shift.today));
+
+  function apply(n: number) {
+    ask(false);
+    if (n === 0) change(0);
+    else {
+      change(undefined);
+      shift.logAmount(member, shift.day, n);
+    }
+  }
+
+  function correct() {
+    if (pending === 'rest') shift.logAmount(member, shift.day, 0, true);
+    else if (shift.canUndo(member)) shift.undo(member);
+    else shift.logAmount(member, shift.day, 0);
+    change(undefined);
+  }
+
   return (
-    <Modal transparent animationType="none" onRequestClose={close} statusBarTranslucent>
-      <View style={{ flex: 1 }}>
-        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close habit menu" onPress={close} />
-        <View style={[s.dropdown, position, { left, width: menuWidth, maxHeight: up ? above : below }]}>
-          <View pointerEvents="none" style={[s.pointer, up ? { bottom: -5 } : { top: -5 }]} />
-          <ScrollView accessibilityLabel={member.habit} style={s.scroll} contentContainerStyle={{ padding: 7, gap: 7 }}
-            keyboardShouldPersistTaps="handled">
-            {jail ? <CheckIn member={member} afterSave={afterSave} /> : (
-              <View style={s.list}>
-                {!!step && (
-                  <Button style={s.item} onPress={() => shift.logAmount(member, shift.day, amount + step)}>
-                    <Icon name="plus" color={colors.gold} size={19} />
-                    <View style={s.copy}>
-                      <Label weight="bold">Log {step} {unitName(goal, step)}</Label>
-                      <Label color={colors.muted} size={13}>{amount} of {goal.target} {unitName(goal, goal.target)}</Label>
-                    </View>
-                  </Button>
-                )}
-                {today && goal.unit === 'Minutes' && <View style={{ paddingHorizontal: 10, paddingBottom: 6 }}>
-                  <FocusButton row={today} />
-                </View>}
-                {!measured && !filed && !small && (
-                  <Button style={s.item} disabled={!!busy} onPress={() => {
+    <>
+      {profile && <>
+        <View style={[row, { gap: 7, flexWrap: 'wrap' }]}>
+          <Icon name="calendar" color={tint} size={21} />
+          <Label weight="heavy" color={tint} size={18} style={{ flexGrow: 1 }}>
+            {member.kind === 'jail' ? 'Today’s check-in' : 'Today'}
+          </Label>
+          {measured && !rest && <Label size={15} weight="bold" accessibilityLiveRegion="polite">{total}</Label>}
+        </View>
+        {measured && !rest && (
+          <View style={s.track} accessibilityRole="progressbar" accessibilityLabel="Today’s practice"
+            accessibilityValue={{ min: 0, max: goal.target, now: Math.min(amount, goal.target), text: total }}>
+            <View style={{ height: 8, backgroundColor: tint, borderRadius: 4, width: `${Math.min(100, amount * 100 / goal.target)}%` }} />
+          </View>
+        )}
+        <View style={s.divider} />
+      </>}
+      {member.kind === 'jail' ? <CheckIn member={member} afterSave={afterSave} /> : (
+        <>
+          {measured ? (
+            <View style={s.tiles}>
+              {next && !rest && <PracticeAction disabled={!!busy} label={next.label} icon="plus"
+                name={'Add 1 ' + unitName(goal, 1) + ' to ' + member.habit} press={() => apply(next.total)} />}
+              <PracticeAction icon="pencil" press={() => { change(undefined); ask(false); edit(true); }}
+                label="Set total" />
+              {focus && !rest && (
+                <FocusButton row={{ item: { id, title: member.habit, goal }, entry }}
+                  render={(start, name, running, label) => <PracticeAction name={name} icon={running ? 'clock' : 'play'}
+                    label={label} press={start} />} />
+              )}
+            </View>
+          ) : !locked && (
+            <View style={s.tiles}>
+              <PracticeAction label={done ? 'Undo' : rest ? 'Undo skip' : 'Done'} icon={done || rest ? 'undo' : 'check'}
+                active={done || rest} disabled={!!busy} press={() => {
+                  change(undefined);
+                  ask(false);
+                  if (done || rest) apply(0);
+                  else if (complete) complete();
+                  else apply(1);
+                }} />
+              {!done && !rest && <>
+                <PracticeAction label={small ? 'Started' : 'Small step'} active={small} icon="footprints"
+                  disabled={!!busy} press={() => {
+                    if (small) return apply(0);
                     shift.annotate(id, 'Small step');
                     cue('tick');
-                  }}>
-                    <Icon name="target" color="#89edd0" size={20} />
-                    <View style={s.copy}>
-                      <Label weight="bold">Log a small step</Label>
-                      <Label color={colors.muted} size={13}>Save progress without checking it off.</Label>
-                    </View>
-                  </Button>
-                )}
-                {measured && connected && achieved(entry) && !filed && (
-                  <Button style={s.item} disabled={!!busy} onPress={async () => {
-                    if (!confirm) return ask(true);
-                    ask(false);
-                    if (await logPractice(id)) afterSave?.();
-                  }}>
-                    <Label style={s.wrap}>{confirm ? 'Confirm permanent practice report' : 'File practice'}</Label>
-                  </Button>
-                )}
-                {canUndo && <Button style={s.item} disabled={!!busy} onPress={() => shift.undo(member)}>
-                  <Icon name="undo" color={colors.blue} size={19} />
-                  <View style={s.copy}>
-                    <Label weight="bold">{small ? 'Clear small step' : 'Undo today’s practice'}</Label>
-                    {filed && <Label size={13} color={colors.muted}>
-                      {credited ? 'Your training credit stays.' : appearance.showXP ? 'Restores your previous XP and streak.' : 'Restores your previous streak.'}
-                    </Label>}
-                  </View>
-                </Button>}
-                {filed && !canUndo && <Label color={colors.muted} size={14} style={s.note}>Today’s practice is on your record.</Label>}
-                <Button style={[s.item, s.divider]} onPress={() => edit(true)}>
-                  <Icon name="settings" size={19} color={colors.blue} />
-                  <Label weight="bold" style={{ flex: 1 }}>{measured ? 'Edit amount, goal or rest day' : 'Goal or rest day'}</Label>
-                  <Icon name="right" size={16} color={colors.muted} />
-                </Button>
-                {editing && <AmountSheet member={member} day={shift.day} close={() => edit(false)} />}
-              </View>
-            )}
-            {!!goal.weekly && <Label color={colors.muted} size={13}>{shift.week(id)} of {goal.weekly} days this week</Label>}
-            {saving && <Label color={colors.muted}>Saving…</Label>}
-            {caseFailure?.id === id && <Label color={colors.gold}>{caseFailure.text}</Label>}
-            <CalendarActions member={member} calendar={calendar} close={close} />
-          </ScrollView>
-        </View>
-      </View>
-    </Modal>
+                  }} />
+                <PracticeAction label="Skip today" icon="pause" disabled={!!busy} press={() => change('rest')} />
+              </>}
+            </View>
+          )}
+          {pending !== undefined && <Correction
+            title={pending === 'rest' ? 'Skip ' + member.habit + ' today?' : rest ? 'Undo skip?' : 'Clear ' + member.habit + '?'}
+            action={pending === 'rest' ? 'Skip today' : rest ? 'Undo skip' : 'Clear entry'}
+            message={pending === 'rest' ? (small ? 'This replaces today’s small step. ' : '') + skipDetail :
+              rest ? member.habit + ' will count toward today’s goal again.' : small ? 'This removes today’s small step.' :
+              'This removes today’s practice.' + (credited ? ' Your mission credit stays.' : ' This removes today’s win.')}
+            cancel={() => change(undefined)} confirm={correct} />}
+          {small && <Label size={13} style={s.caption} color={colors.muted}>Tap Done when you finish or Started to clear.</Label>}
+          {rest && profile && <Label style={s.caption} color={colors.muted} size={14}>Skipped for today</Label>}
+          {connected && achieved(entry) && !filed && (
+            <>
+              <Button style={[row, center, s.divider]} disabled={!!busy} onPress={() => ask(true)}>
+                <Label style={s.wrap} color={colors.gold}>File practice</Label>
+              </Button>
+              {confirm && <ConfirmDialog title={'File practice for ' + member.habit + '?'}
+                detail="This adds a permanent Academy report. You can still edit your calendar total."
+                action="File practice" icon="check" disabled={!!busy} onCancel={() => ask(false)}
+                onConfirm={async () => {
+                  ask(false);
+                  if (await logPractice(id)) afterSave?.();
+                }} />}
+            </>
+          )}
+          {ribbon ?? (filed && (locked || credited || appearance.showXP) && <Label color={colors.muted} size={13} style={s.caption}>
+            {locked ? 'Today’s practice is on your record.' : credited ? 'Your training credit stays.' : 'Practice saved · XP earned'}
+          </Label>)}
+          {editing && <AmountSheet member={member} day={shift.day} close={() => edit(false)} />}
+        </>
+      )}
+      {!!goal.weekly && <Label color={colors.muted} size={13}>{shift.week(id)} of {goal.weekly} days this week</Label>}
+      {busy === id && <Label color={colors.muted}>Saving…</Label>}
+      {caseFailure?.id === id && <Label color={colors.gold}>{caseFailure.text}</Label>}
+      {!profile && <HabitSettings member={member} />}
+    </>
   );
 }
 
 const s = StyleSheet.create({
-  dropdown: { position: 'absolute', borderRadius: 17, backgroundColor: '#23354e',
-    borderWidth: 1, borderColor: '#475e7a', boxShadow: '0 5px 16px #030b1c66' },
-  pointer: { position: 'absolute', right: 22, width: 10, height: 10, transform: [{ rotate: '45deg' }],
-    backgroundColor: '#23354e', borderColor: '#475e7a', borderWidth: 1 },
-  scroll: { flexGrow: 0, borderRadius: 16, backgroundColor: '#23354e' },
-  list: { borderRadius: 11, overflow: 'hidden', backgroundColor: '#18283f' },
-  item: { ...row, minHeight: 48, paddingVertical: 7, paddingHorizontal: 11 },
-  copy: { flex: 1, gap: 2 },
-  mark: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: '#7589a5' },
+  track: { height: 8, borderRadius: 4, backgroundColor: '#0b1d27', marginVertical: 4 },
+  tiles: { flexDirection: 'row', alignItems: 'stretch', gap: 6 },
+  tile: { flex: 1, alignItems: 'center', justifyContent: 'flex-start', borderRadius: 12,
+    gap: 5, minHeight: 62, paddingHorizontal: 3, paddingVertical: 8 },
+  check: { position: 'absolute', right: 5, top: 5 },
+  caption: { textAlign: 'center' },
   divider: { borderTopWidth: 1, borderColor: '#ffffff14' },
-  action: { ...row, ...center, flex: 1, gap: 5, borderRadius: 12, paddingHorizontal: 4, backgroundColor: '#ffffff0b' },
+  action: { ...row, ...center, flex: 1, gap: 5, borderRadius: 12, paddingHorizontal: 4 },
   wrap: { flexShrink: 1, textAlign: 'center' },
-  note: { padding: 12, lineHeight: 21 },
 });

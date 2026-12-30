@@ -1,60 +1,121 @@
-import { useEffect, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { useKeepAwake } from 'expo-keep-awake';
+import { memo, useState, useSyncExternalStore } from 'react';
+import { useWindowDimensions } from 'react-native';
+import { View, paint, usePalette } from '@/components/themed';
 import Svg, { Circle } from 'react-native-svg';
+import { Officer } from '@/components/art/officer';
 import { Icon } from '@/components/art/symbols';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
 import type { Mission } from '@/services/precinct';
 import { clock, timerLeft, adjustedOffset } from '@/services/timer';
-import { readFocus, type Focus } from '../agenda/focus';
-import { goalFor, maxAmount } from '../agenda/model';
-import { routineOn } from '../agenda/routines';
+import { adjustFocus } from '../agenda/focus';
 import { useSession } from '../session';
-import { Action, fieldStyle } from './mission-editor';
+
+// Every mounted link and the full dial read the same deadline. One shared
+// refresh keeps hidden tabs from each starting their own interval.
+const listeners = new Set<() => void>();
+let refresh: ReturnType<typeof setInterval> | undefined;
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  refresh ??= setInterval(() => listeners.forEach(update => update()), 1000);
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) {
+      clearInterval(refresh);
+      refresh = undefined;
+    }
+  };
+}
+
+function useSecondsLeft(m: Mission, offset: number) {
+  const pausedAt = m.pausedAt ?? m.local?.pausedAt;
+  const read = () => m.startedAt && m.minutes
+    ? timerLeft(m.startedAt, m.minutes, offset, pausedAt ? Date.parse(pausedAt) : Date.now())
+    : 0;
+  return useSyncExternalStore(subscribe, read, read);
+}
+
+export function TimerLink({ mission: m, date }: { mission: Mission; date?: string }) {
+  const { offsets, openMission, planner } = useSession();
+  const left = useSecondsLeft(m, offsets[m.id] ?? 0);
+  const paused = !!(m.pausedAt || m.local?.pausedAt);
+  const focus = m.id.startsWith('focus:');
+  const finished = !!m.minutes && !left;
+  const status = finished ? (focus ? planner.focusReviewLabel : 'Time’s up') : paused ? 'Paused' : focus ? 'Focus' : 'Mission';
+  const tint = finished || paused ? colors.gold : '#79e6c9';
+  return (
+    <Button onPress={() => openMission(m.id)}
+      accessibilityLabel={'Open timer for ' + m.title + ' · ' + status}
+      style={[row, { minHeight: 54, gap: 10, paddingVertical: 8,
+        paddingHorizontal: 12, backgroundColor: '#223551', borderRadius: 15 }]}>
+      <Icon name={paused ? 'pause' : focus ? 'clock' : 'target'} color={tint} size={20} />
+      <View style={{ flex: 1, gap: 2 }}>
+        <Label size={12} color={tint} weight="bold">{date ? date + ' · ' : ''}{status}</Label>
+        <Label weight="heavy" size={15} numberOfLines={2}>{m.title}</Label>
+      </View>
+      {!!left && <Label size={17} color={tint} weight="heavy" style={{ fontVariant: ['tabular-nums'] }}>{clock(left)}</Label>}
+      <Icon name="right" color={colors.blue} size={16} />
+    </Button>
+  );
+}
+
+// Mount only for an open, running dial. Mini timers never hold a wake lock.
+function KeepTimerAwake() {
+  useKeepAwake(undefined, { suppressDeactivateWarnings: true });
+  return null;
+}
+
+const TimerBean = memo(function TimerBean({ size }: { size: number }) {
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Officer size={size} motion={false} happy />
+    </View>
+  );
+});
 
 export function Timer({
   mission: m,
   fullscreen,
-  compact = false,
   paused,
   clash,
 }: {
   mission: Mission;
   fullscreen: boolean;
-  compact?: boolean;
   paused: boolean;
   clash: boolean;
 }) {
-  const diameter = compact ? 66 : fullscreen ? 212 : 164;
-  const { offsets, setOffsets } = useSession();
-  const [now, setNow] = useState(Date.now);
+  const { width, height } = useWindowDimensions();
+  const diameter = fullscreen ? Math.min(212, Math.max(164, width - 110), height < 620 ? 172 : 212) : 164;
+  const { offsets, setOffsets, planner, preferences, appearance } = useSession();
+  const showBean = appearance.minimal ? preferences.minimalTimerBean : preferences.timerBean;
+  const [adjusting, setAdjusting] = useState(false);
   const offset = offsets[m.id] ?? 0;
-  const at = paused ? Date.parse(m.pausedAt ?? m.local!.pausedAt!) : now;
-  const left = timerLeft(m.startedAt!, m.minutes, offset, at);
+  const left = useSecondsLeft(m, offset);
+  const running = left > 0 && !paused;
+  const tint = running ? '#73e1c3' : colors.gold;
   function adjust(delta: number) {
-    const instant = paused ? at : Date.now();
-    setNow(instant);
+    if (m.id.startsWith('focus:')) {
+      planner.setFocus(old => old && 'focus:' + old.id === m.id ? adjustFocus(old, delta) : old);
+      return;
+    }
+    const instant = paused ? Date.parse(m.pausedAt ?? m.local!.pausedAt!) : Date.now();
     setOffsets((old) => ({
       ...old,
       [m.id]: adjustedOffset(m.startedAt!, m.minutes, old[m.id] ?? 0, instant, delta),
     }));
   }
-  const running = left > 0 && !paused;
-  useEffect(() => {
-    if (!running) return;
-    const id = setInterval(() => setNow(Date.now()), 1000);
-    return () => clearInterval(id);
-  }, [running, m.startedAt]);
+  const theme = usePalette();
   const dial = (
     <View style={[center, { width: diameter, height: diameter }]}>
       <View style={{ position: 'absolute' }}>
         <Svg width={diameter} height={diameter} viewBox="0 0 124 124">
-          <Circle cx={62} cy={62} r={56} stroke="#263650" strokeWidth={7} fill="none" />
+          <Circle cx={62} cy={62} r={56} stroke={theme?.rule ?? "#263650"} strokeWidth={7} fill="none" />
           <Circle
             cx={62}
             cy={62}
             r={56}
-            stroke={running ? '#73e1c3' : colors.gold}
+            stroke={paint(theme, tint)}
             strokeWidth={7}
             strokeLinecap="round"
             fill="none"
@@ -64,41 +125,36 @@ export function Timer({
           />
         </Svg>
       </View>
-      {!compact && (
-        <>
-          <Icon
-            name={running ? 'lock' : paused ? 'pause' : 'check'}
-            color={running ? '#73e1c3' : colors.gold}
-            size={fullscreen ? 24 : 17}
-          />
-          <Label
-            weight="heavy"
-            size={11}
-            style={{ letterSpacing: 1 }}
-            color={running ? '#73e1c3' : colors.gold}
-          >
-            {!left ? 'TIME’S UP' : paused ? 'PAUSED' : 'LOCKED IN'}
-          </Label>
-        </>
+      {showBean ? <TimerBean size={Math.round(diameter * 0.23)} /> : (
+        <Icon name={running ? 'lock' : paused ? 'pause' : 'check'} color={tint} size={fullscreen ? 24 : 17} />
       )}
+      <Label weight="heavy" size={11} maxFontSizeMultiplier={1.35}
+        style={{ letterSpacing: 1 }} color={tint}>
+        {!left ? 'TIME’S UP' : paused ? 'PAUSED' : 'LOCKED IN'}
+      </Label>
       <Label
         accessibilityRole="timer"
         weight="heavy"
         adjustsFontSizeToFit
         numberOfLines={1}
-        size={compact ? 17 : left >= 6000 ? 33 : fullscreen ? 53 : 42}
-        style={{ fontVariant: ['tabular-nums'] }}
+        size={Math.round(diameter * (left >= 6000 ? 0.19 : 0.24))}
+        style={{ fontVariant: ['tabular-nums'], maxWidth: '78%', textAlign: 'center' }}
       >
         {clock(left)}
       </Label>
     </View>
   );
-  if (compact) return dial;
-  if (m.id.startsWith('focus:')) return <View style={center}>{dial}</View>;
   return (
-    <View style={[center, { gap: 6, padding: 8, borderRadius: 20, backgroundColor: colors.ink }]}>
+    <View style={[center, { gap: 4, padding: 8, borderRadius: 20, backgroundColor: colors.ink }]}>
+      {preferences.timerAwake && running && <KeepTimerAwake />}
       {dial}
-      <View
+      <Button accessibilityState={{ expanded: adjusting }} onPress={() => setAdjusting(open => !open)}
+        style={[row, center, { gap: 7, paddingHorizontal: 14, borderRadius: 12, backgroundColor: '#223551' }]}>
+        <Icon name="settings" color={colors.blue} size={17} />
+        <Label color={colors.blue} weight="bold" size={14} style={{ flexShrink: 1 }}>Adjust time</Label>
+        <Icon name={adjusting ? 'up' : 'down'} color={colors.blue} size={15} />
+      </Button>
+      {adjusting && <View
         style={[
           row,
           { gap: 6, alignSelf: 'stretch', maxWidth: 410, width: '100%', marginHorizontal: 'auto' },
@@ -136,67 +192,7 @@ export function Timer({
             })}
           </View>
         ))}
-      </View>
-    </View>
-  );
-}
-
-// Finishing a timed habit is a request to review the minutes. Only Save writes
-// to the original day's journal. Never manufacture a case or mission result.
-export function FocusReview({ focus }: { focus: Focus }) {
-  const { planner, shift, roster, setPanel, cue, confirmChange } = useSession();
-  const { id, day } = focus;
-  const { elapsedMs, suggestedMinutes } = readFocus(focus);
-  const value = focus.reviewMinutes ?? (suggestedMinutes ? String(suggestedMinutes) : '');
-  const date = new Date(day + 'T12:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-  const item = Object.hasOwn(planner.routines, id) ? routineOn(planner.routines, id, day) : undefined;
-  const member = roster.find(m => m.id === id && m.kind === 'academy');
-  const entry = shift.journal.entries[day]?.[id];
-  const goal = entry?.goal ?? item?.goal ?? goalFor(shift.journal, id, day);
-  const total = (entry?.amount ?? 0) + Number(value);
-  const problem = day > shift.day ? 'The session starts in the future. Check your device date.'
-    : (!item && !member) || goal.unit !== 'Minutes' ? 'The original minutes goal is unavailable.'
-    : total > maxAmount ? 'Reduce the minutes to stay within the daily limit.'
-    : undefined;
-
-  function save() {
-    if (problem || !Number(value)) return;
-    if (item) planner.log(item, day, total);
-    else if (member) shift.logAmount(member, day, total);
-    else return;
-    planner.setFocus(undefined);
-    setPanel(undefined);
-    confirmChange(focus.title + ' · ' + Number(value) + ' min added to ' + date);
-    if (item) cue('worked');
-  }
-
-  return (
-    <View style={{ gap: 12 }}>
-      <Label color={colors.muted} style={{ textAlign: 'center' }}>Tracked {clock(Math.floor(elapsedMs / 1000))} on {date}</Label>
-      <View style={row}>
-        <Label weight="bold" style={{ flex: 1 }}>Minutes to add</Label>
-        <TextInput
-          accessibilityLabel={'Minutes to add on ' + date}
-          keyboardType="number-pad"
-          value={value}
-          maxLength={4}
-          selectTextOnFocus
-          placeholder="0"
-          placeholderTextColor={colors.muted}
-          style={[fieldStyle, { width: 84, textAlign: 'center' }]}
-          onChangeText={text => planner.setFocus({ ...focus, reviewMinutes: text.replace(/\D/g, '') })}
-        />
-      </View>
-      {problem ? <Label color={colors.gold} accessibilityRole="alert">{problem}</Label> : !Number(value) ? (
-        <Label color={colors.muted} size={14}>
-          {suggestedMinutes ? 'Enter at least 1 minute to save.' : 'Less than a minute tracked. Enter whole minutes to log or discard this session.'}
-        </Label>
-      ) : (
-        <Label color={colors.muted} size={14}>
-          {entry?.note === 'Rest' ? 'Replaces rest on ' + date + ' with ' : date + ' total after saving · '}{total} min
-        </Label>
-      )}
-      <Action title={day === shift.day ? 'Save time' : 'Save to ' + date} icon="check" primary disabled={!!problem || !Number(value)} onPress={save} />
+      </View>}
     </View>
   );
 }

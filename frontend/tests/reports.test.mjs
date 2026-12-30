@@ -61,18 +61,33 @@ test('older preferences migrate per detective without persisting unrelated field
   storage.getItem = async (key) => saved.get(key);
   storage.setItem = async (key, value) => saved.set(key, value);
   t.after(() => Object.assign(storage, original));
+  const fresh = await loadPreferences('new-detective');
+  assert.equal(fresh.jailBackground, true);
+  assert.equal(fresh.academyBackground, true);
   const first = await loadPreferences('first');
   assert.deepEqual(first, {
-    viewMode: 'Detective',
-    showShift: true, desk: false, sunday: false, moodExpanded: true, tapGame: true,
-    jailBackground: false, academyBackground: false,
+    viewMode: 'Detective', profileHintSeen: false, unopenedProfiles: [],
+    detectiveLayout: 'Cards', minimalLayout: 'Compact',
+    showShift: false, desk: false, sunday: false, moodExpanded: true, tapGame: true,
+    jailBackground: true, academyBackground: true,
     name: 'Inspector', season: 'Off', visitors: true, still: true, suggestions: false, humor: 'Moderate', guidance: 'Balanced',
+    timerBean: true, minimalTimerBean: false, timerAwake: false,
     timerAlarm: true, effects: 60, musicVolume: 35, radio: 'Off',
   });
   saved.set('habit-police:preferences:holiday', JSON.stringify({ desk: false, season: 'Christmas' }));
   assert.equal((await loadPreferences('holiday')).desk, true);
-  savePreferences('first', { ...first, sunday: true, showShift: false, guidance: 'Quick', humor: 'Off', season: 'Christmas', visitors: false, jailBackground: true, minimalAudio: true, minimalBean: false });
+  await savePreferences('first', {
+    ...first, profileHintSeen: true, unopenedProfiles: ['new-case', 'new-recruit'],
+    sunday: true, showShift: false, guidance: 'Quick', humor: 'Off', season: 'Christmas',
+    visitors: false, jailBackground: true, academyBackground: false, minimalAudio: true, minimalBean: false,
+    timerBean: false, minimalTimerBean: true, timerAwake: true,
+  });
   const updated = await loadPreferences('first');
+  assert.equal(updated.profileHintSeen, true);
+  assert.deepEqual(updated.unopenedProfiles, ['new-case', 'new-recruit']);
+  assert.equal(updated.timerBean, false);
+  assert.equal(updated.minimalTimerBean, true);
+  assert.equal(updated.timerAwake, true);
   assert.equal(updated.desk, false);
   assert.equal(updated.jailBackground, true);
   assert.equal(updated.academyBackground, false);
@@ -94,6 +109,17 @@ test('older preferences migrate per detective without persisting unrelated field
   assert.equal((await loadPreferences('legacy')).musicVolume, 0);
   assert.deepEqual(await loadPreferences('guest'), defaults);
   assert.equal(defaults.viewMode, 'Detective');
+  assert.equal(defaults.detectiveLayout, 'Cards');
+  assert.equal(defaults.minimalLayout, 'Compact');
+  assert.equal(defaults.minimalColor, undefined);
+  const custom = { ...defaults, detectiveLayout: 'Compact', minimalLayout: 'Cards', minimalColor: 'Forest' };
+  await savePreferences('layout-test', custom);
+  assert.deepEqual(await loadPreferences('layout-test'), custom);
+  await savePreferences('layout-test', { ...custom, minimalColor: undefined });
+  const automatic = await loadPreferences('layout-test');
+  assert.equal(automatic.minimalColor, undefined);
+  assert.equal(automatic.detectiveLayout, 'Compact');
+  assert.equal(automatic.minimalLayout, 'Cards');
   await savePreferences('guest', { ...defaults, viewMode: 'Detective' });
   assert.equal((await loadPreferences('guest')).viewMode, 'Detective');
   await savePreferences('guest', { ...defaults, viewMode: 'Coach', coachHiddenOn: '2026-12-27' });

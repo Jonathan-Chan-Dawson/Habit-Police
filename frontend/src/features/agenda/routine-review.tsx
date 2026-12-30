@@ -1,6 +1,7 @@
 import { typeface } from '@/constants/precinct';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { Pressable, Text, View } from '@/components/themed';
 import { useSession } from '../session';
 import { accent, ink, line, muted, soft, surface } from './theme';
 import { tier, units, type Entry, type Goal } from './model';
@@ -21,18 +22,19 @@ function measure(n: number, unit: Goal['unit']) {
 
 function detail(entry: Entry) {
   const result = tier(entry);
-  if (entry.note) return entry.note;
+  if (entry.note === 'Rest') return 'Skipped';
+  if (entry.note) return entry.note === 'Close call' ? 'Resisted' : entry.note;
   if (entry.goal.unit === 'Check') return 'Done';
   const label = result === 'Extra' ? 'Stretch' : result === 'Done' ? 'Target met' : result;
   return entry.amount + ' / ' + measure(entry.goal.target, entry.goal.unit) + ' · ' + label;
 }
 
 function breakdown({ full, minimum, partial, rest }: ReviewGroup['counts']) {
+  const wins = full + minimum;
   return [
-    full && full + (full === 1 ? ' full target' : ' full targets'),
-    minimum && minimum + ' minimum only',
+    wins && wins + (wins === 1 ? ' win' : ' wins') + (minimum ? ' (' + minimum + ' at minimum)' : ''),
     partial && partial + ' started',
-    rest && rest + ' rest',
+    rest && rest + ' skipped',
   ].filter(Boolean).join(' · ');
 }
 
@@ -57,7 +59,7 @@ function Pages({ page, size, change }: {
   );
 }
 
-function Records({ group, openDate, tasks }: Props & { group: ReviewGroup; tasks?: boolean }) {
+function Records({ group, openDate, tasks, insight }: Props & { group: ReviewGroup; tasks?: boolean; insight?: string }) {
   const [expanded, expand] = useState(false);
   const [page, setPage] = useState(0);
   const { title, counts, records, totals } = group;
@@ -68,7 +70,7 @@ function Records({ group, openDate, tasks }: Props & { group: ReviewGroup; tasks
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={[title, amount, breakdown(counts), expanded ? 'Hide entries' : 'Show entries'].filter(Boolean).join(', ')}
+        accessibilityLabel={[title, amount, breakdown(counts), insight, expanded ? 'Hide entries' : 'Show entries'].filter(Boolean).join(', ')}
         onPress={() => expand(!expanded)}
         style={({ pressed }) => [s.row, pressed && s.pressed]}
       >
@@ -76,6 +78,7 @@ function Records({ group, openDate, tasks }: Props & { group: ReviewGroup; tasks
           <Text style={s.title}>{title}</Text>
           {!!amount && <Text style={s.link}>{amount}</Text>}
           <Text style={s.small}>{breakdown(counts)}</Text>
+          {!!insight && <Text style={s.link}>{insight}</Text>}
         </View>
         <Text style={s.indicator}>{expanded ? '−' : '+'}</Text>
       </Pressable>
@@ -109,7 +112,7 @@ export function RoutineReview({ openDate }: Props) {
   const [period, setPeriod] = useState<Period>(7);
   const [page, setPage] = useState(0);
   const review = useMemo(() => reviewSummary(routines, journal, day, period, roster), [routines, journal, day, period, roster]);
-  const { practiceDays, counts, habits, tasks } = review;
+  const { practiceDays, counts, habits, tasks, highlight } = review;
   const start = page * pageSize;
   const hasLogs = !!(habits.length || tasks.records.length);
   return (
@@ -130,18 +133,19 @@ export function RoutineReview({ openDate }: Props) {
       <Text style={s.range}>{stamp(review.from)} – {stamp(day)}</Text>
       {!!habits.length && (
         <View style={s.summary} accessibilityLiveRegion="polite">
-          <Text style={s.headline}>{practiceDays} {practiceDays === 1 ? 'practice day' : 'practice days'}</Text>
+          <Text style={s.headline}>{practiceDays} {practiceDays === 1 ? 'day with a win' : 'days with wins'}</Text>
           <Text style={s.title}>{breakdown(counts)}</Text>
           <Text style={s.small}>
-            Each day counts once when you hit a target or minimum. The totals below include partial progress.
+            Each day counts once, even when you finish several habits.
           </Text>
         </View>
       )}
       {hasLogs ? (
         <>
-          <Text style={s.small}>Open an item to see its entries. Select a date to open that shift.</Text>
+          <Text style={s.small}>Choose a habit to see its history.</Text>
           {habits.slice(start, start + pageSize).map(group => (
-            <Records key={period + group.id} group={group} openDate={openDate} />
+            <Records key={period + group.id} group={group} openDate={openDate}
+              insight={highlight?.id === group.id ? highlight.text : undefined} />
           ))}
           <Pages page={page} size={habits.length} change={setPage} />
           {!!tasks.records.length && (
@@ -155,7 +159,7 @@ export function RoutineReview({ openDate }: Props) {
         </View>
       )}
       <Text style={s.small}>
-        Avoided days count toward your goals. Close calls and incidents stay on the calendar.
+        “Avoided” and “Resisted” both count as wins.
       </Text>
     </View>
   );

@@ -1,13 +1,15 @@
+import { useState, type ReactNode } from 'react';
 import { HabitIcon } from './habits';
-import { Icon } from '@/components/art/symbols';
+import { demoRank, useDemoProgress } from '../academy/demo-progress';
 import { linked } from '@/services/attempt';
 import { useMemberPortrait } from '../jail/mission-state';
-import { Image, View } from 'react-native';
+import { Image, useWindowDimensions } from 'react-native';
+import { View } from '@/components/themed';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { Portrait } from '@/components/art/portrait';
-import { Label, row } from '@/components/ui';
+import { Button, Label, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
-import type { Member, Portrait as Face } from '@/services/precinct';
+import type { Member, Portrait as Face, Recruit } from '@/services/precinct';
 import { useSession } from '../session';
 
 // The same seal stays on the case file after the event animation finishes.
@@ -56,6 +58,34 @@ export function CasePortrait({ member, size }: { member: Member; size: number })
   const portrait = useMemberPortrait(member, connected) ?? member.portrait;
   if (!appearance.portraits) return <HabitIcon habit={member.habit} size={Math.min(size, 48)} />;
   return <CharacterPhoto portrait={portrait} phase={phase} name={appearance.names ? member.name : member.habit} size={size} />;
+}
+
+// The portrait and title are one target. Only the separate check-in button expands.
+export function HabitProfileButton({ member, size, label, onPress, children, caseFile = false, card = false }: {
+  member: Member; size: number; label: string; onPress: () => void; children: ReactNode; caseFile?: boolean; card?: boolean;
+}) {
+  const [hovered, hover] = useState(false);
+  const [focused, focus] = useState(false);
+  const highlighted = hovered || focused;
+  return (
+    <Button accessibilityLabel={label} accessibilityHint="Opens the habit profile and history"
+      onPress={onPress} onHoverIn={() => hover(true)} onHoverOut={() => hover(false)}
+      onFocus={() => focus(true)} onBlur={() => focus(false)}
+      style={[row, { flex: 1, gap: size < 36 ? 8 : 10, justifyContent: 'flex-start',
+        borderRadius: 10, backgroundColor: highlighted ? colors.muted + '1c' : 'transparent' }]}>
+      <View pointerEvents="none" aria-hidden style={caseFile ? { marginRight: 3 } : card ? {
+        borderRadius: 13, padding: 3, backgroundColor: '#112c32', borderColor: '#c9ae75', borderWidth: 1,
+      } : { borderRadius: 10, overflow: 'hidden' }}>
+        {caseFile ? <FilePhoto member={member} size={size} paper compact={!card} /> : <CasePortrait member={member} size={size} />}
+      </View>
+      {children}
+    </Button>
+  );
+}
+
+export function departmentName(kind: Member['kind'], minimal = false) {
+  if (minimal) return kind === 'jail' ? 'Bad habits' : 'Good habits';
+  return kind === 'jail' ? 'Jail' : 'Academy';
 }
 
 export function CharacterPhoto({
@@ -157,129 +187,78 @@ export function EvidenceBoard() {
   );
 }
 
-export function Identity({
-  member,
-  compact = false,
-  roster = false,
-  embedded = false,
-}: {
-  member: Member;
-  compact?: boolean;
-  roster?: boolean;
-  embedded?: boolean;
+function DemoRank({ member }: { member: Extract<Recruit, { source: 'demo' }> }) {
+  const { best, level } = useDemoProgress(member.id, member);
+  return <>{demoRank(best)} · Level {level}</>;
+}
+
+function FilePhoto({ member, size, paper, compact = false }: {
+  member: Member; size: number; paper: boolean; compact?: boolean;
 }) {
   const phase = usePhase(member);
-  const { appearance } = useSession();
-  const red = phase === 'Jailbreak';
-  if (appearance.minimal) {
-    return (
-      <View style={[row, { padding: 14, backgroundColor: palette[member.kind].panel, borderRadius: embedded ? 0 : 16 }]}>
-        <CasePortrait member={member} size={56} />
-        <View style={{ flex: 1, gap: 4 }}>
-          <Label weight="heavy" size={21}>{member.habit}</Label>
-          {appearance.names && <Label size={14} color={colors.muted}>{member.name}</Label>}
-          {!!phase && <Label size={14} weight="bold" color={red ? '#ff9aaa' : colors.gold}>
-            {phase === 'Testing' ? 'Testing a strategy' : phase}
-            {member.kind === 'jail' && !!member.cleanDays &&
-              ' · ' + member.cleanDays + (member.cleanDays === 1 ? ' mission credit' : ' mission credits')}
-          </Label>}
-        </View>
-      </View>
-    );
-  }
-  const secure = phase === 'Closed' || phase === 'Contained' || !phase;
-  const color = red ? '#ac3127' : secure ? '#236449' : '#8b4609';
-  const size = compact ? 74 : 108;
-  const number = member.id === 'scroll' ? '014' : member.id.slice(0, 6).toUpperCase();
+  const jail = member.kind === 'jail';
+  const number = member.id === 'scroll' ? '014' : member.id === 'midnight' ? 'NIGHT' : member.id.slice(0, 6).toUpperCase();
   return (
-    <View
-      style={[
-        row,
-        {
-          gap: 16,
-          padding: roster ? 12 : 16,
-          paddingTop: roster ? 15 : 19,
-          backgroundColor: red ? '#ffe1cb' : '#ffedce',
-          borderRadius: embedded ? 0 : 17,
-          borderWidth: embedded ? 0 : red ? 2 : 1,
-          borderBottomWidth: embedded ? 0 : 4,
-          borderColor: red ? '#f45e4a' : '#d9a960',
-        },
-      ]}
-    >
-      <View
-        style={{
-          backgroundColor: '#fff9e9',
-          borderWidth: 1,
-          borderColor: '#c39b70',
-          padding: 5,
-          transform: [{ rotate: '-4deg' }],
-          boxShadow: '1px 3px 5px #41210c42',
-        }}
-      >
+    <View style={paper && {
+      backgroundColor: '#fff9e9', padding: compact ? 3 : jail ? 4 : 2, borderRadius: jail ? 2 : 9,
+      transform: [{ rotate: jail ? '-4deg' : '-2deg' }], boxShadow: '1px 3px 6px #41210c52',
+    }}>
+      <View style={{ borderRadius: jail ? 1 : 7, overflow: 'hidden' }}>
         <CasePortrait member={member} size={size} />
-        {!!phase && (red || secure) && (
-          <View style={{ position: 'absolute', right: -9, bottom: 14 }}>
-            <CustodySeal broken={red} />
-          </View>
-        )}
-        <Label
-          size={11}
-          weight="heavy"
-          color="#a43828"
-          style={{ textAlign: 'center', letterSpacing: 1 }}
-        >
-          HP-{number}
-        </Label>
-        <View
-          style={{
-            position: 'absolute',
-            left: 10,
-            top: -12,
-            width: 11,
-            height: 29,
-            borderWidth: 3,
-            borderRadius: 8,
-            borderColor: '#ad6b25',
-            transform: [{ rotate: '19deg' }],
-          }}
-        />
       </View>
-      <View style={{ flex: 1, gap: 4 }}>
-        {red || secure ? (
-          <Label
-            size={11}
-            color={red ? '#fff7e9' : color}
-            weight="heavy"
-            style={{
-              letterSpacing: 0.6,
-              marginRight: roster ? 30 : 0,
-              alignSelf: 'flex-start',
-              backgroundColor: red ? '#b22c30' : '#c9e6bd',
-              borderRadius: 7,
-              paddingHorizontal: 7,
-              paddingVertical: 3,
-            }}
-          >
-            {phase ? (red ? 'JAILBREAK!' : phase.toUpperCase()) : 'NEW RECRUIT'}
-          </Label>
-        ) : (
-          <View style={[row, { gap: 4, marginRight: roster ? 28 : 0 }]}>
-            <Icon name={phase === 'Testing' ? 'target' : 'search'} size={14} color={color} />
-            <Label size={12} color={color} weight="bold" style={{ flexShrink: 1 }}>
-              {phase === 'Testing' ? 'Testing a strategy' : phase}
-            </Label>
-          </View>
+      {paper && jail && (
+        <>
+          {!compact && <Label size={size < 60 ? 9 : 11} maxFontSizeMultiplier={1} weight="heavy" color="#a43828" style={{ textAlign: 'center' }}>
+            HP-{number}
+          </Label>}
+          <View style={{
+            position: 'absolute', left: 7, top: compact ? -6 : -10, width: compact ? 8 : 10, height: compact ? 17 : 24,
+            borderWidth: compact ? 2 : 2.5, borderRadius: 7, borderColor: compact ? '#cd944e' : '#ad6b25', transform: [{ rotate: '19deg' }],
+          }} />
+          {(phase === 'Jailbreak' || phase === 'Closed' || phase === 'Contained') && (
+            <View style={{ position: 'absolute', right: -7, bottom: compact ? -3 : 13 }}>
+              <CustodySeal size={compact ? 20 : 25} broken={phase === 'Jailbreak'} />
+            </View>
+          )}
+        </>
+      )}
+    </View>
+  );
+}
+
+export function Identity({ member, edit }: { member: Member; edit?: () => void }) {
+  const phase = usePhase(member);
+  const { appearance: { minimal, portraits, names, showXP } } = useSession();
+  const { width, fontScale } = useWindowDimensions();
+  const narrow = width / fontScale < 365;
+  const size = !portraits ? 46 : minimal ? 56 : narrow ? 66 : 84;
+  const jail = member.kind === 'jail';
+  const paper = !minimal && portraits;
+  const characterFirst = !minimal && names && !!member.name;
+  const status = phase === 'Jailbreak' && minimal ? 'Case reopened'
+    : phase === 'Testing' ? 'Testing a strategy' : phase;
+  const photo = <FilePhoto member={member} size={size} paper={paper} />;
+  return (
+    <View style={[row, {
+      backgroundColor: minimal ? palette[member.kind].panel : '#ffedce',
+      borderRadius: 19, gap: narrow ? 12 : 16, padding: narrow ? 12 : 16, paddingVertical: paper ? 19 : 14,
+    }]}>
+      {edit ? (
+        <Button accessibilityLabel={jail ? 'Choose case character' : 'Choose recruit portrait'} onPress={edit}>
+          {photo}
+        </Button>
+      ) : photo}
+      <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+        <Label weight="heavy" size={narrow ? 20 : 24} color={minimal ? colors.paper : colors.ink}>{characterFirst ? member.name : member.habit}</Label>
+        {names && !!member.name && member.name !== member.habit && (
+          <Label size={narrow ? 16 : 18} weight="bold" color={minimal ? colors.muted : '#56493f'}>{characterFirst ? member.habit : member.name}</Label>
         )}
-        <Label weight="heavy" size={compact ? 19 : 23} color={colors.ink}>
-          {member.name}
-        </Label>
-        <Label color="#614936" size={14}>
-          {member.habit}
-          {member.kind === 'jail' &&
-            !!member.cleanDays &&
-            ' · ' + member.cleanDays + (member.cleanDays === 1 ? ' mission credit' : ' mission credits')}
-        </Label>
+        {(jail || showXP) && (
+          <Label size={14} weight="bold" color={minimal ? palette[member.kind].accent : phase === 'Jailbreak' ? '#a43828' : '#635449'}>
+            {jail ? status : member.source === 'demo' ? <DemoRank member={member} /> :
+              member.rank + (member.practiceDays == null ? '' : ' · Level ' + (1 + Math.floor(member.practiceDays / 4)))}
+          </Label>
+        )}
       </View>
     </View>
   );

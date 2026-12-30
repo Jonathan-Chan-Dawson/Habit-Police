@@ -1,8 +1,23 @@
 """What the AI must return. Field descriptions are sent to the model as part of the schema."""
 
-from typing import Annotated, Literal
+from typing import Annotated, Literal, get_args
 
-from pydantic import BaseModel, Field, StringConstraints, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    Field,
+    StringConstraints,
+    ValidationError,
+    field_validator,
+)
+
+from app.schemas import CheckInLabel
+
+# Bad display copy must never discard an otherwise valid discovery or profile.
+SuggestedLabel = Annotated[
+    CheckInLabel | None,
+    BeforeValidator(lambda v: v if v in get_args(CheckInLabel) else None),
+]
 
 Text = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
@@ -36,6 +51,7 @@ class Discovery(BaseModel):
 
     kind: Literal["suspect", "recruit"]
     habit: Text = Field(max_length=40)
+    check_in_label: SuggestedLabel = None
     name: Text = Field(max_length=30)
     portrait_key: Literal["later", "snooze", "cloud", "scroll", "focus", "books", "riff", "strong"]
     quote: Text = Field(max_length=160, description="Exact user words describing their action")
@@ -141,6 +157,7 @@ class RecruitProfile(_Profile):
 
 
 class SuspectProfile(_Profile):
+    check_in_label: SuggestedLabel = None
     portrait_key: Literal["later", "snooze", "cloud", "scroll"] = Field(
         description="Picture closest to the habit: later = putting things off, snooze = sleep "
         "and oversleeping, cloud = daydreaming or drifting off, scroll = phone and screens"

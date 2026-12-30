@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { z } from 'zod';
+import { groupingFields } from '../features/agenda/groups.ts';
 import { orderedStorage, workspace, type Workspace } from './workspace.ts';
 import { guidanceSchema } from './wire.ts';
 import type { BeanTurn } from './precinct';
@@ -39,16 +40,19 @@ export function currentSeason(choice: Season, now = new Date()) {
 
 // Kept on this device only. Reports and drafts are never stored here.
 const schema = z.object({
+  ...groupingFields,
   viewMode: z.enum(['Minimal', 'Coach', 'Detective']).catch('Detective'),
   coachHiddenOn: z.iso.date().optional(),
+  profileHintSeen: z.boolean().catch(false),
+  unopenedProfiles: z.array(z.string()).catch([]),
   name: z.string().max(30).catch(''),
   season: z.enum(seasons).catch('Off'),
   visitors: z.boolean().catch(true),
   still: z.boolean().catch(false),
   desk: z.boolean().catch(false),
-  jailBackground: z.boolean().catch(false),
-  academyBackground: z.boolean().catch(false),
-  showShift: z.boolean().catch(true),
+  jailBackground: z.boolean().catch(true),
+  academyBackground: z.boolean().catch(true),
+  showShift: z.boolean().catch(false),
   sunday: z.boolean().catch(false),
   moodExpanded: z.boolean().catch(true),
   coaching: z.boolean().optional(),
@@ -58,12 +62,17 @@ const schema = z.object({
   minimalNames: z.boolean().optional(),
   minimalXP: z.boolean().optional(),
   minimalBackgrounds: z.boolean().optional(),
-  minimalColor: z.enum(['Midnight', 'Forest', 'Charcoal']).optional(),
+  minimalColor: z.enum(['Midnight', 'Forest', 'Charcoal', 'Paper']).optional(),
+  detectiveLayout: z.enum(['Cards', 'Compact']).catch('Cards'),
+  minimalLayout: z.enum(['Cards', 'Compact']).catch('Compact'),
   tapGame: z.boolean().catch(true),
   humor: z.enum(['Off', 'Moderate', 'High']).catch('Moderate'),
   guidance: z.enum(['Quick', 'Balanced', 'Guided']).catch('Balanced'),
   effects: volume(60),
   timerAlarm: z.boolean().catch(true),
+  timerBean: z.boolean().catch(true),
+  minimalTimerBean: z.boolean().catch(false),
+  timerAwake: z.boolean().catch(false),
   musicVolume: volume(35),
   // Older profiles only stored volume. Never assume they opted into playback.
   radio: z.preprocess(

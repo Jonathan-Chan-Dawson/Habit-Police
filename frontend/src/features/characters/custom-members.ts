@@ -28,6 +28,7 @@ export function addCustomMember(input: {
   habit: string;
   name: string;
   portrait: Portrait;
+  checkInLabel?: string;
 }) {
   const habit = input.habit.trim();
   counter += 1;
@@ -36,6 +37,7 @@ export function addCustomMember(input: {
       ? {
           id: 'custom-' + counter,
           kind: 'jail',
+          checkInLabel: input.checkInLabel,
           stage: 'Investigating',
           portrait: input.portrait,
           habit,

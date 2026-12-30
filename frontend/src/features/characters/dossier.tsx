@@ -1,17 +1,17 @@
-import { ProfileHeader } from './showcase';
-import {QuickLog} from './quick-log';
+import { ProfileScreen, type ProfileTab } from './profile-screen';
+import { dateKey, resisted } from '../agenda/model';
 import { Icon } from '@/components/art/symbols';
 import { groupClues } from './evidence';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, TextInput, View } from 'react-native';
-import { Identity, usePhase } from './identity';
-import { Button, Label, Screen, Segments, center, row } from '@/components/ui';
+import { ActivityIndicator } from 'react-native';
+import { TextInput, View } from '@/components/themed';
+import { usePhase } from './identity';
+import { Button, Label, Segments, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
 import { useSession } from '@/features/session';
 import { explain } from '@/services/connected';
 import type { Dossier, EvidenceRow, Member, Suspect } from '@/services/precinct';
-import { Recovery, MissionLibrary } from '../missions/mission-card';
-import { linked } from '@/services/attempt';
+import { MissionLibrary } from '../missions/mission-library';
 
 function useDossier(id: string) {
   const { cases, data } = useSession();
@@ -281,11 +281,19 @@ export function Finding({
     top?.title === 'Slow mornings' &&
     rows.some((e) => e.clue === 'Alarm across the room');
   return (
-    <View style={{ gap: 9 }}>
-      <Label weight="heavy" color={colors.gold} size={19}>
-        What stands out
-      </Label>
-      <Label size={17} style={{ lineHeight: 24 }}>
+    <Button
+      disabled={!top}
+      accessibilityRole={top ? 'button' : 'text'}
+      accessibilityHint={top ? 'See source entries in History' : undefined}
+      style={{ padding: 4, gap: 7 }}
+      onPress={view}
+    >
+      <View style={row}>
+        <Icon name="idea" size={21} color={colors.gold} />
+        <Label weight="heavy" color={colors.gold} size={19} style={{ flex: 1 }}>What stands out</Label>
+        {top && <Icon name="right" size={17} color={colors.gold} />}
+      </View>
+      <Label size={17}>
         {correction
           ? 'Your correction · ' + correction
           : snooze
@@ -296,18 +304,9 @@ export function Finding({
                   ? 'You reported this habit ' + top.reports + ' times across ' + top.days + (top.days === 1 ? ' day.' : ' days.')
                   : '“' + top.title + '” came up in ' + top.reports + ' reports.'
                 : '“' + top.entries[0].quote + '”'
-              : 'What usually happens just before this?'}
+              : member.tip || 'What usually happens just before this?'}
       </Label>
-      {top && (
-        <Button style={[row, { justifyContent: 'flex-start' }]} onPress={view}>
-          <Icon name="history" size={18} color={colors.blue} />
-          <Label weight="bold" color={colors.blue}>
-            See source entries
-          </Label>
-        </Button>
-      )}
-      {snooze && <Label weight="bold">Was the alarm within reach?</Label>}
-    </View>
+    </Button>
   );
 }
 
@@ -373,81 +372,79 @@ export function CaseTrail({ suspect }: { suspect: Suspect }) {
       </View>
       {focus === undefined && connected ? (
         <Label size={14} color={colors.muted}>
-          Mission credits come from missions marked “It worked” for this suspect. Reports alone don’t count.
+          {phase === 'Jailbreak'
+            ? 'Your mission count restarted after the last sighting. Your earlier notes are still on file.'
+            : 'Mark a mission for this habit “It worked” to earn one credit per day.'}
         </Label>
       ) : focus !== undefined && (
         <Label size={14} color={colors.muted}>
           {connected && focus >= 2
-            ? 'After the last sighting, rate a mission for this suspect “It worked” to earn one mission credit per date. Unrelated reports don’t count.'
+            ? 'Starting the day after a sighting, a mission marked “It worked” earns one credit per day for this habit.'
             : steps[focus][0] + ' · ' + steps[focus][1]}
         </Label>
       )}
     </View>
   );
 }
-const tabs = ['Overview', 'Evidence', 'Missions'] as const;
-/** A real suspect's file, built only from what the server knows. */
-export function LiveCaseFile({
-  suspect,
-  missions,
-  evidence,
-}: {
+export function CaseHistory({ suspect, rows, triggers, children }: {
   suspect: Suspect;
-  missions?: boolean;
-  evidence?: boolean;
+  rows: EvidenceRow[];
+  triggers: string[];
+  children?: React.ReactNode;
 }) {
-  const [tab, setTab] = useState<(typeof tabs)[number]>(
-    missions ? 'Missions' : evidence ? 'Evidence' : 'Overview',
-  );
-  const { dossier, failure, reload } = useDossier(suspect.id);
-  const theme = palette.jail;
-  const { active, appearance } = useSession();
-  const mission = active.find((m) => linked(m, suspect.id));
+  const { shift, appearance } = useSession();
+  const days = Array.from({ length: 7 }, (_, i) => dateKey(shift.day, i - 6));
+  const wins = days.map(date => suspect.lastSeen !== date && resisted(shift.journal.entries[date]?.[suspect.id]?.note));
+  const count = wins.filter(Boolean).length;
   return (
-    <Screen title={appearance.minimal ? 'Habit details' : 'Case file'} area="jail" back>
-      <ProfileHeader member={suspect} tab={tab}>
-        <Identity member={suspect} compact embedded/>
-      </ProfileHeader>
+    <View style={{ gap: 14 }}>
+      <View style={{ gap: 7 }}>
+        <Label weight="heavy" color={colors.gold}>
+          {count} {count === 1 ? 'win' : 'wins'} · Last 7 days
+        </Label>
+        <View style={[row, { gap: 4 }]}>
+          {wins.map((win, i) => <View key={days[i]} style={{
+            flex: 1, height: 5, borderRadius: 4, backgroundColor: win ? colors.gold : '#545365',
+          }} />)}
+        </View>
+      </View>
+      {!appearance.minimal && <CaseTrail suspect={suspect} />}
+      {!!suspect.cleanDays && (
+        <Label color={colors.muted}>{suspect.cleanDays} mission {suspect.cleanDays === 1 ? 'credit' : 'credits'}</Label>
+      )}
+      {children}
+      <Label weight="heavy" size={18}>Evidence</Label>
+      <Evidence rows={rows} member={suspect} />
+      {!!triggers.length && (
+        <View style={{ gap: 6 }}>
+          <Label weight="heavy" color={colors.gold}>
+            Possible triggers{rows.some(item => item.id.startsWith('sample-')) ? ' · Sample' : ''}
+          </Label>
+          {triggers.map(trigger => <Label key={trigger}>• {trigger}</Label>)}
+        </View>
+      )}
+      {!appearance.minimal && !!suspect.quote && <Label color={colors.muted}>“{suspect.quote}”</Label>}
+    </View>
+  );
+}
+
+/** A real suspect's file, built only from what the server knows. */
+export function LiveCaseFile({ suspect, initial }: { suspect: Suspect; initial: ProfileTab }) {
+  const [tab, setTab] = useState(initial);
+  const { dossier, failure, reload } = useDossier(suspect.id);
+  return (
+    <ProfileScreen member={suspect} tab={tab} choose={setTab}>
       {!!dossier && !!failure && <Status failure={failure} reload={reload} />}
-      <Segments items={tabs} current={tab} onChange={setTab} area="jail" />
-      <QuickLog member={suspect}/>
       {!dossier ? (
         <Status failure={failure} reload={reload} />
       ) : tab === 'Overview' ? (
-        <View style={{ gap: 12 }}>
-          <Recovery suspect={suspect} compact />
-          <CaseTrail suspect={suspect} />
-          <Finding member={suspect} rows={dossier.evidence} view={() => setTab('Evidence')} />
-          {!!dossier.triggers.length && (
-            <Label weight="heavy" color={theme.accent}>
-              Possible triggers
-            </Label>
-          )}
-          {dossier.triggers.map((trigger) => (
-            <Label key={trigger}>• {trigger}</Label>
-          ))}
-          {mission && <Label weight="bold">{mission.title}</Label>}
-          <Button
-            style={[center, { backgroundColor: theme.accent, borderRadius: 14 }]}
-            onPress={() => setTab('Missions')}
-          >
-            <Label color={colors.ink} weight="heavy">
-              {mission
-                ? mission.startedAt
-                  ? 'Resume mission'
-                  : 'View mission'
-                : 'Review strategies'}
-            </Label>
-          </Button>
-        </View>
-      ) : tab === 'Evidence' ? (
-        <View style={{ gap: 14 }}>
-          <Evidence rows={dossier.evidence} member={suspect} />
-        </View>
+        <Finding member={suspect} rows={dossier.evidence} view={() => setTab('History')} />
+      ) : tab === 'History' ? (
+        <CaseHistory suspect={suspect} rows={dossier.evidence} triggers={dossier.triggers} />
       ) : (
         <MissionLibrary member={suspect} />
       )}
-    </Screen>
+    </ProfileScreen>
   );
 }
 

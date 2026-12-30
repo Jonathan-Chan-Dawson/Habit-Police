@@ -42,6 +42,7 @@ def create_manual(user_id: UUID, body: ManualCharacter) -> dict:
             user_id,
             lead,
             manual=True,
+            check_in_label=body.check_in_label,
             name=body.name
             or ("The " + body.habit + " Bandit" if suspect else "Rookie " + body.habit),
             description="Catch me at the first cue."
@@ -101,6 +102,7 @@ def promote(user_id: UUID, lead_id: UUID, ai: HabitAI) -> dict:
             name=profile.name,
             description=profile.description,
             triggers=triggers,
+            check_in_label=getattr(profile, "check_in_label", None),
             portrait_key=portrait,
         )
         events.insert(conn, user_id, character["id"], "opened")

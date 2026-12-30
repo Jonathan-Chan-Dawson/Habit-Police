@@ -1,7 +1,9 @@
 import { normalizeTime } from '../agenda/reminders';
 import { StepList } from '../missions/mission-editor';
 import { newKey } from '@/services/connected';
-import { firstScheduled } from '../agenda/routines';
+import { firstScheduled, type Routine } from '../agenda/routines';
+import { taskSuggestions } from '../agenda/parse-tasks';
+import { TaskPreview } from '../agenda/task-preview';
 import { basic, goalSchema, unitName } from '../agenda/model';
 import { GoalEditor } from '../agenda/goal-editor';
 import { habits, HabitBadge, HabitIcon } from './habits';
@@ -9,8 +11,9 @@ import { Icon } from '@/components/art/symbols';
 import { IdentityStrip } from './update-card';
 import { academyPortraitChoices, jailPortraitChoices } from '../jail/mission-state';
 import { useSession } from '../session';
-import { useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, Modal, TextInput, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { Keyboard, KeyboardAvoidingView, Platform, Modal } from 'react-native';
+import { ScrollView, TextInput, View, usePalette } from '@/components/themed';
 
 import { CharacterPhoto } from './identity';
 import { Button, Label, center, row } from '@/components/ui';
@@ -29,19 +32,21 @@ const input = {
 
 type Kind = 'jail' | 'academy';
 
-export function AddHabit({ kind, onAdded }: { kind: Kind; onAdded: () => void }) {
+export function AddHabit({ kind, onAdded }: { kind?: Kind; onAdded: () => void }) {
   const { motion, busy, confirmChange, shift } = useSession();
   const [open, setOpen] = useState(false);
+  const theme = usePalette();
   const jail = kind === 'jail';
   function close() { if (!busy) setOpen(false); }
   return (
     <>
       <Button onPress={() => setOpen(true)} style={[center, row, {
         alignSelf: 'stretch', gap: 5, borderRadius: 14,
-        backgroundColor: jail ? palette.jail.accent : colors.gold,
+        backgroundColor: theme?.sheet ?? '#1e2e47',
+        borderWidth: 1, borderColor: theme?.rule ?? '#405371',
       }]}>
-        <Icon name="plus" size={20} color={colors.ink} />
-        <Label weight="heavy" color={colors.ink}>
+        <Icon name="plus" size={19} color={theme?.tone ?? (jail ? palette.jail.accent : palette.academy.accent)} />
+        <Label weight="heavy" size={15}>
           Add habit
         </Label>
       </Button>
@@ -50,7 +55,7 @@ export function AddHabit({ kind, onAdded }: { kind: Kind; onAdded: () => void })
           <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             style={[center, { flex: 1, backgroundColor: '#0a1420cc', padding: 14 }]}>
             <ScrollView keyboardShouldPersistTaps="handled" style={{ flexGrow: 0, width: '100%', maxWidth: 420, borderRadius: 22 }}>
-              <HabitForm kind={kind} cancel={close} onAdded={(title, first) => {
+              <HabitForm kind={kind ?? 'academy'} chooseKind={!kind} cancel={close} onAdded={(title, first) => {
                 setOpen(false);
                 onAdded();
                 const date = new Date(first + 'T12:00:00').toLocaleDateString('en', { month: 'short', day: 'numeric' });
@@ -64,8 +69,9 @@ export function AddHabit({ kind, onAdded }: { kind: Kind; onAdded: () => void })
   );
 }
 
-export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
+export function HabitForm({ kind: initialKind, start, onAdded, cancel, chooseKind }: {
   kind: Kind;
+  chooseKind?: boolean;
   start?: string;
   onAdded: (title: string, first: string) => void;
   cancel?: () => void;
@@ -87,10 +93,12 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
   const [customize, expand] = useState(false);
   const [days, select] = useState<number[]>([]);
   const [all, showAll] = useState(false);
-  const [once, setOnce] = useState(false);
+  const [task, setTask] = useState(!!start);
+  const [single, setSingle] = useState(true);
+  const once = task && single;
   const [steps, setSteps] = useState<string[]>([]);
   const checklist = steps.map(text => text.trim()).filter(Boolean);
-  const personal = once || !!checklist.length;
+  const personal = task;
   const target = once ? { ...goal, weekly: 0 } : goal;
   const [browse, setBrowse] = useState(false);
   const [customFace, setCustomFace] = useState(false);
@@ -105,16 +113,23 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
   const validTime = !reminder || /^([01]\d|2[0-3]):[0-5]\d$/.test(reminder);
   const date = start ?? shift.day;
   const [habit, setHabit] = useState('');
+  const nameInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const [lastAdded, setLastAdded] = useState('');
+  const [draft, review] = useState<Routine[]>();
+  const quickTask = start && once && !steps.length && !time && goal.unit === 'Check' && !schedule;
+  const proposed = quickTask ? taskSuggestions(habit, date) : [];
+  const unreadList = task && /\n/.test(habit.trim()) && !proposed.length;
+  const [suggested, setSuggested] = useState<{ habit: string; label: string }>();
   const [name, setName] = useState('');
   const [portrait, setFace] = useState<Face>();
   const face = portrait ?? faces[0];
   const duplicate = personal ? undefined : roster.find(
     (member) => member.kind === kind && member.habit.toLowerCase() === habit.trim().toLowerCase(),
   );
-  const available = start && !once && !steps.length ? roster.filter(m => !m.archived && !pins.includes(m.id)
+  const available = start && !task ? roster.filter(m => !m.archived && !pins.includes(m.id)
     && m.habit.toLowerCase().includes(habit.trim().toLowerCase())) : [];
   const reuse = duplicate && available.includes(duplicate);
-  const ready = (!steps.length || !!checklist.length) && validTime && goalSchema.safeParse(target).success && (!duplicate || reuse) && /[\p{L}\p{N}]/u.test(habit);
+  const ready = !unreadList && (!steps.length || !!checklist.length) && validTime && goalSchema.safeParse(target).success && (!duplicate || reuse) && /[\p{L}\p{N}]/u.test(habit);
 
   async function suggest() {
     if (!ready || blocked || !cases?.suggestCharacter) return;
@@ -126,6 +141,8 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
         habit: habit.trim(),
       });
       if (!faces.includes(suggestion.portrait_key)) throw Error();
+      setSuggested(jail && suggestion.check_in_label
+        ? { habit: habit.trim(), label: suggestion.check_in_label } : undefined);
       setName(suggestion.name);
       setCustomFace(true);
       setFace(suggestion.portrait_key);
@@ -135,14 +152,15 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
       think(false);
     }
   }
-  function choose(title: string, nextKind = kind, single = once) {
-    const exact = start && !single && !steps.length
+  function choose(title: string, nextKind = kind, isTask = task) {
+    setLastAdded('');
+    const exact = start && !isTask
       ? roster.filter(m => !m.archived && m.habit.toLowerCase() === title.trim().toLowerCase())
       : [];
     if (nextKind === kind && (title !== habit || once) && exact.length === 1) {
       nextKind = exact[0].kind;
     }
-    if (nextKind !== kind) {
+    if (nextKind !== kind || task !== isTask) {
       setKind(nextKind);
       setName('');
       setFace(undefined);
@@ -161,9 +179,13 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
     showAll(false);
     fail('');
   }
-  async function save() {
+  async function save(another = false) {
     if (!ready || blocked) return;
-    Keyboard.dismiss();
+    if (!another) Keyboard.dismiss();
+    if (proposed.length) {
+      review(proposed);
+      return;
+    }
     fail('');
     setSaving(true);
     try {
@@ -180,6 +202,12 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
           reminder: !!reminder, steps: checklist.length ? checklist : undefined,
         });
         cue('watch');
+        if (another) {
+          setLastAdded(habit.trim());
+          setHabit('');
+          nameInput.current?.focus();
+          return;
+        }
         onAdded(habit.trim(), firstScheduled({ start: date, days: selectedDays }));
         return;
       }
@@ -190,6 +218,7 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
       } else if (connected) {
         id = await createCharacter({
           kind: jail ? 'suspect' : 'recruit', habit: habit.trim(), name: name.trim(), portrait_key: face,
+          ...(jail && suggested?.habit === habit.trim() && { check_in_label: suggested.label }),
         }, selectedDays, goal, date);
         if (!id) {
           fail('Couldn’t confirm the save. Check the roster or retry.');
@@ -219,35 +248,59 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
   const frequency = goal.weekly ? goal.weekly + ' days a week'
     : !days.length || days.length === 7 ? 'Every day'
     : days.slice().sort((a, b) => a - b).map(i => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i]).join(', ');
-  const summary = [!once && frequency !== 'Every day' && frequency, reminder,
+  const summary = [task && !once && frequency === 'Every day' && frequency, !once && frequency !== 'Every day' && frequency, reminder,
     target.unit !== 'Check' && target.target + ' ' + unitName(target, target.target),
     !!checklist.length && checklist.length + (checklist.length === 1 ? ' step' : ' steps'),
     jail && start && 'Cut back'].filter(Boolean).join(' · ');
+  if (draft) return <TaskPreview tasks={draft} onClose={saved => {
+    review(undefined);
+    if (saved) setHabit('');
+  }} />;
   return (
     <View style={{ padding: 14, gap: 10, borderRadius: 18, backgroundColor: start ? '#1d2e46' : theme.panel }}>
       {!start && <Label size={20} weight="heavy">{jail ? 'Habit to reduce' : 'Habit to build'}</Label>}
-      <TextInput accessibilityLabel={start ? 'Name' : 'Habit'} value={habit} onChangeText={value => choose(value)} editable={!blocked}
+      <TextInput ref={nameInput} accessibilityLabel={start ? 'Name' : 'Habit'} value={habit} onChangeText={value => choose(value)} editable={!blocked}
         placeholder={start ? 'What do you want to do?' : jail ? 'Habit to reduce' : 'Habit to build'}
-        placeholderTextColor={colors.muted} maxLength={40} returnKeyType="done" style={input} />
-      {start && (
+        placeholderTextColor={colors.muted} maxLength={task ? 1000 : 40} multiline={task}
+        returnKeyType="done" style={[input, task && { minHeight: 48, maxHeight: 144 }]} />
+      {!!lastAdded && <Label accessibilityLiveRegion="polite" color={theme.accent} size={14} numberOfLines={2}>
+        Added “{lastAdded}”
+      </Label>}
+      {unreadList && <Label accessibilityLiveRegion="polite" size={14} color={colors.gold}>
+        {quickTask ? 'Couldn’t read this list. Try one short task per line, up to 20.' : 'Use one name here, or start with a list before choosing a schedule or steps.'}
+      </Label>}
+      {(start || chooseKind) && (
         <View style={[row, { gap: 4, padding: 4, borderRadius: 14, backgroundColor: colors.ink }]}>
-          {[false, true].map(single => {
-            const active = single === once;
+          {(['task', 'academy', 'jail'] as const).map(type => {
+            if (!start && type === 'task') return null;
+            const active = type === (task ? 'task' : kind);
+            const color = type === 'jail' ? colors.gold : palette.academy.accent;
             return (
-              <Button key={String(single)} disabled={blocked} accessibilityState={{ selected: active }}
+              <Button key={type} disabled={blocked || ((!!steps.length || habit.length > 40) && type !== 'task')}
+                accessibilityState={{ selected: active }}
                 onPress={() => {
                   if (active) return;
-                  setOnce(single);
-                  choose(habit, single ? 'academy' : kind, single);
+                  const isTask = type === 'task';
+                  setTask(isTask);
+                  choose(habit, isTask ? 'academy' : type, isTask);
                 }}
-                style={[center, { flex: 1, backgroundColor: active ? '#254545' : 'transparent', borderRadius: 11 }]}>
-                <Label weight="bold" size={15} color={active ? palette.academy.accent : colors.muted}>
-                  {single ? 'Just once' : days.length && days.length < 7 || goal.weekly ? 'Repeating' : 'Every day'}
+                style={[center, { flex: 1, borderRadius: 11, backgroundColor: active ? color + '24' : 'transparent' }]}>
+                <Label weight="bold" size={14} color={active ? color : colors.muted}>
+                  {type === 'task' ? 'Task' : type === 'jail' ? 'Cut back' : 'Build habit'}
                 </Label>
               </Button>
             );
           })}
         </View>
+      )}
+      {task && (
+        <Button disabled={blocked} accessibilityRole="switch" accessibilityState={{ checked: !once }}
+          onPress={() => setSingle(!single)} style={[row, { paddingHorizontal: 4 }]}>
+          <Icon name="history" size={18} color={colors.blue} />
+          <Label weight="bold" style={{ flex: 1 }} size={15}>Repeat</Label>
+          <Label size={14} color={once ? colors.muted : colors.blue}>{once ? 'Just once' : frequency}</Label>
+          <Icon name={once ? 'plus' : 'check'} size={16} color={once ? colors.muted : colors.blue} />
+        </Button>
       )}
       {!!available.length && !duplicate && !!habit.trim() && (
         <View style={{ gap: 4 }}>
@@ -256,7 +309,7 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
         </View>
       )}
       {duplicate && <Label size={14} color={reuse ? theme.accent : colors.gold}>
-        {duplicate.archived ? 'Archived. Restore from Manage.' : reuse ? 'Using your existing habit.'
+        {duplicate.archived ? 'Archived. Restore from Archive.' : reuse ? 'Using your existing habit.'
           : pins.includes(duplicate.id) ? 'This habit is already on your calendar.' : 'Already in your roster. Add it from Calendar.'}
       </Label>}
       <Button accessibilityState={{ expanded: schedule }} accessibilityLabel={start ? 'Options' : 'Schedule and goal, ' + frequency}
@@ -266,21 +319,15 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
           {start ? summary || 'Options' : frequency + (reminder ? ' · ' + reminder : '')}
         </Label>
         <Label weight="bold" style={{ maxWidth: '60%' }} size={13} color={colors.blue}>
-          {schedule ? 'Done' : start ? summary ? 'Edit' : once ? 'Steps, reminder' : 'Days, reminder & more' : jail ? 'Schedule' : 'Schedule & goal'}
+          {schedule ? 'Done' : start ? summary ? 'Edit' : once ? 'Steps, reminder' : task ? 'Days, steps, reminder' : 'Days, reminder & more' : jail ? 'Schedule' : 'Schedule & goal'}
         </Label>
         <Icon name={schedule ? 'up' : 'down'} size={14} color={theme.accent} />
       </Button>
       {schedule && (
         <>
-          {start && !once && !steps.length && !reuse && (
-            <Button accessibilityRole="switch" accessibilityState={{ checked: jail }} onPress={() => choose(habit, jail ? 'academy' : 'jail')} style={row}>
-              <Label weight="bold" size={14} style={{ flex: 1 }}>I want to cut back</Label>
-              <Label color={jail ? theme.accent : colors.muted}>{jail ? 'On' : 'Off'}</Label>
-            </Button>
-          )}
           {!once && !goal.weekly && <DayPicker days={days} select={select} />}
           {!jail && !steps.length && <GoalEditor value={target} change={setGoal} allowWeekly={!once} />}
-          {start && !jail && !reuse && goal.unit === 'Check' && (steps.length ? (
+          {task && goal.unit === 'Check' && (steps.length ? (
             <>
               <StepList items={steps.map(text => ({ text, done: false }))} change={items => setSteps(items.map(item => item.text))} />
               {!checklist.length && <Label size={13} color={colors.muted}>Enter a step or remove the empty row.</Label>}
@@ -307,13 +354,18 @@ export function HabitForm({ kind: initialKind, start, onAdded, cancel }: {
         {cancel && <Button disabled={blocked} onPress={cancel} style={{ paddingHorizontal: 9 }}>
           <Label color={colors.muted} weight="bold">Cancel</Label>
         </Button>}
-        <Button disabled={!ready || blocked} onPress={save} style={[center, {
+        <Button disabled={!ready || blocked} onPress={() => save()} style={[center, {
           flex: 1, backgroundColor: ready && !blocked ? theme.accent : '#ffffff12', borderRadius: 13,
         }]}>
           <Label weight="heavy" color={ready && !blocked ? colors.ink : colors.muted}>
-            {saving ? 'Saving…' : start ? 'Add to list' : 'Add habit'}
+            {saving ? 'Saving…' : proposed.length ? (proposed.length === 1 ? 'Preview task' : 'Preview ' + proposed.length + ' tasks')
+              : start ? 'Add to list' : 'Add habit'}
           </Label>
         </Button>
+        {quickTask && ready && !proposed.length && <Button disabled={blocked} onPress={() => save(true)}
+          style={[center, { flex: 1, backgroundColor: '#ffffff0d', borderRadius: 13 }]}>
+          <Label size={14} weight="bold" color={colors.blue} style={{ textAlign: 'center' }}>Add &amp; next</Label>
+        </Button>}
       </View>
       {!!available.length && !habit.trim() && (
         <View style={{ gap: 4 }}>

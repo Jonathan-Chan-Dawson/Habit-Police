@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Animated, Platform, View } from 'react-native';
+import { Animated, Platform, useWindowDimensions } from 'react-native';
+import { View, usePalette } from '@/components/themed';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
 import { Label, row } from '@/components/ui';
-import { colors, palette } from '@/constants/precinct';
+import { colors, habitColors, palette } from '@/constants/precinct';
 import type { Rank, Recruit } from '@/services/precinct';
+import { demoRank, useDemoProgress } from './demo-progress';
 
 const stripes: Record<Rank, number> = { Recruit: 0, Private: 1, Corporal: 2, Sergeant: 3 };
 
@@ -14,10 +16,7 @@ export const nextRank: Partial<Record<Rank, { rank: Rank; days: number }>> = {
   Corporal: { rank: 'Sergeant', days: 7 },
 };
 
-// Demo and connected ranks use the longest earned practice streak.
-export function demoRank(best: number): Rank {
-  return best >= 7 ? 'Sergeant' : best >= 5 ? 'Corporal' : best >= 3 ? 'Private' : 'Recruit';
-}
+export { demoRank };
 export function InsigniaPatch({ rank }: { rank: Rank }) {
   return (
     <Svg width={18} height={20} viewBox="0 0 18 20">
@@ -37,15 +36,56 @@ export function InsigniaPatch({ rank }: { rank: Rank }) {
   );
 }
 
+function LevelProgress({ rank, level, xp }: { rank: Rank; level?: number; xp?: number }) {
+  const theme = usePalette();
+  return (
+    <View style={[row, { gap: 9, flexWrap: 'wrap', paddingHorizontal: 10, paddingVertical: 7,
+      backgroundColor: theme?.well ?? '#163332', borderTopWidth: 1, borderColor: theme?.rule ?? '#39605a' }]}>
+      <View style={[row, { gap: 5, paddingHorizontal: 6, paddingVertical: 2, backgroundColor: theme?.sheet ?? '#243b39',
+        borderWidth: 1, borderStyle: 'dashed', borderColor: theme?.rule ?? '#ab9262a1', borderRadius: 7 }]}>
+        <InsigniaPatch rank={rank} />
+        <Label size={12} weight="heavy" style={{ flexShrink: 1 }} color={habitColors.jail}>{rank}{level != null && ' · Lv. ' + level}</Label>
+      </View>
+      {xp != null && (
+        <View style={[row, { flexGrow: 1, minWidth: 112, gap: 7 }]} accessible
+          accessibilityRole="progressbar" accessibilityLabel="XP toward next level"
+          accessibilityValue={{ min: 0, max: 100, now: xp }}>
+          <View style={{ flex: 1, backgroundColor: theme?.track ?? '#345953', height: 6, borderRadius: 4 }}>
+            <View style={{ width: `${xp}%`, backgroundColor: habitColors.academy, height: 6, borderRadius: 4 }} />
+          </View>
+          <Label size={12} weight="bold" color={theme?.dim ?? '#c1ded4'}>{xp}/100 XP</Label>
+        </View>
+      )}
+    </View>
+  );
+}
+
+function DemoLevel({ member }: { member: Extract<Recruit, { source: 'demo' }> }) {
+  const { best, level, xp } = useDemoProgress(member.id, member);
+  return <LevelProgress rank={demoRank(best)} level={level} xp={xp} />;
+}
+
+export function RosterProgress({ member }: { member: Recruit }) {
+  if (member.source === 'demo') return <DemoLevel member={member} />;
+  if (member.practiceDays == null) return <LevelProgress rank={member.rank} />;
+  const xp = member.practiceDays * 25;
+  return <LevelProgress rank={member.rank} level={1 + Math.floor(xp / 100)} xp={xp % 100} />;
+}
+
 export function Streak({ days }: { days: number }) {
+  const theme = usePalette();
+  const { width, fontScale } = useWindowDimensions();
+  const small = width / fontScale < 360;
   return (
     <View
+      accessible accessibilityLabel={days ? days + '-day streak' : 'No streak'}
       style={[
         row,
         {
-          gap: 4,
-          backgroundColor: days ? '#48291f' : '#122e2b',
-          paddingHorizontal: 8,
+          gap: small ? 2 : 4,
+          backgroundColor: theme?.light ? '#f6e4cb' : days ? '#48291f' : '#122e2b',
+          maxWidth: '100%',
+          paddingHorizontal: small ? 5 : 7,
           paddingVertical: 3,
           borderRadius: 14,
           alignSelf: 'flex-start',
@@ -63,7 +103,7 @@ export function Streak({ days }: { days: number }) {
         />
         {!!days && <Path fill="#fff4be" d="M13 18Q18 26 12 26Q7 25 13 18Z" />}
       </Svg>
-      <Label weight="heavy" size={12} color={days ? '#ffca83' : '#bed3cc'}>
+      <Label weight="heavy" style={{ flexShrink: 1 }} size={small ? 11 : 12} color={theme?.light ? '#754217' : days ? '#ffca83' : '#bed3cc'}>
         {days ? days + '-day streak' : 'No streak'}
       </Label>
     </View>

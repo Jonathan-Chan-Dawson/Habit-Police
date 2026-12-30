@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { groupingFields } from '../features/agenda/groups.ts';
 import { journalSchema } from '../features/agenda/model.ts';
 import { routinesSchema } from '../features/agenda/routines.ts';
 import { focusSchema } from '../features/agenda/focus.ts';
@@ -23,6 +24,7 @@ const fields = z.object({
 export const backup = fields.extend({
   journal: journalSchema,
   settings: z.object({
+    ...groupingFields,
     viewMode: z.enum(['Minimal', 'Coach', 'Detective']),
     sunday: z.boolean(),
     coachHiddenOn: z.iso.date().optional(),

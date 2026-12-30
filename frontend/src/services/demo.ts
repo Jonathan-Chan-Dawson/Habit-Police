@@ -155,6 +155,11 @@ const seed: Snapshot = {
     },
   ],
 };
+// Session-only pins use real roster members. No sample completions, chores or timers.
+export function initialCalendarPins(connected: boolean): string[] {
+  return connected ? [] : ['later', 'midnight', 'focus', 'books', 'strong'];
+}
+
 let nextId = 0;
 // Keep the guided case scoped to one provider. Other demo characters keep
 // their daily practice and portrait controls from the original roster.

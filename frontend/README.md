@@ -2,7 +2,7 @@
 
 ## V5 daily planner
 
-Tap the date beside Bean or **Today’s Shift** for today’s checklist in Calendar (`/planner`). Tap **Month** to browse dates. On short screens the date sits next to the shift. Select a day to see its check-ins, tasks and scheduled missions. Tap **Habit Police** to go home. **Detective** and **Minimal** keep the same navigation and share progress. In Settings, customize Minimal’s colors, art, names and levels. Turn **Show Officer Bean at HQ** off for a shield. **Menu → Sound & music** controls audio. Minimal stays quiet unless you enable audio in that mode.
+Tap **Today** for the checklist. Use **Skip today** to leave one item out of the daily goal without changing its schedule. Both modes show logged items by default. Detective lets you collapse them. A strikethrough marks a win. The calendar beside Bean or the date above the week opens the month. Pick a date to use its checklist under the month. **Show week** keeps that date selected. **Today** in the bottom bar returns to the current day. **Today**, **HQ** and **Habits** stay in the same positions throughout. In **Habits**, switch between **Jail** and **Academy**. From HQ, tap Jail or Academy to preview members. Tap a portrait to open its profile or **See all** for the roster. On Today and in Habits, tap a habit name to open its profile. **Check in** opens daily actions for either kind of habit. Partial progress changes the button to **Update**. Mint marks wins, blue marks incidents on the progress bar, and gray shows what’s left. Tap again to collapse. A circle finishes the habit, while **Small step** marks a start. Tap **Habit Police** to go home. **Detective** and **Minimal** keep the same navigation and share progress. Jail and Academy scenery is on by default in Detective. **Menu → Appearance** controls backgrounds and Minimal’s colors, art, names and levels. Appearance, Sound & music and Accessibility open in the menu. Choose **All settings** for Bean, daily routines and advanced controls. Minimal opens chat when you tap Bean. Turn **Show Officer Bean at HQ** off for a shield. **Menu → Sound & music** controls audio. Minimal stays quiet unless you enable audio in that mode.
 
 The demo saves personal routines locally. Its game progress resets on reload. Demo entries stay separate from signed-in accounts. In connected mode, file practice and reports from HQ or the roster to update server records.
 
@@ -14,8 +14,8 @@ For pinned habits and missions, use the reminder bell. For a new item, enter a r
 
 1. Start with an empty calendar. Choose **Add to today**, enter a name and select **Just once**. Add steps under **Options**. Check them off, then use **Undo**. Verify the item only appears on the selected date.
 2. On a future day, add a daily habit and select **Options → Weekdays**. Check that the first matching date opens. For a minutes goal, try a 20-minute walk with a five-minute minimum. Use the settings icon to change **Today’s goals** to **Light**. Logging the minimum counts once. **Stretch** uses a higher goal if set. The pace resets at local midnight.
-3. On today’s walk, expand the row and tap **Start … min timer**, pause and wait for the local save. Reload, resume and finish after at least one active minute. Review the total and tap **Save time**. Timer expiry also opens review. Saved minutes go to the session’s starting date, even across midnight.
-4. In Academy, tap the calendar icon to pin a recruit’s habit. In Minimal, tap the down arrow and choose **Add to calendar**. Log practice on the shift and check the roster. Switch to Minimal from the menu and verify the same progress. Reload the demo and verify that the personal plan survives while the sample practice resets.
+3. On today’s walk, expand the row and tap **Focus timer**, adjust minutes and tap **Start timer**. Close the timer, verify it pauses and wait for the local save. Reload, resume and finish after at least one active minute. Review the total and tap **Save time**. Timer expiry also opens review. Saved minutes go to the session’s starting date, even across midnight.
+4. In Academy, choose **Check in → Schedule → Add to calendar** to pin a recruit’s habit in either appearance. Log practice on the shift and check the roster. Switch to Minimal from the menu and verify the same progress. Reload the demo and verify that the personal plan survives while the sample practice resets.
 5. Open **View progress**, select 7, 30 or 365 days and expand a habit. Tap a dated entry to open it in **Calendar**. Practice days count each day with a minimum or full target once. One-time tasks have their own section.
 6. **Today → Unfinished items** holds open one-time tasks past their due date. Move one to today or choose a new date. Earlier entries remain on their original dates. Restore archived items in **Calendar → Settings icon → Archive**.
 7. Enable **Proactive coaching** under Settings. Open Calendar and dismiss the suggestion for today. Check that it stays dismissed after switching modes.
@@ -31,7 +31,7 @@ node --test tests/routines.test.mjs tests/routine-focus.test.mjs tests/planner.t
 The default office follows the height of Bean’s portrait on small screens.
 Open Settings → Seasonal touches → Classic HQ to preview it. Switch off
 “Show the detective’s office” for plain navy. Automatic returns to the
-chosen classic background outside the holiday dates. The week stays above your shift. Tap **Month** to expand the calendar.
+chosen classic background outside the holiday dates. Tap the date above the week to open the month and **Show week** to fold it again.
 
 ## V4.1 review
 
@@ -48,7 +48,7 @@ Choose Low energy, then Explore further → Five minutes. Check the case note,
 try Change answers, then Review mission. Reviewing does not start a timer or file
 a report. Guided mode asks both questions up front.
 
-Start at HQ → Today’s Shift → Choose from my department. Select Studying and
+Start at HQ → Today → Choose from my department. Select Studying and
 Procrastination together. The picker excludes archived and already pinned habits.
 Pinning a habit adds it to Calendar. Unpinning keeps its history. Existing
 weekday choices still apply. Use New for an independent task.
@@ -75,7 +75,7 @@ native playback or production sign-in.
 
 ## V4 daily use
 
-- Open Today’s Shift from HQ. When a mission is running, its controls take priority. Dispatch still opens the agenda.
+- Open Today from HQ. When a mission is running, its controls take priority. Dispatch still opens the agenda.
 - Add a habit in Academy or Jail. A name is enough. New manual habits join the Watchlist. Use the eye to opt other characters in or out. Schedule options live under the character settings and the roster’s three dots.
 - A practice report is evidence. A worked training mission may already have earned that date’s XP. The report can still be filed without earning a second award. Small step, Avoided and Close call are editable notes, never evidence or clean days.
 - Confirm It happened only for a current sighting. A connected sighting can reopen a case. Filed observations cannot be undone. Use New without a team for a standalone task. Finishing it requires no strategy rating.
@@ -136,7 +136,7 @@ Paths below are relative to `src/`. Follow the
 | Officer preferences and Advanced | `features/settings/personal.tsx`, `services/preferences.ts` |
 | Mood labels, colors and expressions | `components/mood.tsx` |
 | Reply and history | `features/dispatch/reports.tsx`, `features/dispatch/dispatch.tsx` |
-| Sound effects and music | `services/audio.ts`, `assets/audio/`, `features/settings/personal.tsx` |
+| Sound effects and music | `services/audio.ts`, `assets/audio/`, `features/settings/quick-settings.tsx` |
 | Roster and promotion animation | `features/characters/roster.tsx`, `features/academy/rank.tsx` |
 | Draft, submit lock, recovery and account reset | `features/session.tsx` |
 | Discovery, evidence and live case files | `features/characters/` |
@@ -521,7 +521,7 @@ Check the [event page](https://forgehacks-december-2026.devpost.com/) and [rules
 
 The original daily habit logic now lives in `src/features/agenda`. See the [V5 walkthrough](#v5-daily-planner) for current controls. The pure model owns goal validation, date arithmetic, snapshots and totals. The hook owns journal updates, scheduling and practice credit. The editor, calendar, meter and HQ list reuse those rules. The existing session supplies roster data, report actions and device storage. Appearance assets stay in `components/art`, with preference controls in `features/settings`.
 
-- Open Today’s Shift and choose Enlist a recruit. Set a 10-page target, a 3-page minimum, a 20-page stretch and three flexible days per week.
+- Open Today and choose Enlist a recruit. Set a 10-page target, a 3-page minimum, a 20-page stretch and three flexible days per week.
 - Enable Light day on HQ. Log the minimum, then tap the total and change it to 20. Expect one practice day and at most one XP award. Light day expires on the next local date.
 - Open Calendar, edit a past date and check the 7, 30 and 90 day totals. Blank dates are unknown. Rest is recorded separately. Past edits never file reports or earn XP.
 - In Settings, switch the week start and change Bean’s humor. Check that a reload keeps these preferences. Demo progress clears on reload.

@@ -1,7 +1,7 @@
 import { collection } from '../hq/opening';
 import { entrances } from '../hq/visitors';
 import { useEffect, useState } from 'react';
-import { View } from 'react-native';
+import { View } from '@/components/themed';
 import { router } from 'expo-router';
 import { Icon } from '@/components/art/symbols';
 import { Button, ConfirmDialog, Label, center, row } from '@/components/ui';

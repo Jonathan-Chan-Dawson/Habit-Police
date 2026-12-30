@@ -21,6 +21,7 @@ export const guidanceSchema = z.object({
       kind: z.enum(['suspect', 'recruit']),
       habit: z.string().trim().min(1).max(40),
       name: z.string().trim().min(1).max(30),
+      check_in_label: z.string().max(12).nullish().catch(undefined),
       portrait_key: z.enum([
         'later',
         'snooze',
@@ -100,6 +101,7 @@ export const characterSchema = z
     last_seen: day.nullish(),
     last_practice: z.string().nullish(),
     clean_days: count,
+    check_in_label: z.string().max(12).nullish().catch(undefined),
     created_at: timestamp,
     archived: z.boolean().optional(),
     portrait_key: z.string().optional(),
@@ -282,7 +284,8 @@ export function mapMember(c: ApiCharacter): Member {
       lastPractice: c.last_practice ?? undefined,
     };
   if (c.kind === 'suspect' && c.status !== 'active')
-    return { ...common, kind: 'jail', stage: stages[c.status], cleanDays: c.clean_days };
+    return { ...common, kind: 'jail', stage: stages[c.status], cleanDays: c.clean_days,
+      ...(c.check_in_label && { checkInLabel: c.check_in_label }) };
   throw new Error('Invalid character state');
 }
 export function mapMission(m: ApiMission): Mission {

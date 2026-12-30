@@ -77,7 +77,11 @@ def suggest_character(
     """Preview only. No inferred triggers, evidence or missions are stored."""
     generate = ai.create_suspect if body.kind == "suspect" else ai.create_recruit
     profile = generate({"habit": {"label": body.habit, "distinct_days": 0}, "evidence": []})
-    return {"name": profile.name[:30], "portrait_key": profile.portrait_key}
+    return {
+        "name": profile.name[:30],
+        "portrait_key": profile.portrait_key,
+        "check_in_label": getattr(profile, "check_in_label", None),
+    }
 
 
 @router.get("/characters/{character_id}", response_model=CharacterDetail, tags=["characters"])

@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { View } from 'react-native';
+import { openCalendar } from './calendar-link';
+import { View } from '@/components/themed';
 import { Button, Label, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';
 import { useSession } from '../session';
@@ -57,9 +57,9 @@ export function Today() {
           </Button>
         )}
         {watched.length > list.length && (
-          <Button onPress={() => router.navigate('/planner')} style={{ justifyContent: 'center' }}>
+          <Button onPress={() => openCalendar('today')} style={{ justifyContent: 'center' }}>
             <Label size={14} weight="bold" color={colors.blue}>
-              All {watched.length}
+              Today’s list
             </Label>
           </Button>
         )}

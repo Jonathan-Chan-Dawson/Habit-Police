@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, ScrollView, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform } from 'react-native';
+import { ScrollView, TextInput, View, paint, usePalette } from '@/components/themed';
 import Svg, { Path } from 'react-native-svg';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors, palette, typeface } from '@/constants/precinct';
@@ -11,6 +12,7 @@ import { missionReminderAt, normalizeTime } from './reminders';
 type Target = { member: Member; mission?: never } | { mission: Mission; member?: never };
 
 export function ReminderButton({ member, mission }: Target) {
+  const theme = usePalette();
   const { planner: { reminders, cloud }, pins, shift } = useSession();
   const [draft, edit] = useState<string>();
   const [openedAt, updateClock] = useState(Date.now);
@@ -23,7 +25,7 @@ export function ReminderButton({ member, mission }: Target) {
   const now = Math.max(openedAt, +shift.today);
   const scheduled = mission && existing ? Date.parse(existing) : 0;
   const active = mission ? scheduled > now : !!existing;
-  const color = active ? colors.gold : colors.muted;
+  const color = paint(theme, active ? colors.gold : colors.muted);
   const time = normalizeTime(draft ?? '');
   const validTime = /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
   const at = mission && validTime ? missionReminderAt(mission, time, now) : undefined;
@@ -78,7 +80,7 @@ export function ReminderButton({ member, mission }: Target) {
               <Label size={14} color={colors.muted}>
                 {!validTime ? 'Enter a time like 09:30 or 1730.' : !valid ? 'Choose a future time on the scheduled date.'
                   : at ? 'Once on ' + new Date(at).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' }) + ' at ' + time
-                    : 'On scheduled days at ' + time + '. Completed and rest days are skipped.'}
+                    : 'On scheduled days at ' + time + '. No alerts after you finish or skip.'}
               </Label>
               {Platform.OS === 'web' && <Label size={13} color={colors.muted}>Keep this tab open for browser alerts.</Label>}
               {!!reminders.problem && <Label accessibilityRole="alert" color={colors.gold} size={14}>{reminders.problem}</Label>}

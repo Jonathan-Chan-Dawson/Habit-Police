@@ -1,4 +1,13 @@
-import type { Mission, Plan, MissionResult } from './precinct';
+import type { DraftReference, Member, Mission, Plan, MissionResult } from './precinct';
+
+export function memberRef(member: Member): DraftReference {
+  return {
+    kind: member.kind === 'jail' ? 'suspect' : 'recruit',
+    id: member.id,
+    title: member.name,
+    preview: member.habit,
+  };
+}
 
 export function planFor(objective = '', people: Plan['people'] = [], steps: string[] = []): Plan {
   return {
@@ -18,6 +27,41 @@ export function planFor(objective = '', people: Plan['people'] = [], steps: stri
 }
 // A plan stores a wall time and an IANA zone. Keep that pair stable when travelling.
 let formatter: Intl.DateTimeFormat | undefined;
+// Use the same draft for Dispatch replays and mission duplicates. Never copy attempt state.
+export function replayPlan(m: Mission, roster: Member[], steps: string[] = []): Plan {
+  const people = roster
+    .filter((person) => linked(m, person.id))
+    .sort((a, b) => Number(b.id === m.memberId) - Number(a.id === m.memberId))
+    .map(memberRef);
+  return {
+    ...planFor(m.title, people, steps),
+    minutes: m.minutes,
+    ...m.plan,
+    ...m.local?.plan,
+    people,
+    id: undefined,
+    daily: false,
+    revision: 0,
+    when: '',
+    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+  };
+}
+
+// Plans store a wall-clock value with a separate zone. Keep the displayed hour as entered.
+export function plannedTime(when: string) {
+  const d = new Date(when.replace(' ', 'T') + 'Z');
+  if (!Number.isFinite(d.getTime())) return when;
+  return d.toLocaleString(undefined, {
+    timeZone: 'UTC',
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    year: d.getUTCFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 function wallTime(at: number, zone?: string) {
   if (!formatter || formatter.resolvedOptions().timeZone !== zone) {
     formatter = new Intl.DateTimeFormat('en-US', {

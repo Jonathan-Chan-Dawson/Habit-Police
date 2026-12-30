@@ -2,21 +2,15 @@ import { relatedRecords, sensitive } from '@/services/guidance';
 import {reportLabel} from '@/services/precinct';
 import { router } from 'expo-router';
 import { useState, useRef, useLayoutEffect } from 'react';
-import {
-  ActivityIndicator,
-  Keyboard,
-  ScrollView,
-  Platform,
-  TextInput,
-  View,
-  useWindowDimensions,
-} from 'react-native';
+import { ActivityIndicator, Keyboard, Platform, useWindowDimensions } from 'react-native';
+import { ScrollView, TextInput, View } from '@/components/themed';
 import { Icon } from '@/components/art/symbols';
 import { currentSeason } from '@/services/preferences';
 import { MoodPicker } from '@/components/mood';
 import { Button, ConfirmDialog, Label, ListLink, center, row } from '@/components/ui';
 import { colors, palette, typeface } from '@/constants/precinct';
 import { CasePortrait } from '../characters/identity';
+import { memberRef } from '@/services/attempt';
 import { addReference, referenceKey, type DraftReference, type Member } from '@/services/precinct';
 import { useSession } from '../session';
 
@@ -88,15 +82,6 @@ const groups = {
     empty: 'Your first report will appear here.',
   },
 } as const;
-export function memberRef(member: Member): DraftReference {
-  return {
-    kind: member.kind === 'jail' ? 'suspect' : 'recruit',
-    id: member.id,
-    title: member.name,
-    preview: member.habit,
-  };
-}
-
 export function AskAbout({
   member,
   tab = 'Overview',
@@ -123,14 +108,17 @@ export function AskAbout({
         center,
         {
           paddingHorizontal: compact ? 5 : 12,
-          gap: compact ? 5 : 10,
-          backgroundColor: colors.ink,
+          gap: 8,
+          borderWidth: compact ? 1.5 : 0,
+          borderColor: colors.blue,
+          minHeight: 48,
+          backgroundColor: compact ? 'transparent' : colors.ink,
           borderRadius: 13,
         },
       ]}
     >
-      <Icon name="ask" size={compact ? 17 : 22} color={colors.blue} />
-      <Label style={{ flexShrink: 1 }} weight="bold" size={compact ? 13 : 16} color={colors.blue}>
+      <Icon name="ask" size={compact ? 20 : 22} color={colors.blue} />
+      <Label style={{ flexShrink: 1 }} weight="heavy" size={16} color={colors.blue}>
         {pending || uncertain
           ? 'Finish your report at HQ'
           : compact
@@ -344,7 +332,7 @@ export function ContextPicker({ onDone }: { onDone?: () => void } = {}) {
                 accessibilityLabel="Search records"
               />
             </View>
-            {query && !filtered.length && (
+            {!!query && !filtered.length && (
               <Label color={colors.muted}>No matches. Try a shorter clue.</Label>
             )}
             {!!related.length && (
@@ -503,7 +491,7 @@ export function ComposerPanel() {
             },
           )}
         </View>
-        {askBean && (savedChat || chatError) && (
+        {askBean && !!(savedChat || chatError) && (
           <View
             style={[
               row,
@@ -967,7 +955,7 @@ export function Composer({
             {draft.length}/5000
           </Label>
         )}
-        {hint && (
+        {!!hint && (
           <Button style={[row, {backgroundColor: '#2b405e', borderRadius: 14, paddingHorizontal: 12}]}
             accessibilityLabel={'Attach ' + hint.title + ', ' + hint.preview}
             onPress={() => setReferences((old) => addReference(old, hint))}>

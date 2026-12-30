@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { syncPlanner, ConcurrentEdit } from '../src/services/planner-sync.ts';
+import { syncPlanner, reconcile, ConcurrentEdit } from '../src/services/planner-sync.ts';
+import { startFocus, changeFocus } from '../src/features/agenda/focus.ts';
 import { backup } from '../src/services/workspace.ts';
 import { basic } from '../src/features/agenda/model.ts';
 import { missionReminderAt, normalizeTime, shiftAlerts, upcoming } from '../src/features/agenda/reminders.ts';
@@ -73,9 +74,63 @@ test('conflicting changes stop without overwriting either version', async () => 
   assert.deepEqual(await syncPlanner(request, base, local, 'cloud'), remote);
   assert.deepEqual(await syncPlanner(request, base, local, 'device'), local);
 });
+test('calendar grouping and per-item assignments merge across devices and can be cleared', async () => {
+  const request = server();
+  const base = await syncPlanner(request, undefined, empty());
+  const a = empty(), b = empty();
+  a.settings.grouping = 'area';
+  a.settings.groupLabels = { 'row:read': { area: 'Learning' } };
+  b.settings.groupLabels = { 'mission:m': { commitment: 'Must do' } };
+  await syncPlanner(request, base, a);
+  const merged = await syncPlanner(request, base, b);
+  assert.equal(merged.settings.grouping, 'area');
+  assert.deepEqual(merged.settings.groupLabels, { ...a.settings.groupLabels, ...b.settings.groupLabels });
+  assert.deepEqual(await syncPlanner(request, undefined, empty()), merged);
+  const reset = await syncPlanner(request, merged, empty());
+  assert.deepEqual(reset.settings, empty().settings);
+  assert.equal((await request()).revision, 4);
+});
 test('network errors and malformed backups fail closed', async () => {
   await assert.rejects(syncPlanner(async()=>{throw Error('offline')}, undefined, empty()));
   await assert.rejects(syncPlanner(async()=>({snapshot:{},revision:1}), undefined, empty()));
+});
+
+test('a saved focus and a revised review never combine into duplicate minutes in either direction', () => {
+  const goal = { ...basic, unit: 'Minutes', target: 20 };
+  for (const before of [0, 5]) {
+    const base = empty();
+    base.focus = changeFocus(startFocus('read', 'Read', monday, 15, now), 'finish', now + 900000);
+    if (before) base.journal.entries[monday] = { read: { goal, amount: before } };
+    const review = structuredClone(base), saved = structuredClone(base);
+    review.focus.reviewMinutes = '14';
+    review.journal.entries['2026-12-29'] = { read: { goal, amount: 3 } };
+    delete saved.focus;
+    saved.journal.entries[monday] = { read: { goal, amount: before + 15 }, walk: { goal: basic, amount: 1 } };
+    for (const [device, cloud] of [[review, saved], [saved, review]]) {
+      assert.throws(() => reconcile(base, device, cloud), ConcurrentEdit);
+      for (const choice of ['device', 'cloud']) {
+        const kept = choice === 'device' ? device : cloud;
+        const result = reconcile(base, device, cloud, choice);
+        assert.deepEqual(result.focus, kept.focus);
+        assert.deepEqual(result.journal.entries[monday].read, kept.journal.entries[monday]?.read);
+        assert.equal(result.journal.entries[monday].walk.amount, 1);
+        assert.equal(result.journal.entries['2026-12-29'].read.amount, 3);
+      }
+    }
+    assert.deepEqual(reconcile(base, base, saved), saved);
+  }
+});
+
+test('keeping a paused timer after discard preserves an independent entry and drops no other dates', () => {
+  const base = empty();
+  base.focus = startFocus('read', 'Read', monday, 15, now);
+  const paused = structuredClone(base), discard = structuredClone(base);
+  paused.focus = changeFocus(base.focus, 'pause', now + 60000);
+  delete discard.focus;
+  discard.journal.entries[monday] = { read: { goal: basic, amount: 0, note: 'Rest' } };
+  const result = reconcile(base, paused, discard, 'device');
+  assert.deepEqual(result.focus, paused.focus);
+  assert.deepEqual(result.journal.entries, discard.journal.entries);
 });
 
 test('alerts follow local weekdays, rest, completions, opt-out, archive and exact times', () => {

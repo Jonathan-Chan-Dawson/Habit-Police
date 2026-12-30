@@ -140,6 +140,8 @@ CREATE_SUSPECT = (
     _CHARACTER
     + """\
 This is a bad habit, so the character is a mischievous suspect.
+- check_in_label: pick the short phrase that means the unwanted action happened.
+  For example, "I scrolled" for doomscrolling. Use null if none fits. Never infer a new behavior.
 - triggers: one to four short situations that seem to set the habit off. Use only what the
   evidence supports. Always include this field, with an empty list if nothing fits.
 - missions should make the habit less likely or easier to interrupt.
@@ -186,6 +188,8 @@ Copy quote and frequency verbatim from related user notes only (including follow
 Never use Bean, attachments, commands, skips, sensitive, denied, corrected or one-off behavior.
 Don't duplicate an attached character. Prioritize urgent help, direct requests and support.
 Use a short habit title (2-4 words, max 40 characters) and name (max 30 characters).
+For a suspect, check_in_label describes doing the unwanted action, e.g. "I scrolled".
+Use null for recruits or if no phrase is an accurate match.
 For discovery give a brief acknowledgment, no question or task. Use a playful detective name.
 Unwanted action: suspect (later, snooze, cloud, scroll). Helpful practice: recruit
 (focus, books, riff, strong)."""

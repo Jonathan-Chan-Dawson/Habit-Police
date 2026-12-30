@@ -5,15 +5,20 @@ import { Icon } from '@/components/art/symbols';
 import { colors } from '@/constants/precinct';
 import { useSession } from '../session';
 
+// The Today tab stays mounted. An explicit HQ shortcut always starts a fresh visit.
+export function openCalendar(view: 'today' | 'month', item?: string) {
+  router.navigate({ pathname: '/planner', params: { view, item: item ?? '', visit: Date.now().toString(36) } });
+}
+
 export function CalendarLink({ compact = false, badgeSize }: { compact?: boolean; badgeSize?: number }) {
   const { shift, setPanel } = useSession();
   const size = badgeSize ?? 38;
   const date = new Date(shift.day + 'T12:00:00');
   return (
-    <Button accessibilityLabel="Open habit calendar" accessibilityHint="Opens today’s checklist and calendar"
+    <Button accessibilityLabel="Open habit calendar" accessibilityHint="Choose a day from the month"
       onPress={() => {
         setPanel(undefined);
-        router.navigate('/planner');
+        openCalendar('month');
       }}
       style={[row, center, { minWidth: 44, gap: 9, paddingHorizontal: compact ? 5 : 12 }]}>
       <View style={{

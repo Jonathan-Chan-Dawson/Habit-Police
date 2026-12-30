@@ -1,28 +1,15 @@
-import {ProfileHeader} from '../characters/showcase';
-import {QuickLog} from '../characters/quick-log';
-import { useSession } from '../session';
-import { Evidence, Finding, CaseTrail } from '../characters/dossier';
-import { memberRef } from '@/features/hq/composer';
 import { useState } from 'react';
-import { View } from 'react-native';
-import { Button, Label, Screen, Segments, center, row } from '@/components/ui';
+import { View } from '@/components/themed';
+import { Label, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
+import { memberRef, planFor } from '@/services/attempt';
 import type { Suspect } from '@/services/precinct';
-import { Recovery, MissionLibrary } from '../missions/mission-card';
-import { planFor } from '@/services/attempt';
+import { useSession } from '../session';
+import { CaseHistory, Finding } from '../characters/dossier';
+import { ProfileScreen, type ProfileTab } from '../characters/profile-screen';
+import { MissionLibrary } from '../missions/mission-library';
+import { ensureJailPortrait, getJailCaseStage, seedJailMissionCount, useJailMissionProgress } from './mission-state';
 
-import { Portrait } from '@/components/art/portrait';
-import { Identity } from '../characters/identity';
-import {
-  chooseJailPortrait,
-  ensureJailPortrait,
-  getJailPortrait,
-  jailPortraitChoices,
-  seedJailMissionCount,
-  useJailMissionProgress,
-} from './mission-state';
-
-type Tab = 'Overview' | 'Evidence' | 'Missions';
 type PastMission = {
   title: string;
   date: string;
@@ -30,7 +17,6 @@ type PastMission = {
   difficulty: number;
   better: string;
 };
-const tabs: Tab[] = ['Overview', 'Evidence', 'Missions'];
 const demoCases: Record<
   string,
   {
@@ -244,35 +230,15 @@ const fallback = {
   past: [] as PastMission[],
 };
 
-export function CaseFile({
-  suspect,
-  missions,
-  evidence,
-}: {
-  suspect: Suspect;
-  missions?: boolean;
-  evidence?: boolean;
-}) {
-  const [tab, setTab] = useState<Tab>(missions ? 'Missions' : evidence ? 'Evidence' : 'Overview');
-
-  const [showPortraitChoices, setShowPortraitChoices] = useState(false);
-
+export function CaseFile({ suspect, initial }: { suspect: Suspect; initial: ProfileTab }) {
+  const [tab, setTab] = useState(initial);
   const theme = palette.jail;
   const details = demoCases[suspect.id] ?? fallback;
   ensureJailPortrait(suspect.id, suspect.portrait);
   seedJailMissionCount(suspect.id, details.past.filter((attempt) => attempt.better === 'Yes').length);
-  const missionProgress = useJailMissionProgress(suspect.id);
-  const casePortrait = getJailPortrait(suspect.id, suspect.portrait);
-  const [visiblePortrait, setVisiblePortrait] = useState(casePortrait);
-  const { count: completedCount, completedToday: todayCompleted } = missionProgress;
-  const caseStage =
-    suspect.stage === 'Jailbreak'
-      ? 'Jailbreak'
-      : completedCount >= 7
-        ? 'Closed'
-        : completedCount >= 3
-          ? 'Contained'
-          : suspect.stage;
+  const { count: completedCount, completedToday: todayCompleted } = useJailMissionProgress(suspect.id);
+  const caseStage = getJailCaseStage(suspect.id, suspect.stage) as Suspect['stage'];
+  const member = { ...suspect, stage: caseStage };
   const labels: Record<string, string[]> = {
     snooze: [
       'Slow mornings',
@@ -296,8 +262,7 @@ export function CaseFile({
       'A short break',
     ],
   };
-  const { transitions, data, appearance } = useSession();
-  const choosing = appearance.portraits && showPortraitChoices;
+  const { transitions, data } = useSession();
   const recent = transitions
     .filter((e) => e.memberId === suspect.id && e.stage === 'Jailbreak')
     .flatMap((e) => {
@@ -327,99 +292,27 @@ export function CaseFile({
   const rows = [...recent, ...samples];
 
   return (
-    <Screen
-      stickyHeaderIndices={[choosing ? 2 : 1]}
-      title={appearance.minimal ? 'Habit details' : 'Case file'}
-      area="jail"
-      back
-      contentContainerStyle={{ gap: 14 }}
-    >
-      <ProfileHeader member={suspect} tab={tab}>
-        {appearance.portraits ? <Button
-          accessibilityLabel="Choose case character"
-          accessibilityState={{ expanded: showPortraitChoices }}
-          onPress={() => setShowPortraitChoices((open) => !open)}
-        >
-          <Identity member={{ ...suspect, stage: caseStage as Suspect['stage'] }} compact embedded/>
-        </Button> : <Identity member={{ ...suspect, stage: caseStage as Suspect['stage'] }} compact embedded />}
-      </ProfileHeader>
-      {choosing ? (
-        <View style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: theme.panel }}>
-          <Label size={12} weight="bold" color={theme.accent}>
-            Choose a character
-          </Label>
-          <View style={[row, { justifyContent: 'space-between' }]}>
-            {jailPortraitChoices.map((portrait) => (
-              <Button
-                key={portrait}
-                accessibilityLabel={`Choose ${portrait.replace('mugshot-', '')} portrait`}
-                accessibilityState={{ selected: visiblePortrait === portrait }}
-                onPress={() => {
-                  chooseJailPortrait(suspect.id, portrait);
-                  setVisiblePortrait(portrait);
-                  setShowPortraitChoices(false);
-                }}
-                style={[
-                  center,
-                  {
-                    width: 62,
-                    height: 68,
-                    borderRadius: 11,
-                    overflow: 'hidden',
-                    borderWidth: visiblePortrait === portrait ? 2 : 1,
-                    borderColor: visiblePortrait === portrait ? theme.accent : colors.line,
-                    backgroundColor: theme.bg,
-                  },
-                ]}
-              >
-                <Portrait face={portrait} size={58} />
-              </Button>
-            ))}
-          </View>
-        </View>
-      ) : null}
-      <View style={{backgroundColor:theme.bg}}>
-        <Segments area="jail" items={tabs} current={tab} onChange={setTab}/>
-      </View>
-      <QuickLog member={suspect}/>
-      {tab === 'Overview' && (
-        <>
-          <Recovery suspect={{ ...suspect, stage: caseStage as Suspect['stage'] }} />
-          <CaseTrail suspect={{ ...suspect, stage: caseStage as Suspect['stage'] }} />
+    <ProfileScreen member={member} tab={tab} choose={setTab}>
+      {tab === 'Overview' && <Finding member={member} rows={rows} view={() => setTab('History')} />}
+      {tab === 'History' && (
+        <CaseHistory suspect={member} rows={rows} triggers={details.triggers}>
           {recent[0] && (
             <Label color={colors.muted} size={14}>
               Last confirmed sighting · {new Date(recent[0].at).toLocaleString()}
             </Label>
           )}
-          <Finding member={suspect} rows={rows} view={() => setTab('Evidence')} />
-          <Button
-            onPress={() => setTab('Missions')}
-            style={[center, { backgroundColor: theme.accent, borderRadius: 15, minHeight: 50 }]}
-          >
-            <Label color={colors.ink} weight="heavy">
-              View mission
-            </Label>
-          </Button>
           <Label color={colors.muted} size={14}>
             Demo · {completedCount} mission {completedCount === 1 ? 'credit' : 'credits'}.{' '}
             {caseStage === 'Jailbreak'
-              ? 'Earlier milestones kept.'
+              ? 'Try a recovery mission when you’re ready.'
               : completedCount < 3
                 ? 'Contain at 3.'
                 : completedCount < 7
                   ? 'Close at 7.'
                   : 'Case closed.'}
           </Label>
-          <Label color={theme.accent} weight="heavy">
-            Possible triggers · Sample
-          </Label>
-          {details.triggers.map((t) => (
-            <Label key={t}>• {t}</Label>
-          ))}
-          <Label color={colors.muted}>“{suspect.quote}”</Label>
-        </>
+        </CaseHistory>
       )}
-      {tab === 'Evidence' && <Evidence member={suspect} rows={rows} />}
       {tab === 'Missions' ? (
         <View style={{ gap: 14 }}>
           <MissionLibrary
@@ -456,7 +349,7 @@ export function CaseFile({
                 </View>
               ) : undefined
             }
-            member={suspect}
+            member={member}
             suggestion={
               !todayCompleted && caseStage !== 'Closed'
                 ? {
@@ -476,6 +369,6 @@ export function CaseFile({
           </Label>
         </View>
       ) : null}
-    </Screen>
+    </ProfileScreen>
   );
 }

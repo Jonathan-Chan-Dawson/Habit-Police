@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { TextInput, View } from '@/components/themed';
 import { Officer } from '@/components/art/officer';
 import { Button, center, Label } from '@/components/ui';
 import { colors, typeface } from '@/constants/precinct';

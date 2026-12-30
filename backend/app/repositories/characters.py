@@ -13,14 +13,15 @@ def insert(
     triggers: list[str],
     portrait_key: str,
     manual: bool = False,
+    check_in_label: str | None = None,
 ) -> dict:
     is_suspect = lead["kind"] == "bad"
     return conn.execute(
         """
         insert into characters
           (user_id, lead_id, kind, name, title, description, triggers, status, rank, streak,
-           portrait_key)
-        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning *
+           portrait_key, check_in_label)
+        values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s) returning *
         """,
         (
             user_id,
@@ -34,6 +35,7 @@ def insert(
             None if is_suspect else "recruit",
             0 if is_suspect or manual else 1,
             portrait_key,
+            check_in_label if is_suspect else None,
         ),
     ).fetchone()
 

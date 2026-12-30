@@ -2,22 +2,8 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { type ReactNode, type Ref, useId } from 'react';
 import { Image } from 'expo-image';
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
-import {
-  useWindowDimensions,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View,
-  type PressableProps,
-  type ViewStyle,
-  type StyleProp,
-  type TextProps,
-  type ScrollViewProps,
-} from 'react-native';
+import { useWindowDimensions, KeyboardAvoidingView, Modal, Platform, StyleSheet, type PressableProps, type ViewStyle, type StyleProp, type TextProps, type ScrollViewProps } from 'react-native';
+import { Pressable, ScrollView, Text, View } from '@/components/themed';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, column, palette, typeface, type Area } from '@/constants/precinct';
 import { useSession } from '@/features/session';
@@ -57,28 +43,14 @@ export function Button({
     />
   );
 }
-export function ConfirmDialog({
-  title,
-  detail,
-  action,
-  cancel = 'Cancel',
-  icon = 'trash',
-  onCancel,
-  onConfirm,
-  disabled = false,
-}: {
+export function ActionDialog({ title, onCancel, children }: {
   title: string;
-  detail: string;
-  action: string;
-  cancel?: string;
-  icon?: 'check' | 'trash' | 'close' | 'settings' | 'history';
   onCancel: () => void;
-  onConfirm: () => void;
-  disabled?: boolean;
+  children: ReactNode;
 }) {
   return (
     <Modal transparent onRequestClose={onCancel}>
-      <View style={[center, { flex: 1, backgroundColor: '#060d1bc9', padding: 20 }]}>
+      <KeyboardAvoidingView accessibilityViewIsModal behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[center, { flex: 1, backgroundColor: '#060d1bc9', padding: 20 }]}>
         <Pressable
           accessible={false}
           focusable={false}
@@ -101,36 +73,62 @@ export function ConfirmDialog({
           <Label accessibilityRole="header" size={20} weight="heavy">
             {title}
           </Label>
-          <Label color={colors.muted}>{detail}</Label>
-          <Button
-            style={[center, { backgroundColor: colors.blue, borderRadius: 14 }]}
-            onPress={onCancel}
-          >
-            <Label color={colors.ink} weight="heavy">
-              {cancel}
-            </Label>
-          </Button>
-          <Button
-            disabled={disabled}
-            style={[
-              row,
-              center,
-              {
-                backgroundColor: icon === 'check' ? '#76e2bc24' : '#ff76651c',
-                borderRadius: 14,
-                opacity: disabled ? 0.5 : 1,
-              },
-            ]}
-            onPress={onConfirm}
-          >
-            <Icon name={icon} size={19} color={icon === 'check' ? '#76e2bc' : '#ffaaa6'} />
-            <Label color={icon === 'check' ? '#76e2bc' : '#ffaaa6'} weight="heavy">
-              {action}
-            </Label>
-          </Button>
+          {children}
         </ScrollView>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+export function ConfirmDialog({
+  title,
+  detail,
+  action,
+  cancel = 'Cancel',
+  icon = 'trash',
+  onCancel,
+  onConfirm,
+  disabled = false,
+}: {
+  title: string;
+  detail: string;
+  action: string;
+  cancel?: string;
+  icon?: 'check' | 'trash' | 'close' | 'settings' | 'history';
+  onCancel: () => void;
+  onConfirm: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <ActionDialog title={title} onCancel={onCancel}>
+      <Label color={colors.muted}>{detail}</Label>
+      <Button
+        style={[center, { backgroundColor: icon === 'check' ? '#ffffff0d' : colors.blue, borderRadius: 14 }]}
+        onPress={onCancel}
+      >
+        <Label color={icon === 'check' ? colors.blue : colors.ink} weight="heavy">
+          {cancel}
+        </Label>
+      </Button>
+      <Button
+        disabled={disabled}
+        style={[
+          row,
+          center,
+          {
+            backgroundColor: icon === 'check' ? '#76e2bc' : '#ff76651c',
+            borderRadius: 14,
+            opacity: disabled ? 0.5 : 1,
+          },
+        ]}
+        onPress={onConfirm}
+      >
+        <Icon name={icon} size={19} color={icon === 'check' ? colors.ink : '#ffaaa6'} />
+        <Label style={{ flexShrink: 1, textAlign: 'center' }} color={icon === 'check' ? colors.ink : '#ffaaa6'} weight="heavy">
+          {action}
+        </Label>
+      </Button>
+    </ActionDialog>
   );
 }
 
@@ -173,6 +171,7 @@ function DepartmentScene({ area, profile }: { area: Exclude<Area, 'hq'>; profile
           </LinearGradient>
         </Defs>
         <Rect width="100%" height="100%" fill={`url(#${id})`} />
+        {!profile && <Rect width="100%" height="100%" fill={colors.ink} opacity={0.18} />}
       </Svg>
     </View>
   );
@@ -259,6 +258,7 @@ export function Screen({
             onPress={title === 'Habit Police' ? () => {
               setPanel(undefined);
               if (back) router.dismissTo('/');
+              else if (onBack) onBack();
               else scrollRef && 'current' in scrollRef && scrollRef.current?.scrollTo({ y: 0 });
             } : undefined}
             size={22}
@@ -280,6 +280,7 @@ export function Screen({
             ]}
             disabled={!data}
             accessibilityLabel={`Dispatch, ${missionCount} open mission${missionCount === 1 ? '' : 's'}`}
+            accessibilityHint="Open optional missions, filed reports and case history"
             onPress={() => {
               cue('header');
               setPanel('Missions');

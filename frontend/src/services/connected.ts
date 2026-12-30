@@ -257,6 +257,7 @@ export function connectedService(options: ConnectedOptions): PrecinctService {
         z
           .object({
             name: z.string().trim().min(1).max(30),
+            check_in_label: z.string().max(12).nullish().catch(undefined),
             portrait_key: z.enum([
               'later',
               'snooze',

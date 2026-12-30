@@ -1,11 +1,11 @@
-import { AskAbout } from '../hq/composer';
 import { useState, type ReactNode } from 'react';
-import { Animated, Modal, ScrollView, View, useWindowDimensions } from 'react-native';
+import { Animated, Modal, useWindowDimensions } from 'react-native';
+import { ScrollView, View } from '@/components/themed';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Rect, Path, Defs, LinearGradient, Stop, Circle, G } from 'react-native-svg';
 import { Button, Label, center, row } from '@/components/ui';
 import { Icon, Insignia } from '@/components/art/symbols';
-import { colors } from '@/constants/precinct';
+import { colors, habitColors } from '@/constants/precinct';
 import type { Member, Recruit } from '@/services/precinct';
 import { useSession } from '../session';
 import { useDemoProgress } from '../academy/demo-progress';
@@ -260,47 +260,35 @@ function Encounter({ m, close }: { m: Member; close: () => void }) {
     </View>
   );
 }
-// Keep navigation outside the portrait button so changing a portrait never opens the scene.
-export function ProfileHeader({
-  member,
-  tab,
-  children,
-}: {
-  member: Member;
-  tab: string;
-  children: ReactNode;
+function TourPreview({ member, direction, select }: {
+  member: Member; direction: 'Previous' | 'Next'; select: (id: string) => void;
 }) {
-  const jail = member.kind === 'jail';
   const { appearance } = useSession();
+  const { width, fontScale } = useWindowDimensions();
+  const compact = width / fontScale < 365;
+  const previous = direction === 'Previous';
+  const label = appearance.names && member.name ? member.name : member.habit;
+  const accent = habitColors[member.kind];
+  const flow = previous ? 'row' : 'row-reverse';
   return (
-    <View
-      style={{
-        borderRadius: 20,
-        overflow: 'hidden',
-        borderWidth: 1,
-        borderColor: jail ? '#ba935e' : '#396358',
-        backgroundColor: jail ? '#2d3243' : '#203f3b',
-      }}
-    >
-      {children}
-      <View
-        style={[
-          row,
-          {
-            gap: 6,
-            padding: 7,
-            borderTopWidth: 1,
-            borderColor: colors.line,
-            backgroundColor: jail ? '#252b3c' : '#153432',
-          },
-        ]}
-      >
-        {appearance.portraits && <Showcase member={member} />}
-        <View style={{ flex: 1 }}>
-          <AskAbout member={member} tab={tab} compact />
-        </View>
+    <Button accessibilityLabel={direction + ' · ' + label}
+      onPress={() => select(member.id)}
+      style={[row, { flex: 1, flexDirection: flow, minHeight: 56, gap: compact ? 5 : 8,
+        borderRadius: 13, paddingHorizontal: compact ? 5 : 8, paddingVertical: 5, backgroundColor: '#ffffff0b' }]}>
+      <View pointerEvents="none" aria-hidden style={{ borderRadius: 9, overflow: 'hidden' }}>
+        <CasePortrait member={member} size={compact ? 32 : 40} />
       </View>
-    </View>
+      <View style={{ flex: 1, alignItems: previous ? 'flex-start' : 'flex-end', gap: 1 }}>
+        <View style={[row, { flexDirection: flow, gap: 2 }]}>
+          <View style={previous ? { transform: [{ scaleX: -1 }] } : undefined}>
+            <Icon name="right" size={14} color={accent} />
+          </View>
+          <Label size={12} weight="bold" color={accent} style={{ flexShrink: 1 }}>{direction}</Label>
+        </View>
+        <Label weight="heavy" size={compact ? 13 : 14} numberOfLines={2}
+          style={{ textAlign: previous ? 'left' : 'right' }}>{label}</Label>
+      </View>
+    </Button>
   );
 }
 
@@ -321,14 +309,16 @@ export function Showcase({
   const [order, setOrder] = useState<string[]>([]);
   const group = order.flatMap((key) => onDuty.find((m) => m.id === key) ?? []);
   const index = group.findIndex((m) => m.id === id);
-  const selected = group[index];
-  const current =
-    selected?.kind === 'jail' && !connected && !selected.leadId
-      ? {
-          ...selected,
-          stage: getJailCaseStage(selected.id, selected.stage) as typeof selected.stage,
-        }
-      : selected;
+  function at(offset: number): Member | undefined {
+    if (index < 0) return;
+    const target = group[(index + offset + group.length) % group.length];
+    return target.kind === 'jail' && !connected && !target.leadId
+      ? { ...target, stage: getJailCaseStage(target.id, target.stage) as typeof target.stage }
+      : target;
+  }
+  const current = at(0);
+  const previous = group.length > 1 ? at(-1) : undefined;
+  const next = group.length > 1 ? at(1) : undefined;
   const jail = member.kind === 'jail';
   const title = jail ? 'Cell inspection' : 'Training grounds';
   const close = () => select(undefined);
@@ -421,39 +411,16 @@ export function Showcase({
             >
               <Encounter m={current} close={close} />
             </ScrollView>
-            {group.length > 1 && (
-              <View
-                style={[
-                  row,
-                  {
-                    justifyContent: 'space-between',
-                    backgroundColor: '#101c2d',
-                    paddingHorizontal: 17,
-                    minHeight: 59,
-                  },
-                ]}
-              >
-                <Button
-                  style={[row, { gap: 4 }]}
-                  onPress={() => select(group[(index + group.length - 1) % group.length].id)}
-                >
-                  <Icon name="back" color={colors.blue} size={16} />
-                  <Label weight="bold" color={colors.blue}>
-                    Previous
+            {previous && next && (
+              <View style={{ backgroundColor: '#101c2d' }}>
+                <View style={[row, { alignSelf: 'center', width: '100%', maxWidth: 500,
+                  gap: 8, paddingHorizontal: 10, paddingVertical: 8 }]}>
+                  <TourPreview member={previous} direction="Previous" select={select} />
+                  <Label size={13} color={colors.muted} accessibilityLabel={(index + 1) + ' of ' + group.length}>
+                    {index + 1}/{group.length}
                   </Label>
-                </Button>
-                <Label color={colors.muted}>
-                  {index + 1} / {group.length}
-                </Label>
-                <Button
-                  style={[row, { gap: 4 }]}
-                  onPress={() => select(group[(index + 1) % group.length].id)}
-                >
-                  <Label weight="bold" color={colors.blue}>
-                    Next
-                  </Label>
-                  <Icon name="right" color={colors.blue} size={16} />
-                </Button>
+                  <TourPreview member={next} direction="Next" select={select} />
+                </View>
               </View>
             )}
           </View>

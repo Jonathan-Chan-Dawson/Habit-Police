@@ -2,11 +2,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { connectedService, explain } from '../src/services/connected.ts';
 import { ApiError } from '../src/services/api.ts';
-import { createDemo } from '../src/services/demo.ts';
+import { createDemo, initialCalendarPins } from '../src/services/demo.ts';
+import { agendaFor } from '../src/features/agenda/schedule.ts';
+import { journalSchema } from '../src/features/agenda/model.ts';
 import { clock, secondsLeft, timerLeft, adjustedOffset } from '../src/services/timer.ts';
 
 const uuid = (n) => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 const stamp = '2026-12-21T12:10:00+00:00';
+test('demo Calendar starts with five unchecked roster habits and no history or account pins', async () => {
+  const { members: roster } = await createDemo().load();
+  const today = '2026-12-21';
+  const pins = initialCalendarPins(false);
+  const rows = date => agendaFor({ date, today, roster, pins, weekdays: {}, sunday: false,
+    journal: journalSchema.parse({}), routines: {} });
+  const items = rows(today);
+  assert.deepEqual(items.map(r => r.member.habit), ['Procrastination', 'Staying up late', 'Studying', 'Reading', 'Exercise']);
+  assert.ok(items.every(r => r.item.goal.unit === 'Check' && !r.entry && !r.filed));
+  assert.deepEqual(rows('2026-12-20'), []);
+  pins.pop();
+  assert.equal(rows(today).length, 4);
+  assert.equal(initialCalendarPins(false).length, 5);
+  assert.deepEqual(initialCalendarPins(true), []);
+});
+
 const suspect = {
   id: uuid(1),
   lead_id: uuid(2),

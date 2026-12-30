@@ -1,11 +1,12 @@
 import { typeface } from '@/constants/precinct';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { Pressable, Text, View } from '@/components/themed';
 import { useSession } from '../session';
 import { schedule } from './schedule';
 import { accent, ink, line, muted, surface } from './theme';
 import { unitName } from './model';
-import { SmallAction } from './routine-row';
+import { SmallAction } from './small-action';
 import type { Routine } from './routines';
 import { recoverItem, recoveryItems } from './task-helpers';
 

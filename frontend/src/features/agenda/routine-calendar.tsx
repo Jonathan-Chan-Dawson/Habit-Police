@@ -1,11 +1,12 @@
 import { typeface } from '@/constants/precinct';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet } from 'react-native';
+import { Pressable, Text, View, usePalette } from '@/components/themed';
 import { localDay } from '@/services/attempt';
 import { accent, ink, line, muted, soft, surface } from './theme';
 import { dateKey } from './model';
 
-type Counts = { total: number; done: number; started: number; rest: number };
+type Counts = { total: number; done: number; started: number; rest: number; incidents: number };
 type Props = {
   month?: boolean;
   today: string;
@@ -25,25 +26,27 @@ const fullDate = new Intl.DateTimeFormat('en', {
 });
 const monthYear = new Intl.DateTimeFormat('en', { month: 'short', year: 'numeric' });
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const keys = ['Done', 'Partial', 'Rest', 'Planned'] as const;
+const keys = ['Done', 'Partial', 'Skipped', 'Planned'] as const;
 type Mark = (typeof keys)[number];
 
-function progress({ total, done, started, rest }: Counts): Mark | undefined {
+function progress({ total, done, started, rest, incidents }: Counts): Mark | undefined {
   if (!total) return;
-  if (rest === total) return 'Rest';
+  if (rest === total) return 'Skipped';
   if (done + rest === total) return 'Done';
-  if (started || done) return 'Partial';
+  if (started || done || incidents) return 'Partial';
   return 'Planned';
 }
 
-function summary({ total, done, started, rest }: Counts) {
+function summary({ total, done, started, rest, incidents }: Counts) {
   if (!total) return 'Nothing planned';
-  return [total + ' planned', done + ' done', started + ' started', rest + ' rest'].join(', ');
+  return [total + ' planned', done + ' done', started + ' started',
+    incidents && incidents + (incidents === 1 ? ' incident' : ' incidents'), rest + ' skipped'].filter(Boolean).join(', ');
 }
 
 function Marker({ mark, active }: { mark: Mark; active?: boolean }) {
-  const color = active ? surface : mark === 'Done' || mark === 'Partial' ? accent : muted;
-  if (mark === 'Rest') return <View style={[styles.dash, { backgroundColor: color }]} />;
+  const theme = usePalette();
+  const color = active ? theme?.on ?? surface : mark === 'Done' || mark === 'Partial' ? accent : muted;
+  if (mark === 'Skipped') return <View style={[styles.dash, { backgroundColor: color }]} />;
   if (mark === 'Done') return <View style={[styles.check, { borderColor: color }]} />;
   return (
     <View style={[styles.dot, { borderColor: color }]}>
@@ -53,6 +56,7 @@ function Marker({ mark, active }: { mark: Mark; active?: boolean }) {
 }
 
 export function RoutineCalendar({ today, selected, sunday, onSelect, onPick, stats, minDate, month }: Props) {
+  const theme = usePalette();
   const [open, setExpanded] = useState(false);
   const expanded = month ?? open;
   const day = new Date(selected + 'T12:00:00');
@@ -99,20 +103,22 @@ export function RoutineCalendar({ today, selected, sunday, onSelect, onPick, sta
         style={({ pressed }) => [
           styles.cell,
           styles.day,
+          month && styles.monthDay,
           current && styles.today,
           active && styles.active,
+          active && theme && { backgroundColor: theme.select, borderColor: theme.select },
           disabled && styles.disabled,
           pressed && styles.pressed,
         ]}
       >
-        <Text style={[styles.number, { color: active ? surface : current ? accent : ink }]}>
+        <Text style={[styles.number, { color: active ? theme?.on ?? surface : current ? accent : ink }]}>
           {Number(date.slice(-2))}
         </Text>
         {stats && (
           <View style={styles.indicators}>
             {mark && <Marker mark={mark} active={active} />}
             {counts && counts.rest > 0 && counts.rest < counts.total && (
-              <Marker mark="Rest" active={active} />
+              <Marker mark="Skipped" active={active} />
             )}
           </View>
         )}
@@ -121,22 +127,25 @@ export function RoutineCalendar({ today, selected, sunday, onSelect, onPick, sta
   }
 
   return (
-    <View style={styles.calendar}>
+    <View style={[styles.calendar, month && { gap: 1 }]}>
       {month !== false && <View style={styles.row}>
-        <Pressable
+        {month ? (
+          <View style={styles.title}>
+            <Text accessibilityRole="header" style={styles.month}>{title}</Text>
+          </View>
+        ) : <Pressable
           accessibilityRole="button"
-          disabled={month !== undefined}
-          accessibilityLabel={month === undefined ? title + (expanded ? ', show week' : ', show month') : title}
+          accessibilityLabel={title + (expanded ? ', show week' : ', show month')}
           accessibilityState={{ expanded }}
           onPress={() => setExpanded(!expanded)}
           style={({ pressed }) => [styles.title, pressed && styles.pressed]}
         >
           <Text style={styles.month}>{title}</Text>
-          {month === undefined && <View
+          <View
             style={[styles.chevron, { transform: [{ rotate: expanded ? '-45deg' : '135deg' }] }]}
-          />}
-        </Pressable>
-        {month === undefined && (!minDate || minDate <= today) && (
+          />
+        </Pressable>}
+        {(!month || today !== selected) && (!minDate || minDate <= today) && (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Go to today"
@@ -202,7 +211,7 @@ const styles = StyleSheet.create({
     gap: 10,
     paddingLeft: 3,
   },
-  month: { flexShrink: 1, fontSize: 18, fontFamily: typeface.bold, color: ink },
+  month: { flexShrink: 1, fontSize: 18, fontFamily: typeface.heavy, color: ink },
   chevron: { width: 9, height: 9, borderTopWidth: 2, borderRightWidth: 2, borderColor: ink },
   control: { minWidth: 44, minHeight: 44, justifyContent: 'center', alignItems: 'center' },
   jump: {
@@ -225,6 +234,7 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
     gap: 4,
   },
+  monthDay: { minHeight: 44, borderRadius: 12, gap: 2 },
   today: { borderColor: accent, backgroundColor: soft },
   active: { backgroundColor: accent, borderColor: accent },
   disabled: { opacity: 0.3 },
@@ -249,7 +259,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
     gap: 8,
     marginTop: 4,
-    paddingTop: 10,
+    paddingTop: 7,
     borderTopWidth: 1,
     borderColor: line,
   },

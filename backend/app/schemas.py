@@ -13,6 +13,36 @@ ResponseType = Literal["reply_only", "evidence_added", "mission_update"]
 MissionResult = Literal["worked", "partly", "didnt"]
 MissionStatus = Literal["open", "done"]
 SuspectPortrait = Literal["later", "snooze", "cloud", "scroll"]
+CheckInLabel = Literal[
+    "I scrolled",
+    "I bought it",
+    "I delayed",
+    "Stayed up",
+    "Overslept",
+    "Drifted off",
+    "Skipped it",
+    "I binged",
+    "Forgot",
+    "Sat too long",
+    "Self-doubt",
+    "I was late",
+    "Cut in",
+    "Overthought",
+    "Bit nails",
+    "No breaks",
+    "I snoozed",
+    "I snacked",
+    "I slipped",
+    "I checked",
+    "I watched",
+    "I played",
+    "I spent",
+    "I smoked",
+    "I drank",
+    "I swore",
+    "I yelled",
+    "I picked",
+]
 RecruitPortrait = Literal["focus", "books", "riff", "strong"]
 Intent = Literal["mission", "advice", "investigate"]
 CaseEventKind = Literal["opened", "contained", "closed", "jailbreak", "rank_up", "mission_done"]
@@ -178,6 +208,7 @@ class ManualCharacter(BaseModel):
     habit: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
     name: Annotated[str, StringConstraints(strip_whitespace=True, max_length=30)] = ""
     portrait_key: SuspectPortrait | RecruitPortrait | None = None
+    check_in_label: CheckInLabel | None = None
 
     @field_validator("habit", "name")
     @classmethod
@@ -188,6 +219,7 @@ class ManualCharacter(BaseModel):
 
 
 class Character(BaseModel):
+    check_in_label: CheckInLabel | None = None
     practice_days: int = 0
     last_practice: date | None = None
     last_seen: date | None = None

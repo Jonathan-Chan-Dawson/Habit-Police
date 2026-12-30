@@ -1,5 +1,6 @@
 import { recordDay, type CaseEvent } from '@/services/precinct';
-import { View, useWindowDimensions } from 'react-native';
+import { useWindowDimensions } from 'react-native';
+import { View } from '@/components/themed';
 import { router } from 'expo-router';
 import { Icon } from '@/components/art/symbols';
 import { Button, Label, row, center, Segments } from '@/components/ui';
@@ -9,7 +10,9 @@ import { Original, ReportHistory } from './reports';
 import { Action } from '../missions/mission-editor';
 import { CasePortrait } from '../characters/identity';
 import { LeadCard } from '../characters/lead-card';
-import { MissionCard, MissionLibrary, MissionOutcome } from '../missions/mission-card';
+import { MissionOutcome } from '../missions/mission-outcome';
+import { MissionCard } from '../missions/mission-card';
+import { MissionLibrary } from '../missions/mission-library';
 
 export function DispatchTabs() {
   const { width, fontScale } = useWindowDimensions();
@@ -22,12 +25,15 @@ export function DispatchTabs() {
     >
       {sections.map((section) => {
         const active = section === panel;
+        const title = section === 'Police Report' ? 'Reports' : section === 'Case History' ? 'History' : section;
         const tint = colors.blue;
         return (
           <Button
             key={section}
             accessibilityRole="tab"
-            accessibilityLabel={section}
+            accessibilityLabel={title}
+            accessibilityHint={section === 'Missions' ? 'Optional challenges' : section === 'Police Report'
+              ? 'Reports filed with Bean' : 'Past missions and case events'}
             accessibilityState={{ selected: active }}
             onPress={() => setPanel(section)}
             style={[
@@ -52,7 +58,7 @@ export function DispatchTabs() {
               color={active ? tint : colors.muted}
               style={{ textAlign: 'center' }}
             >
-              {section === 'Missions' ? section : section === 'Police Report' ? 'Reports' : 'History'}
+              {title}
             </Label>
           </Button>
         );
@@ -113,7 +119,7 @@ function CaseHistory() {
       {!events.length && (
         <View style={[center, { padding: 20, gap: 9 }]}>
           <Icon name="history" color="#83e5ce" size={30} />
-          <Label weight="heavy">Quiet on this beat</Label>
+          <Label weight="heavy">No history yet</Label>
           <Label color={colors.muted} size={14}>
             Case updates and finished missions appear here.
           </Label>

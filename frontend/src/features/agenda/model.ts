@@ -23,6 +23,7 @@ export const entrySchema = z.object({
   goal: goalSchema,
   checked: z.array(z.number().int().min(0).max(39)).max(40).optional(),
   amount: z.number().int().min(0).max(maxAmount),
+  practiceDue: z.number().int().nonnegative().optional(),
   note: z.enum(['Small step', 'Avoided', 'Close call', 'It happened', 'Rest']).optional(),
 });
 export type Entry = z.infer<typeof entrySchema>;
@@ -66,8 +67,18 @@ export function tier(e?: Entry) {
           ? 'Started'
           : 'Unknown';
 }
+export function resisted(note?: string) {
+  return note === 'Avoided' || note === 'Close call';
+}
+// A dated journal entry survives even when the separate quick-log note is missing.
+// Keep the old note as a fallback for snapshots from before the journal.
+export function jailCheckIn(entry: Entry | undefined, filed: boolean, legacyNote?: Entry['note']) {
+  if (filed) return 'It happened';
+  const note = entry?.note ?? legacyNote;
+  return note === 'It happened' || resisted(note) ? note : undefined;
+}
 export function achieved(e?: Entry) {
-  return ['Done', 'Extra', 'Minimum'].includes(tier(e));
+  return resisted(e?.note) || ['Done', 'Extra', 'Minimum'].includes(tier(e));
 }
 export function unitName(goal: Goal, quantity?: number) {
   if (quantity === 1 && goal.unit === 'Pages') return 'page';
@@ -82,6 +93,13 @@ export function dateKey(day: string, delta: number) {
   const d = new Date(day + 'T12:00:00');
   d.setDate(d.getDate() + delta);
   return localDay(d);
+}
+// Case credits belong to missions. Only consecutive daily wins count here.
+export function resistanceStreak(journal: Journal, id: string, day: string, status?: string) {
+  if (status === 'It happened') return 0;
+  let wins = resisted(status) ? 1 : 0;
+  for (let offset = 1; resisted(journal.entries[dateKey(day, -offset)]?.[id]?.note); offset++) wins++;
+  return wins;
 }
 export function weekCount(j: Journal, id: string, day: string, startSunday = false) {
   const weekday = new Date(day + 'T12:00:00').getDay();

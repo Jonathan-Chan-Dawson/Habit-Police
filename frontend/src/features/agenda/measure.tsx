@@ -1,11 +1,12 @@
-import { useState, type Ref } from 'react';
-import { Modal, ScrollView, TextInput, View, type ViewStyle } from 'react-native';
-import { Button, Label, center, row } from '@/components/ui';
+import { useState } from 'react';
+import { Modal, type ViewStyle } from 'react-native';
+import { ScrollView, TextInput, View } from '@/components/themed';
+import { Button, ConfirmDialog, Label, center, row } from '@/components/ui';
 import { Icon } from '@/components/art/symbols';
 import { colors } from '@/constants/precinct';
 import type { Member } from '@/services/precinct';
 import { useSession } from '../session';
-import { basic, goalSchema, achieved, nextStep, tier, unitName, type Goal } from './model';
+import { basic, maxAmount, goalSchema, achieved, nextStep, tier, unitName, type Goal } from './model';
 import { field, GoalEditor } from './goal-editor';
 
 const mint = '#8be5ce';
@@ -13,12 +14,10 @@ const chip: ViewStyle = { paddingHorizontal: 13, borderRadius: 13, backgroundCol
 export function Meter({
   member: m,
   options,
-  optionsRef,
   expanded,
 }: {
   member: Member;
   options?: () => void;
-  optionsRef?: Ref<React.ComponentRef<typeof View>>;
   expanded?: boolean;
 }) {
   const { shift, confirmChange } = useSession();
@@ -29,7 +28,7 @@ export function Meter({
     rest = entry?.note === 'Rest';
   const step = nextStep(g, n, shift.pace);
   // Light day changes the next step, not the target recorded in the calendar.
-  const label = rest ? 'Rest today' : n + '/' + g.target + ' ' + unitName(g);
+  const label = rest ? 'Skipped today' : n + '/' + g.target + ' ' + unitName(g);
   const done = achieved(entry);
   return (
     <View style={{ flex: 1, gap: 3 }}>
@@ -68,7 +67,6 @@ export function Meter({
         )}
         {options && (
           <Button
-            ref={optionsRef}
             accessibilityLabel={'Options for ' + m.habit}
             accessibilityState={{ expanded }}
             style={[center, { width: 44 }]}
@@ -95,12 +93,54 @@ export function Meter({
   );
 }
 
+export const skipDetail = 'This item won’t count toward the day’s goal. Your schedule stays the same. You can undo this anytime.';
+
+export function Correction({ title, message, action = 'Clear entry', destructive = action === 'Clear entry', cancel, confirm }: {
+  title: string;
+  message: string;
+  action?: string;
+  destructive?: boolean;
+  cancel: () => void;
+  confirm: () => void;
+}) {
+  const { busy } = useSession();
+  return <ConfirmDialog title={title} detail={message} action={action} icon={destructive ? 'trash' : 'check'}
+    onCancel={cancel} onConfirm={confirm} disabled={!!busy} />;
+}
+
+export function AmountInput({ value, change, label, limit = maxAmount }: {
+  value: string; change: (next: string) => void; label: string; limit?: number;
+}) {
+  const current = Number(value);
+  function adjust(by: number) {
+    const disabled = current + by < 0 || current + by > limit;
+    return (
+      <Button accessibilityLabel={(by > 0 ? 'Increase ' : 'Decrease ') + label} disabled={disabled}
+        style={[center, chip, { width: 48, opacity: disabled ? 0.45 : 1 }]}
+        onPress={() => change(String(current + by))}>
+        <Label size={22} color={colors.blue} weight="bold">{by > 0 ? '+' : '−'}</Label>
+      </Button>
+    );
+  }
+  return (
+    <View style={row}>
+      {adjust(-1)}
+      <TextInput accessibilityLabel={label} value={value} onChangeText={s => change(s.replace(/[^0-9]/g, ''))}
+        keyboardType="number-pad" maxLength={String(limit).length} selectTextOnFocus
+        style={[field, { flex: 1, width: 0, minWidth: 0, textAlign: 'center', fontSize: 22 }]} />
+      {adjust(1)}
+    </View>
+  );
+}
+
 export function AmountSheet({
+  editingGoal = false,
   member,
   day,
   close,
 }: {
   member: Member;
+  editingGoal?: boolean;
   day: string;
   close: () => void;
 }) {
@@ -111,7 +151,12 @@ export function AmountSheet({
   const [editGoal, setGoal] = useState<Goal>(shift.journal.goals[member.id] ?? goal);
   const isToday = day === shift.day;
   const binary = goal.unit === 'Check';
-  function save(value: number, rest = false) {
+  const [pending, change] = useState<{ value: number; rest: boolean }>();
+  function save(value: number, rest = false, confirmed = false) {
+    if (!confirmed && (rest || (original && (value < original.amount || (original.note && !value))))) {
+      change({ value, rest });
+      return;
+    }
     if (
       isToday &&
       shift.promotion?.id === member.id &&
@@ -120,8 +165,25 @@ export function AmountSheet({
       shift.dismissPromotion();
     }
     shift.logAmount(member, day, value, rest);
-    confirmChange(member.habit + ' · ' + (rest ? 'Rest recorded' : !value ? 'Entry cleared' : binary ? 'Done' : value + ' ' + unitName(goal, value)));
+    confirmChange(member.habit + ' · ' + (rest ? 'Skipped' : !value ? 'Entry cleared' : binary ? 'Done' : value + ' ' + unitName(goal, value)));
     close();
+  }
+  if (pending) {
+    const { value, rest } = pending;
+    const title = rest ? 'Skip ' + member.habit + (isToday ? ' today?' : ' on ' + day + '?')
+      : value ? 'Reduce ' + member.habit + ' to ' + value + ' ' + unitName(goal, value) + '?'
+        : 'Clear ' + member.habit + '?';
+    const loss = achieved(original) && value < (goal.minimum || goal.target);
+    const detail = [
+      !binary && original?.amount ? 'Current total · ' + original.amount + ' ' + unitName(goal, original.amount) + '.' : '',
+      rest && original && 'This replaces your entry.',
+      rest && skipDetail,
+      !rest && !value && 'This removes the entry for this day.',
+      loss && 'This removes the daily win.',
+      connected && 'Filed reports stay unchanged.',
+    ].filter(Boolean).join(' ');
+    return <Correction title={title} message={detail} action={rest ? (isToday ? 'Skip today' : 'Skip this day') : value ? 'Save total' : 'Clear entry'}
+      cancel={() => change(undefined)} confirm={() => save(value, rest, true)} />;
   }
   return (
     <Modal transparent animationType={motion ? 'fade' : 'none'} onRequestClose={close}>
@@ -138,70 +200,14 @@ export function AmountSheet({
           contentContainerStyle={{ padding: 18, gap: 12 }}
         >
           <Label size={13} weight="heavy" color={colors.gold}>
-            {isToday ? 'TODAY' : day} · {original ? tier(original) : 'Not logged'}
+            {editingGoal ? 'EDIT GOAL' : (isToday ? 'TODAY' : day) + ' · ' + (original?.note === 'Rest' ? 'Skipped' : original ? tier(original) : 'Not logged')}
           </Label>
           <Label size={22} weight="heavy">
             {member.habit}
           </Label>
-          {!binary && (
+          {editingGoal ? (
             <>
-              <Label size={14}>Total {unitName(goal)} for the day</Label>
-              <TextInput
-                accessibilityLabel="Daily total"
-                value={amount}
-                onChangeText={(s) => setAmount(s.replace(/\D/g, ''))}
-                keyboardType="number-pad"
-                maxLength={5}
-                selectTextOnFocus
-                style={field}
-              />
-              <View style={[row, { gap: 6, flexWrap: 'wrap' }]}>
-                {[goal.minimum, goal.target, goal.stretch].map(
-                  (v, i) =>
-                    !!v && (
-                      <Button
-                        key={i}
-                        style={[center, chip, { flexGrow: 1 }]}
-                        onPress={() => setAmount(String(v))}
-                      >
-                        <Label weight="bold" size={14}>
-                          {['Minimum', 'Target', 'Stretch'][i]} · {v}
-                        </Label>
-                      </Button>
-                    ),
-                )}
-              </View>
-            </>
-          )}
-          <Label size={13} color={colors.muted}>
-            {!appearance.showXP ? 'Your calendar records the total you enter. Filed reports stay unchanged.' : connected
-              ? 'File practice separately for Academy credit. Changes here never edit a filed report.'
-              : isToday
-                ? 'Today’s practice earns XP once, even if you add more.'
-                : 'Past entries update your calendar only. XP and reports stay unchanged.'}
-          </Label>
-          <Button
-            style={[center, chip, { backgroundColor: mint }]}
-            disabled={!binary && !amount}
-            onPress={() => save(binary ? 1 : Number(amount))}
-          >
-            <Label weight="heavy" color={colors.ink}>
-              {binary ? 'Mark done' : 'Save total'}
-            </Label>
-          </Button>
-          <View style={[row, { gap: 10, flexWrap: 'wrap' }]}>
-            <Button onPress={() => save(0, true)} style={[center, chip, { flexGrow: 1 }]}>
-              <Label size={14}>Planned rest</Label>
-            </Button>
-            {!!original && (
-              <Button onPress={() => save(0)} style={[center, chip, { flexGrow: 1 }]}>
-                <Label size={14}>Clear entry</Label>
-              </Button>
-            )}
-          </View>
-          {isToday && (
-            <>
-              <GoalEditor value={editGoal} change={setGoal} />
+              <GoalEditor standalone value={editGoal} change={setGoal} />
               <Button
                 disabled={!goalSchema.safeParse(editGoal).success}
                 style={[center, chip]}
@@ -213,6 +219,57 @@ export function AmountSheet({
               >
                 <Label weight="bold">{original ? 'Apply goal from tomorrow' : 'Apply goal'}</Label>
               </Button>
+            </>
+          ) : (
+            <>
+              {!binary && (
+                <>
+                  <Label size={14}>Total {unitName(goal)} for the day</Label>
+                  <AmountInput label="Daily total" value={amount} change={setAmount} />
+                  <View style={[row, { gap: 6, flexWrap: 'wrap' }]}>
+                    {[goal.minimum, goal.target, goal.stretch].map(
+                      (v, i) =>
+                        !!v && (
+                          <Button
+                            key={i}
+                            style={[center, chip, { flexGrow: 1 }]}
+                            onPress={() => { change(undefined); setAmount(String(v)); }}
+                          >
+                            <Label weight="bold" size={14}>
+                              {['Minimum', 'Target', 'Stretch'][i]} · {v}
+                            </Label>
+                          </Button>
+                        ),
+                    )}
+                  </View>
+                </>
+              )}
+              <Label size={13} color={colors.muted}>
+                {!appearance.showXP ? 'Your calendar records the total you enter. Filed reports stay unchanged.' : connected
+                  ? 'File practice separately for Academy credit. Changes here never edit a filed report.'
+                  : isToday
+                    ? 'Today’s practice earns XP once, even if you add more.'
+                    : 'Past entries update your calendar only. XP and reports stay unchanged.'}
+              </Label>
+              <Button
+                style={[center, chip, { backgroundColor: mint }]}
+                disabled={!binary && (!amount || (!original && !Number(amount)))}
+                onPress={() => save(binary ? 1 : Number(amount))}
+              >
+                <Label weight="heavy" color={colors.ink}>
+                  {binary ? 'Mark done' : 'Save total'}
+                </Label>
+              </Button>
+              <View style={[row, { gap: 10, flexWrap: 'wrap' }]}>
+                {original?.note !== 'Rest' && <Button onPress={() => save(0, true)} style={[center, chip, { flexGrow: 1 }]}>
+                  <Label size={14}>{isToday ? 'Skip today' : 'Skip this day'}</Label>
+                </Button>}
+                {!!original && (
+                  <Button onPress={() => save(0)} style={[center, chip, { flexGrow: 1 }]}>
+                    <Label size={14}>{original.note === 'Rest' ? 'Undo skip' : 'Clear entry'}</Label>
+                  </Button>
+                )}
+              </View>
             </>
           )}
           <Button onPress={close} style={center}>

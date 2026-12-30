@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { TextInput, View } from '@/components/themed';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors, typeface } from '@/constants/precinct';
 import { basic, goalSchema, unitName, units, type Goal } from './model';
@@ -14,14 +14,14 @@ export const field = {
   paddingHorizontal: 11,
 };
 
-export function GoalEditor({ value, change, allowWeekly = true }: { value: Goal; allowWeekly?: boolean; change: (goal: Goal) => void }) {
+export function GoalEditor({ value, change, allowWeekly = true, standalone = false }: { standalone?: boolean; value: Goal; allowWeekly?: boolean; change: (goal: Goal) => void }) {
   const [more, expand] = useState(value.unit !== 'Check' || !!value.weekly);
   const { unit, weekly } = value;
   const valid = goalSchema.safeParse(value).success;
   const heading = unit === 'Check' ? 'Check off' : value.target + ' ' + unitName(value);
   return (
     <View style={{ gap: 7 }}>
-      <Button
+      {!standalone && <Button
         accessibilityState={{ expanded: more }}
         accessibilityLabel="Goal and frequency"
         onPress={() => expand(!more)}
@@ -37,8 +37,8 @@ export function GoalEditor({ value, change, allowWeekly = true }: { value: Goal;
         <Label color={colors.blue} size={14}>
           {more ? 'Hide' : 'Edit'}
         </Label>
-      </Button>
-      {more && (
+      </Button>}
+      {(standalone || more) && (
         <>
           <View style={[row, { gap: 5, flexWrap: 'wrap' }]}>
             {units.map((u) => (

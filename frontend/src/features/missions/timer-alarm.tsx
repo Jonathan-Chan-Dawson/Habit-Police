@@ -1,25 +1,27 @@
 import { useEffect } from 'react';
-import { Modal, View } from 'react-native';
+import { Modal } from 'react-native';
+import { View } from '@/components/themed';
 import { Icon } from '@/components/art/symbols';
 import { Button, Label, center } from '@/components/ui';
 import { colors } from '@/constants/precinct';
 import { useSession } from '../session';
 
 export function TimerAlarm() {
-  const { alarmTitle, setAlarmTitle, cue, stopAlarmSound, preferences, appearance } = useSession();
+  const { alarm, setAlarm, planner, missions, openMission, cue, stopAlarmSound, preferences, appearance } = useSession();
   const audible = !appearance.minimal && preferences.timerAlarm && preferences.effects > 0;
   useEffect(() => {
-    if (!alarmTitle || !audible) return;
+    if (!alarm || !audible) return;
     cue('alarm');
     const repeat = setInterval(() => cue('alarm'), 2600);
     return () => {
       clearInterval(repeat);
       stopAlarmSound();
     };
-  }, [alarmTitle, audible, cue, stopAlarmSound]);
+  }, [alarm, audible, cue, stopAlarmSound]);
 
-  if (!alarmTitle) return null;
-  const stop = () => setAlarmTitle(undefined);
+  if (!alarm) return null;
+  const canOpen = missions.some(m => m.id === alarm.id && m.active && m.startedAt);
+  const stop = () => setAlarm(undefined);
   return (
     <Modal transparent onRequestClose={stop}>
       <View style={[center, { flex: 1, padding: 20, backgroundColor: '#060e1cd9' }]}>
@@ -41,11 +43,13 @@ export function TimerAlarm() {
             Time’s up!
           </Label>
           <Label weight="bold" style={{ textAlign: 'center' }} numberOfLines={3}>
-            {alarmTitle}
+            {alarm.title}
           </Label>
-          <Label size={14} color={colors.muted}>
-            Review your session when you’re ready.
-          </Label>
+          {canOpen && (
+            <Button silent onPress={() => { stop(); openMission(alarm.id); }} style={center}>
+              <Label color={colors.blue} weight="bold">{alarm.id.startsWith('focus:') ? planner.focusReviewLabel : 'Open mission'}</Label>
+            </Button>
+          )}
           <Button
             silent
             onPress={stop}

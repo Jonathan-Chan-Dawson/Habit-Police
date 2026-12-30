@@ -1,24 +1,32 @@
-import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Platform, StyleSheet } from 'react-native';
+import { Pressable, Text, View, usePalette } from '@/components/themed';
 import { colors, typeface } from '@/constants/precinct';
 import { Button, center, row as horizontal } from '@/components/ui';
 import { Icon } from '@/components/art/symbols';
+import { linked } from '@/services/attempt';
 import { HabitForm } from '../characters/add-habit';
 import { QuickLog } from '../characters/quick-log';
 import { CasePortrait } from '../characters/identity';
 import { useAccess } from '../auth/gate';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { AmountSheet } from './measure';
 import { useSession } from '../session';
-import { focusMission, focusSummary, type Focus } from './focus';
+import { TimerLink } from '../missions/mission-timer';
+import { focusMission, focusSummary } from './focus';
 import { RoutineCalendar } from './routine-calendar';
 import { RoutineEditor } from './routine-editor';
 import { ReminderButton } from './reminder-button';
 import { RoutineReview } from './routine-review';
+import { completedToday } from './review-summary';
+import { ChecklistRow, DailyProgress, useCompletions } from './completion';
 import { CoachHint } from './coach-hint';
 import { TaskRecovery } from './task-recovery';
-import { RoutineRow, SmallAction } from './routine-row';
-import { dailyList, dayStats, assignmentsOn, agendaFor, schedule, type AgendaRow } from './schedule';
+import { RoutineRow } from './routine-row';
+import { SmallAction } from './small-action';
+import { dailyList, dailyProgress, dayStats, assignmentsOn, agendaFor, schedule, startedProgress, type AgendaRow } from './schedule';
+import { finished, groupDay, groupingNames, itemKey } from './groups';
+import { GroupPicker } from './group-picker';
 import { activeRoutines, firstScheduled, type Routine } from './routines';
 import { paces, summary, unitName } from './model';
 import { accent, ink, line, muted, soft, surface } from './theme';
@@ -28,60 +36,96 @@ const dayLabel = (day: string) => new Date(day + 'T12:00:00').toLocaleDateString
   weekday: 'long', month: 'long', day: 'numeric',
 });
 
-function CalendarTimer({ focus, day }: { focus: Focus; day: string }) {
-  const { openMission } = useSession();
-  const { date, detail, action } = focusSummary(focus, day);
-  return (
-    <Button onPress={() => openMission(focusMission(focus).id)}
-      accessibilityLabel={action + ' · ' + focus.title + ', ' + date + ', ' + detail}
-      style={[horizontal, { gap: 10, paddingHorizontal: 13, paddingVertical: 10, backgroundColor: soft, borderRadius: 14 }]}>
-      <Icon name="clock" size={21} color={colors.gold} />
-      <View style={s.flex}>
-        <Text style={s.name}>{focus.title}</Text>
-        <Text style={s.sub}>{date} · {detail}</Text>
-      </View>
-      <Text style={s.tool}>{action}</Text>
-      <Icon name="right" size={14} color={colors.blue} />
-    </Button>
-  );
-}
-
-export function ShiftBoard({ tab, setTab, toTop }: {
+export function ShiftBoard({ tab, setTab, scrollTo, initialItem }: {
+  initialItem?: string;
   tab: ShiftView;
   setTab: (next: ShiftView) => void;
-  toTop: () => void;
+  scrollTo: (y?: number) => void;
 }) {
-  const { shift, planner, confirmChange, pins, setPins, roster, onDuty, preferences, prefer, error, missions, openMission, appearance, reload } = useSession();
+  const theme = usePalette();
+  const { shift, planner, cue, confirmChange, pins, setPins, roster, onDuty, preferences, prefer, error, missions, openMission, appearance, reload } = useSession();
   const pinned = onDuty.filter(m => pins.includes(m.id));
   const { day, journal, weekdays } = shift;
   const { routines, focus, hydrated, preferenceError, cloud, reminders } = planner;
   const { leaveDemo } = useAccess();
-  const { sunday, viewMode, coachHiddenOn } = preferences;
-  const [selection, select] = useState<string>();
+  const { sunday, grouping = 'time', groupLabels = {} } = preferences;
+  const board = useRef<React.ComponentRef<typeof View>>(null);
+  const revealed = useRef<React.ComponentRef<typeof View>>(null);
+  const [openRow, setOpenRow] = useState(initialItem);
+  const [picker, showPicker] = useState(false);
+  useFocusEffect(useCallback(() => () => {
+    setOpenRow(undefined);
+    showPicker(false);
+  }, []));
+  const [collapsedDay, collapseDay] = useState<string>();
+  const [held, hold] = useState<{ key: string; wasFinished: boolean }>();
+  const [selection, select] = useState<string | undefined>(() => {
+    const item = initialItem && routines[initialItem]?.at(-1);
+    const first = item && firstScheduled(item);
+    return first && first > day ? first : undefined;
+  });
   const [editor, setEditor] = useState<Routine>();
   const [notice, setNotice] = useState<{ text: string; undo?: { row: AgendaRow; date: string; amount: number; rest: boolean } }>();
   const date = selection ?? day;
   const month = tab === 'Month';
-  const home = tab === 'Today' || month;
+  const checklist = tab === 'Today' || month;
   const selected = new Date(date + 'T12:00:00');
   const rowsOn = (date: string) => agendaFor({ date, today: day, routines, journal, sunday, roster, weekdays, pins, starts: shift.starts });
   const rows = rowsOn(date);
   const assignments = assignmentsOn(missions, date, day);
   const list = dailyList(rows, assignments, reminders.times);
-  const split = list.findIndex(part => part.order === '24:00');
-  const groups = split > 0
-    ? [{ label: 'Scheduled', items: list.slice(0, split) }, { label: 'Anytime', items: list.slice(split) }]
-    : [{ label: '', items: list }];
-  const { total, done, rest } = dayStats(rows, assignments);
+  // Keep an expanded habit in place until its check-in closes.
+  const source = openRow && list.find(item => 'row' in item && item.row.member?.id === openRow);
+  const anchor = source ? itemKey(source) : undefined;
+  if (held?.key !== anchor) hold(source ? { key: itemKey(source), wasFinished: !!finished(source) } : undefined);
+  const { settling, finish } = useCompletions(list, date, hydrated && checklist && date === day, anchor);
+  const { sections, checked } = groupDay(list, grouping, groupLabels, held, settling);
+  const showHint = !month && date === day && !focus;
+  const expanded = appearance.minimal || date !== collapsedDay;
+  const groups = [...sections, ...(checked.length ? [{ label: '', items: checked }] : [])];
+  const { total, done, rest, logged, label } = dailyProgress(rows, assignments);
+  // A cleared check-in stays under the user's finger until its tray closes.
+  const checkedCount = checked.filter(finished).length;
+  const checkedTitle = checkedCount
+    ? (logged > done || rest ? 'Checked in' : 'Completed') + ' (' + checkedCount + ')'
+    : 'Editing check-in';
+  const complete = !settling.size && (!anchor || held?.wasFinished) && date === day && completedToday({ total, done, rest }, assignments, !!focus);
+  const firstHeading = sections[0]?.label;
+  const hideAnytime = sections.length === 1 && firstHeading === 'Anytime' && grouping === 'time';
+  const withHint = showHint && !complete && firstHeading && !hideAnytime;
   const active = activeRoutines(routines, day);
   const hasPace = tab === 'Routines' && (shift.pace !== 'Regular' || rowsOn(day).some(({ item }) => item.goal.minimum || item.goal.stretch));
-  const changeTab = (next: ShiftView) => {
+  function closeDetails() {
+    setOpenRow(undefined);
+    showPicker(false);
+    collapseDay(undefined);
     setNotice(undefined);
+  }
+  const changeTab = (next: ShiftView) => {
+    closeDetails();
     setTab(next);
   };
-  function openDate(next: string) {
-    changeTab('Today');
+  function pickDate(next: string) {
+    closeDetails();
     select(next === day ? undefined : next);
+  }
+  function openDate(next: string) {
+    pickDate(next);
+    setTab('Today');
+  }
+  useEffect(() => {
+    if (!initialItem) return;
+    const frame = requestAnimationFrame(() => {
+      if (board.current) revealed.current?.measureLayout(board.current, (_, y) => scrollTo(Math.max(0, y - 12)));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [initialItem, scrollTo]);
+  function reveal(id: string) {
+    showPicker(false);
+    setOpenRow(id);
+    requestAnimationFrame(() => {
+      if (board.current) revealed.current?.measureLayout(board.current, (_, y) => scrollTo(Math.max(0, y - 12)));
+    });
   }
   function notify(text: string) {
     setNotice({ text });
@@ -96,7 +140,7 @@ export function ShiftBoard({ tab, setTab, toTop }: {
   function edit(item: Routine) {
     if (focus?.id === item.id) {
       setNotice({ text: 'Finish or discard the timer before editing this item.' });
-      toTop();
+      scrollTo();
       return;
     }
     setEditor(routines[item.id].at(-1));
@@ -104,9 +148,12 @@ export function ShiftBoard({ tab, setTab, toTop }: {
   function log(row: AgendaRow, amount: number, asRest = false, checked?: number[]) {
     const { item, member } = row;
     if (member) shift.logAmount(member, date, amount, asRest);
-    else planner.log(item, date, amount, asRest, checked);
+    else {
+      planner.log(item, date, amount, asRest, checked);
+      cue('tick');
+    }
     if (checked && !amount) { setNotice(undefined); return; }
-    const message = asRest ? 'Rest recorded' : !amount ? 'Entry cleared'
+    const message = asRest ? 'Skipped' : !amount ? 'Entry cleared'
       : item.goal.unit === 'Check' ? 'Done' : amount + ' ' + unitName(item.goal, amount);
     setNotice({ text: item.title + ' · ' + message, undo: { row, date, amount, rest: asRest } });
   }
@@ -132,12 +179,13 @@ export function ShiftBoard({ tab, setTab, toTop }: {
       <SmallAction label={notice.undo ? 'Undo' : 'Close'} action={dismiss} />
     </View>
   );
-  const feedbackId = notice?.undo?.date === date && home && rows.some(row => row.item.id === notice.undo?.row.item.id)
+  const feedbackId = notice?.undo?.date === date && !settling.has('row:' + notice.undo.row.item.id) && checklist && rows.some(row => row.item.id === notice.undo?.row.item.id) &&
+    (expanded || !checked.some(part => 'row' in part && part.row.item.id === notice.undo?.row.item.id))
     ? notice.undo.row.item.id : undefined;
 
   function memberButton(member: (typeof roster)[number]) {
     return (
-      <Button accessibilityLabel={'Open ' + (appearance.names ? member.name + ' · ' : '') + member.habit}
+      <Button accessibilityLabel={'Open ' + member.habit + (appearance.names && member.name !== member.habit ? ' · ' + member.name : '')}
         onPress={() => router.push({ pathname: '/character', params: { id: member.id } })}
         style={[center, { width: 44 }]}>
         <CasePortrait member={member} size={appearance.portraits ? 42 : 30} />
@@ -148,37 +196,69 @@ export function ShiftBoard({ tab, setTab, toTop }: {
     openDate(first);
     confirmChange(first === day ? title + ' added to today' : title + ' starts ' + new Date(first + 'T12:00:00').toLocaleDateString('en', { month: 'short', day: 'numeric' }));
   }
+  const calendar = (
+    <View style={[s.calendar, month && s.month]}>
+      <RoutineCalendar today={day} selected={date} sunday={sunday} month={month}
+        onSelect={pickDate} stats={d => dayStats(rowsOn(d), assignmentsOn(missions, d, day))} />
+      {month && (
+        <Button accessibilityLabel="Show week" onPress={() => changeTab('Today')} style={[horizontal, center, { gap: 5 }]}>
+          <Icon name="up" color={colors.blue} size={16} />
+          <Text style={s.tool}>Show week</Text>
+        </Button>
+      )}
+    </View>
+  );
   return (
-    <View style={s.body}>
+    <View ref={board} collapsable={false} style={s.body}>
+      {month && hydrated && calendar}
       <View style={s.heading}>
-        {home ? (
+        {checklist ? (
           <>
-            <View style={s.flex}>
-              <Text style={s.title}>{month ? 'Calendar' : date === day ? 'Today' : selected.toLocaleDateString('en', { month: 'short', day: 'numeric' })}</Text>
-              <Text style={s.date}>{selected.toLocaleDateString('en', month || date === day ? { weekday: 'short', month: 'short', day: 'numeric' } : { weekday: 'long' })}</Text>
-            </View>
-            {date !== day && <Button onPress={() => openDate(day)} style={center}><Text style={s.tool}>Today</Text></Button>}
-            <Button accessibilityLabel={month ? 'Show week' : 'Show month calendar'}
-              accessibilityState={{ expanded: month }} onPress={() => changeTab(month ? 'Today' : 'Month')}
-              style={[horizontal, center, { gap: 5, paddingHorizontal: 9, backgroundColor: surface, borderRadius: 13 }]}>
-              <Icon name="calendar" color={colors.blue} size={18} />
-              {date === day && <Text style={s.tool}>{month ? 'Week' : 'Month'}</Text>}
-            </Button>
+            {month ? (
+              <View style={s.flex}>
+                <Text accessibilityRole="header" accessibilityLiveRegion="polite" style={s.title}>
+                  {date === day ? 'Today' : selected.toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' })}
+                </Text>
+                {date === day && <Text style={s.date}>{selected.toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' })}</Text>}
+              </View>
+            ) : (
+              <Button style={[horizontal, { flex: 1, gap: 8 }]}
+                accessibilityLabel={'Open month calendar, ' + dayLabel(date)} onPress={() => changeTab('Month')}>
+                <View style={[center, s.dateIcon]}>
+                  <Icon name="calendar" size={23} color={colors.blue} />
+                </View>
+                <View style={s.flex}>
+                  <View style={[horizontal, { gap: 4 }]}>
+                    <Text style={[s.title, { flexShrink: 1 }]}>{date === day ? 'Today' : selected.toLocaleDateString('en', { month: 'short', day: 'numeric' })}</Text>
+                    <Icon name="down" color={colors.blue} size={16} />
+                  </View>
+                  <Text style={s.date}>{selected.toLocaleDateString('en', date === day
+                    ? { weekday: 'short', month: 'short', day: 'numeric' }
+                    : { weekday: 'long', ...(date.slice(0, 4) !== day.slice(0, 4) && { year: 'numeric' }) })}</Text>
+                </View>
+              </Button>
+            )}
+            {hydrated && total > 0 && (
+              <Button accessibilityLabel={'Group by ' + groupingNames[grouping]} accessibilityState={{ expanded: picker }}
+                onPress={() => { setOpenRow(undefined); showPicker(!picker); }} style={[center, s.groupButton, picker && s.on]}>
+                <Icon name="settings" size={21} color={picker ? surface : colors.blue} />
+              </Button>
+            )}
           </>
         ) : (
           <Text style={[s.title, { flex: 1, paddingVertical: 8 }]}>{tab === 'Add' ? 'Add to ' + (date === day ? 'today' : selected.toLocaleDateString('en', { weekday: 'short', month: 'short', day: 'numeric' })) : tab === 'Review' ? 'Progress' : 'Manage calendar'}</Text>
         )}
-        {hydrated && home && total > 0 && date >= day && (
+        {hydrated && checklist && total > 0 && date >= day && (
           <Button accessibilityLabel="Add to calendar" onPress={() => changeTab('Add')}
-            style={[horizontal, center, { backgroundColor: colors.gold, borderRadius: 15, paddingHorizontal: 12, gap: 4 }]}>
-            <Icon name="plus" color={colors.ink} size={16} />
-            <Text style={s.add}>Add</Text>
+            style={[horizontal, center, { backgroundColor: theme?.tone ?? colors.gold, borderRadius: 15, paddingHorizontal: 12, gap: 4 }]}>
+            <Icon name="plus" color={theme?.on ?? colors.ink} size={16} />
+            <Text style={[s.add, theme && { color: theme.on }]}>Add</Text>
           </Button>
         )}
       </View>
-      {error && <SmallAction label="Offline · Retry connection" action={reload} />}
-      {!feedbackId && feedback}
-      {(shift.storageError || preferenceError) && (
+      {!!error && <SmallAction label="Offline · Retry connection" action={reload} />}
+      {!feedbackId && !undo && feedback}
+      {!!(shift.storageError || preferenceError) && (
         <View style={s.error}>
           <Text accessibilityRole="alert" style={[s.flex, s.sub]}>
             {planner.conflict ? 'Another window saved changes. Note your unsaved edits here, then reopen to load the newer list.'
@@ -190,12 +270,9 @@ export function ShiftBoard({ tab, setTab, toTop }: {
       )}
       {hydrated && (
         <>
-          {home && (
-            <RoutineCalendar today={day} selected={date} sunday={sunday} month={month}
-              onSelect={next => { select(next === day ? undefined : next); setNotice(undefined); }}
-              onPick={month ? openDate : undefined} stats={d => dayStats(rowsOn(d), assignmentsOn(missions, d, day))} />
-          )}
-          {home && date === day && focus && focus.day === day && <CalendarTimer focus={focus} day={day} />}
+          {checklist && !month && calendar}
+          {checklist && picker && <GroupPicker items={list} close={() => showPicker(false)} />}
+          {checklist && date === day && focus && focus.day === day && <TimerLink mission={focusMission(focus)} />}
           {tab === 'Add' ? (
             <HabitForm kind="academy" start={date} onAdded={added} />
           ) : tab === 'Review' ? (
@@ -298,33 +375,50 @@ export function ShiftBoard({ tab, setTab, toTop }: {
             </>
           ) : total ? (
             <>
-              <View style={s.heading}>
-                <View style={s.flex}>
-                  <Text style={s.groupLabel}>{date > day ? total + ' planned' : rest === total ? 'Rest day' :
-                    'Checklist · ' + done + ' of ' + (total - rest) + ' done' + (rest ? ' · ' + rest + ' resting' : '')}</Text>
-                  {date <= day && total > rest && (
-                    <View style={s.track}><View style={[s.progress, { width: `${100 * done / (total - rest)}%` }]} /></View>
-                  )}
-                </View>
-              </View>
-              {date === day && (preferences.coaching ?? viewMode === 'Coach') && coachHiddenOn !== day && !focus && (
-                <CoachHint openDate={openDate} dismiss={() => prefer({ coachHiddenOn: day })} />
+              {date <= day && total > rest ? (
+                <DailyProgress key={date} logged={logged} done={done} total={total - rest} starts={startedProgress(rows, assignments)}
+                  label={complete ? appearance.minimal ? 'Today is complete' : 'Case closed for today!' : label}
+                  complete={!!complete} skipped={rest} />
+              ) : (
+                <Text style={s.groupLabel}>{date > day ? total + ' planned' : label}</Text>
+              )}
+              {showHint && !complete && (
+                <CoachHint heading={withHint ? <SectionTitle label={firstHeading} /> : undefined} rows={rows} assignments={assignments} reveal={reveal} openDate={openDate} dismiss={() => prefer({ coachHiddenOn: day })} />
               )}
               {groups.map(group => (
-                <View key={group.label} style={s.group}>
-                  {!!group.label && <Text style={s.label}>{group.label}</Text>}
-                  <View style={s.card}>
+                <View key={group.items === checked ? 'checked' : 'group:' + group.label} style={s.group}>
+                  {group.items === checked ? appearance.minimal ? (
+                    <View style={[horizontal, { gap: 5, paddingTop: 4 }]}>
+                      <Icon name={logged > done || rest ? "history" : "check"} color={accent} size={17} />
+                      <Text accessibilityRole="header" style={[s.groupLabel, { color: accent }]}>{checkedTitle}</Text>
+                    </View>
+                  ) : (
+                    <Button style={[horizontal, { gap: 6, justifyContent: 'flex-start' }]} accessibilityState={{ expanded }}
+                      onPress={() => {
+                        setOpenRow(undefined);
+                        collapseDay(expanded ? date : undefined);
+                      }}>
+                      <Icon name={expanded ? 'down' : 'right'} size={17} color={accent} />
+                      <Text style={[s.groupLabel, { color: accent }]}>{checkedTitle}</Text>
+                    </Button>
+                  ) : !!group.label && !hideAnytime && !(withHint && group.items === sections[0].items) && <SectionTitle label={group.label} />}
+                  {(group.items !== checked || expanded) && <View>
                     {group.items.map((part, i) => {
                       if ('mission' in part) {
                         const m = part.mission;
+                        if (m.active && m.startedAt && m.minutes) {
+                          return <TimerLink key={'mission:' + m.id} mission={m} />;
+                        }
                         const status = !m.active ? 'Finished' : m.pausedAt || m.local?.pausedAt ? 'Paused' : m.startedAt ? 'In progress' : '';
+                        const links = appearance.minimal ? [] : roster.filter(person => linked(m, person.id));
                         return (
                           <View key={'mission:' + m.id} style={[horizontal, { paddingHorizontal: 14 }, !!i && s.divider]}>
                             <Button onPress={() => openMission(m.id)} style={[horizontal, s.flex, { gap: 12, paddingVertical: 10 }]}>
                               <Icon name={m.active ? 'target' : 'check'} color={m.active ? colors.gold : accent} size={22} />
                               <View style={s.flex}>
-                                <Text style={s.name}>{m.title}</Text>
+                                <Text style={[s.name, !m.active && { color: colors.muted, textDecorationLine: 'line-through' }]}>{m.title}</Text>
                                 <Text style={s.sub}>{[part.time, 'Mission', status, m.minutes ? m.minutes + ' min' : ''].filter(Boolean).join(' · ')}</Text>
+                                {!!links.length && <Text style={s.sub}>Linked to {links.map(person => person.habit).join(', ')}</Text>}
                               </View>
                               <Icon name="right" color={colors.muted} size={14} />
                             </Button>
@@ -334,18 +428,26 @@ export function ShiftBoard({ tab, setTab, toTop }: {
                       }
                       const { row } = part;
                       const { member, item } = row;
+                      const key = itemKey(part);
+                      const open = openRow === item.id;
+                      // Let the inline award finish before folding this row into Completed.
+                      const awarding = appearance.showXP && shift.promotion?.id === item.id && shift.promotion.day === date;
+                      const onOpenChange = (show: boolean) => setOpenRow(show ? item.id : undefined);
                       return (
-                        <View key={date + item.id} style={i ? s.divider : undefined}>
-                          {member && date === day && !member.archived ? (
-                            <QuickLog member={member} calendar />
-                          ) : (
-                            <RoutineRow row={row} time={part.time} date={date} log={log} edit={edit} />
-                          )}
-                          {feedbackId === item.id && feedback}
-                        </View>
+                        <ChecklistRow key={date + key} id={key} leaving={settling.has(key) && !awarding} finish={finish}>
+                          <View ref={open ? revealed : undefined} collapsable={!open}>
+                            {!!i && <View style={s.rowRule} />}
+                            {member && date === day && !member.archived ? (
+                              <QuickLog member={member} calendar open={open} onOpenChange={onOpenChange} />
+                            ) : (
+                              <RoutineRow row={row} time={part.time} date={date} log={log} edit={edit} open={open} onOpenChange={onOpenChange} />
+                            )}
+                            {feedbackId === item.id && feedback}
+                          </View>
+                        </ChecklistRow>
                       );
                     })}
-                  </View>
+                  </View>}
                 </View>
               ))}
             </>
@@ -365,28 +467,50 @@ export function ShiftBoard({ tab, setTab, toTop }: {
               </>}
             </View>
           )}
-          {home && date < day && onDuty.some(m => m.kind === 'academy' && !rows.some(row => row.item.id === m.id)) && (
+          {!feedbackId && !!undo && !settling.size && feedback}
+          {checklist && date < day && onDuty.some(m => m.kind === 'academy' && !rows.some(row => row.item.id === m.id)) && (
             <PastEntry date={date} />
           )}
-          {home && date === day && focus && focus.day !== day && (
+          {checklist && date === day && focus && focus.day !== day && (
             <View style={s.group}>
               <Text style={s.label}>Earlier timer</Text>
-              <CalendarTimer focus={focus} day={day} />
+              <TimerLink mission={focusMission(focus)} date={focusSummary(focus, day).date} />
             </View>
           )}
-          {home && date === day && <TaskRecovery edit={edit} notify={notify} />}
+          {checklist && date === day && <TaskRecovery edit={edit} notify={notify} />}
         </>
       )}
-      {home && (!!total || !!Object.keys(journal.entries).length) && (
+      {checklist && hydrated && (
         <View style={[horizontal, center]}>
-          <Button onPress={() => changeTab('Review')} style={[horizontal, center, s.flex]}>
-            <Icon name="calendar" color={colors.blue} size={16} />
-            <Text style={s.tool}>View progress</Text>
+          <Button accessibilityLabel="Manage calendar" onPress={() => changeTab('Routines')} style={[horizontal, center, s.flex]}>
+            <Icon name="pencil" color={colors.blue} size={16} />
+            <Text style={s.tool}>Manage</Text>
           </Button>
+          {(!!total || !!Object.keys(journal.entries).length) && (
+            <Button onPress={() => changeTab('Review')} style={[horizontal, center, s.flex]}>
+              <Icon name="history" color={colors.blue} size={16} />
+              <Text style={s.tool}>View progress</Text>
+            </Button>
+          )}
         </View>
       )}
       {editor && <RoutineEditor initial={editor} today={day} sunday={sunday}
         onClose={() => setEditor(undefined)} onSave={save} />}
+    </View>
+  );
+}
+
+function SectionTitle({ label }: { label: string }) {
+  const tone = ['Before noon', 'Must do', 'Home & errands', 'Missions'].includes(label) ? colors.gold
+    : ['Tonight', 'Wellbeing'].includes(label) ? '#cebcff'
+    : ['Habits', 'If there’s time'].includes(label) ? accent : colors.blue;
+  const icon = label === 'Learning' ? 'pages' : label === 'Missions' ? 'hq' : label === 'Must do' ? 'target'
+    : label === 'Habits' ? 'academy' : label === 'Wellbeing' ? 'heart' : label === 'Tasks & routines' ? 'missions'
+    : ['Before noon', 'Afternoon', 'Anytime', 'Tonight'].includes(label) ? 'clock' : 'bookmark';
+  return (
+    <View style={[horizontal, { gap: 6, paddingTop: 4, flexShrink: 1 }]}>
+      <Icon name={icon} color={tone} size={16} />
+      <Text accessibilityRole="header" style={[s.groupLabel, { color: muted, flexShrink: 1 }]}>{label}</Text>
     </View>
   );
 }
@@ -408,6 +532,9 @@ function PastEntry({ date }: { date: string }) {
 }
 
 const s = StyleSheet.create({
+  calendar: { backgroundColor: '#09172863', borderRadius: 16, paddingHorizontal: 5, paddingVertical: 7 },
+  month: { borderRadius: 20, borderWidth: 1, borderColor: '#2e4058', paddingHorizontal: 8, paddingTop: 3, paddingBottom: 0, backgroundColor: '#101b2c', marginBottom: 4 },
+  dateIcon: { width: 39, height: 42, backgroundColor: '#80b9ff17', borderRadius: 12, borderColor: '#80b9ff44', borderWidth: 1 },
   date: { fontFamily: typeface.body, fontSize: 13, color: muted },
   tool: { fontSize: 14, fontFamily: typeface.heavy, color: colors.blue },
   add: { fontSize: 15, fontFamily: typeface.heavy, color: colors.ink },
@@ -415,12 +542,13 @@ const s = StyleSheet.create({
   modeText: { color: accent, fontSize: 14, fontFamily: typeface.bold },
   pace: { flex: 1, paddingHorizontal: 2, alignItems: 'center' },
   on: { backgroundColor: accent, borderColor: accent },
-  body: { gap: 10, paddingTop: 6 },
-  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  body: { gap: 8 },
+  heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   flex: { flex: 1, gap: 4 },
   title: { fontSize: 21, fontFamily: typeface.heavy, color: ink, letterSpacing: -0.5 },
   sub: { fontFamily: typeface.body, color: muted, fontSize: 14, lineHeight: 20 },
-  group: { gap: 9 },
+  group: { gap: 5 },
+  groupButton: { width: 44, backgroundColor: surface, borderRadius: 13 },
   label: { color: muted, textTransform: 'uppercase', fontFamily: typeface.heavy, fontSize: 12, letterSpacing: 1, paddingLeft: 2 },
   card: { backgroundColor: surface, borderRadius: 18, borderWidth: 1, borderColor: line, overflow: 'hidden' },
   empty: { gap: 8, padding: 15 },
@@ -428,10 +556,9 @@ const s = StyleSheet.create({
   groupLabel: { fontSize: 14, fontFamily: typeface.bold, color: ink },
   name: { fontSize: 16, fontFamily: typeface.bold, color: ink },
   arrow: { fontSize: 23, color: accent, fontFamily: typeface.body },
-  divider: { borderTopWidth: 1, borderColor: line },
+  rowRule: { height: 1, marginHorizontal: 14, backgroundColor: muted + '29' },
+  divider: { borderTopWidth: 1, borderColor: '#3c5068' },
   pressed: { opacity: 0.65 },
-  track: { height: 5, backgroundColor: soft, borderRadius: 10, marginTop: 5 },
-  progress: { backgroundColor: accent, height: 5, borderRadius: 10 },
   error: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: soft, borderRadius: 12, padding: 12 },
   notice: { flexDirection: 'row', paddingVertical: 6, paddingHorizontal: 12, borderRadius: 14, gap: 8, alignItems: 'center', backgroundColor: soft },
   stat: { fontFamily: typeface.body, color: accent, fontSize: 13 },

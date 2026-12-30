@@ -5,7 +5,7 @@ import { Animated, AppState, Platform, View, useWindowDimensions } from 'react-n
 import { Icon } from '@/components/art/symbols';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors, palette } from '@/constants/precinct';
-import { planFor } from '@/services/attempt';
+import { memberRef, planFor, replayPlan } from '@/services/attempt';
 import { sensitive, sharedClues } from '@/services/guidance';
 import { recordDay, reportLabel, type Member, type Report } from '@/services/precinct';
 import { rememberVisitor } from './opening';
@@ -14,8 +14,6 @@ import type { Officer } from '@/components/art/officer';
 import { Portrait } from '@/components/art/portrait';
 import { useMemberPortrait } from '../jail/mission-state';
 import { Prop } from './hidden-clue';
-import { replayPlan } from '../missions/mission-card';
-import { memberRef } from './composer';
 
 // Only apply a scripted objective to its matching starter, never a vaguely related custom habit.
 function training(habit: string) {

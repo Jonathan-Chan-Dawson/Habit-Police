@@ -1,16 +1,7 @@
 import { typeface } from '@/constants/precinct';
 import { useState } from 'react';
-import {
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, StyleSheet } from 'react-native';
+import { Pressable, ScrollView, Text, TextInput, View } from '@/components/themed';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StepList } from '../missions/mission-editor';
 import { normalizeTime } from './reminders';
@@ -235,8 +226,8 @@ export function RoutineEditor({
                       </Pressable>
                     )}
                     {item.reminder && <Text style={s.caption}>{reminders.problem || (Platform.OS === 'web'
-                      ? 'Keep this tab open for browser alerts. Completed and rest days are skipped.'
-                      : 'Uses local time. Completed and rest days are skipped.')}</Text>}
+                      ? 'Keep this tab open for browser alerts. No alerts after you finish or skip.'
+                      : 'Uses local time. No alerts after you finish or skip.')}</Text>}
                   </View>
                   {showDate && (
                       <>

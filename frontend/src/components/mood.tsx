@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Icon } from './art/symbols';
-import { View } from 'react-native';
+import { View } from '@/components/themed';
 import Svg, { Circle, Ellipse, Path } from 'react-native-svg';
 import { colors } from '@/constants/precinct';
 import type { Mood } from '@/services/precinct';

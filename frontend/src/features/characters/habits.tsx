@@ -1,4 +1,4 @@
-import { Text, View } from 'react-native';
+import { Text, View, paint, usePalette } from '@/components/themed';
 import { typeface } from '@/constants/precinct';
 import Svg, { Circle, Path, Rect, G } from 'react-native-svg';
 
@@ -148,6 +148,7 @@ export function habitIndex(habit: string) {
 // Split common habits that share a preset so neighboring rows are recognizable.
 // These matches are visual only. They never change the user's habit or its goal.
 const symbols = [
+  [/impulse buy|impulse shop|shopping|online purchases/i, '#ffd067', 'M5 8h14l2 13H3L5 8ZM9 10V6a3 3 0 0 1 6 0v4'],
   [/procrastinat|putting off/i, '#ffbf75', 'M5 3h14M5 21h14M7 3v3c0 3 3 4 5 6-2 2-5 3-5 6v3M17 3v3c0 3-3 4-5 6 2 2 5 3 5 6v3M10 18h4'],
   [/oversleep|snooz|alarm/i, '#ff9ca4', 'M4.5 13a7.5 7.5 0 1 0 15 0 7.5 7.5 0 1 0-15 0M12 9v4l3 1.5M3 6l3-3m12 0 3 3M7 19l-2 2m12-2 2 2'],
   [/daydream|mind wandering/i, '#8ddaff', 'M6 18a4 4 0 1 1 .3-8 6 6 0 0 1 11.6 1A3.5 3.5 0 1 1 18 18Z'],
@@ -157,23 +158,24 @@ const symbols = [
   [/\b(read|books?)\b/i, '#8fc4fc', 'M12 6Q8 3 2 4.5v14Q8 17 12 20q4-3 10-1.5v-14Q16 3 12 6v14'],
 ] as const;
 
-export function HabitIcon({ habit, size = 30 }: { habit: string; size?: number }) {
+export function HabitIcon({ habit, size = 30, ink }: { habit: string; size?: number; ink?: string }) {
   const symbol = symbols.find(([pattern]) => pattern.test(habit));
   const index = habitIndex(habit);
   const key = habit.trim().toLowerCase();
   const hash = Array.from(key).reduce((n, ch) => (31 * n + ch.codePointAt(0)!) >>> 0, 0);
-  const tint = symbol?.[1] ?? habits[index]?.[6] ?? habits[hash % habits.length][6];
-  const glyph = Math.round(size * 0.68);
+  const color = ink ?? symbol?.[1] ?? habits[index]?.[6] ?? habits[hash % habits.length][6];
+  const tint = paint(usePalette(), color);
+  const glyph = ink ? size : Math.round(size * 0.68);
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
       aria-hidden style={{ width: size, height: size, borderRadius: Math.round(size * 0.32),
-        alignItems: 'center', justifyContent: 'center', backgroundColor: tint + '19' }}>
+        alignItems: 'center', justifyContent: 'center', backgroundColor: ink ? 'transparent' : tint + '19' }}>
       {symbol ? (
         <Svg width={glyph} height={glyph} viewBox="0 0 24 24">
           <Path d={symbol[2]} stroke={tint} strokeWidth={1.9} fill="none" strokeLinecap="round" strokeLinejoin="round" />
         </Svg>
       ) : index >= 0 ? (
-        <HabitBadge index={index} size={glyph} simple />
+        <HabitBadge index={index} size={glyph} simple color={tint} />
       ) : (
         <Text allowFontScaling={false} style={{ fontFamily: typeface.heavy, fontSize: Math.round(size * 0.51), color: tint }}>
           {(key.match(/[\p{L}\p{N}]/u)?.[0] ?? '•').toUpperCase()}
@@ -183,11 +185,11 @@ export function HabitIcon({ habit, size = 30 }: { habit: string; size?: number }
   );
 }
 
-export function HabitBadge({ index, size = 28, simple = false }: { index: number; size?: number; simple?: boolean }) {
+export function HabitBadge({ index, size = 28, simple = false, color }: { index: number; size?: number; simple?: boolean; color?: string }) {
   const item = habits[index];
   if (!item) return null;
   const ink = '#18283f',
-    tint = item[6];
+    tint = color ?? item[6];
   const glyphs = {
     Sleep: <Path d="M24 4Q8 7 10 23Q13 40 31 35Q39 32 41 24Q30 28 24 21Q18 14 24 4Z" />,
     Water: <Path d="M24 4C20 11 10 21 10 29A14 14 0 0 0 38 29Q38 22 24 4Z" />,

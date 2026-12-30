@@ -1,22 +1,23 @@
 import { reportLabel } from '@/services/precinct';
 import { trace } from '@/services/trace';
-import { memberRef } from '../hq/composer';
 import { addReference, type Mission, type Report } from '@/services/precinct';
 import { Icon } from '@/components/art/symbols';
 import { useState } from 'react';
 import { Action } from '../missions/mission-editor';
 import { observations, strategyRecord } from '@/services/guidance';
-import { tally } from '@/services/attempt';
+import { memberRef, replayPlan, tally } from '@/services/attempt';
 import { router } from 'expo-router';
 import { useRevealScale } from '../academy/rank';
-import { Animated, View } from 'react-native';
+import { Animated } from 'react-native';
+import { View } from '@/components/themed';
 import { ConfirmDialog, Button, Label, center, row } from '@/components/ui';
 import { Officer } from '@/components/art/officer';
 import { MoodFace } from '@/components/mood';
 import { colors, palette } from '@/constants/precinct';
 import { habitIndex, habits } from '../characters/habits';
 import { DiscoveryOffer, LeadCard, PatternCheck } from '../characters/lead-card';
-import { Recovery, replayPlan, resultLabel, verdict } from '../missions/mission-card';
+import { Recovery } from '../missions/recovery';
+import { resultLabel, verdict } from '../missions/mission-outcome';
 import { UpdateCard } from '../characters/update-card';
 import { useSession } from '../session';
 
@@ -48,6 +49,7 @@ export function Reply() {
   const {
     reply,
     motion,
+    appearance,
     setPanel,
     modeLabel,
     dismissOffer,
@@ -80,6 +82,8 @@ export function Reply() {
   );
   // An old open recovery case is not a new jailbreak.
   const escaped = !reply.flagged && reply.updates.some((u) => u.event === 'jailbreak');
+  const alarm = escaped && !appearance.minimal && motion;
+  const quietUpdate = (appearance.minimal || !motion) && reply.updates.length > 0;
   const celebrate =
     !!reply.leads.length ||
     reply.updates.some((u) => u.event !== 'jailbreak') ||
@@ -87,7 +91,7 @@ export function Reply() {
   return (
     <View style={{ gap: 10 }}>
       <View style={[row, { gap: 12, alignItems: 'flex-start' }]}>
-        {!reply.flagged && (
+        {!reply.flagged && !quietUpdate && (
           <Animated.View style={{ transform: [{ scale }] }}>
             <Officer
               motion={motion}
@@ -101,18 +105,20 @@ export function Reply() {
           style={{
             flex: 1,
             gap: 5,
-            backgroundColor: escaped && !reply.flagged ? '#572036' : '#293c59',
+            backgroundColor: alarm ? '#572036' : '#293c59',
             borderRadius: 18,
-            borderTopLeftRadius: 4,
+            borderTopLeftRadius: quietUpdate ? 18 : 4,
             padding: 14,
           }}
         >
-          <Label weight="bold" color={escaped ? '#ff9aaa' : colors.blue} size={12}>
-            {escaped ? 'Officer Bean · Dispatch' : connected ? 'Officer Bean · HQ' : modeLabel}
+          <Label weight="bold" color={alarm ? '#ff9aaa' : colors.blue} size={12}>
+            {alarm ? 'Officer Bean · Dispatch' : connected ? 'Officer Bean · HQ' : modeLabel}
           </Label>
           <Label style={{ lineHeight: 22 }} size={16}>
-            {escaped && !reply.flagged
-              ? 'A familiar face is back! Your earlier wins are safe. Let’s regroup.'
+            {escaped
+              ? alarm
+                ? 'A familiar face is back! Your case history is saved. Let’s regroup.'
+                : 'Your history is saved. You can try a new plan whenever you’re ready.'
               : reply.reply}
           </Label>
         </View>
@@ -494,17 +500,17 @@ export function ReportHistory() {
         <View style={row}>
           <Icon name="missions" color="#904811" size={18} />
           <Label color="#904811" weight="heavy" size={12} style={{ letterSpacing: 1 }}>
-            FIELD NOTES · LAST 7 DAYS
+            FILED REPORTS · LAST 7 DAYS
           </Label>
         </View>
         <View style={[row, { gap: 8 }]}>
           <Label weight="heavy" size={recent.length ? 21 : 17} color="#23334b" style={{ flex: 1 }}>
             {!recent.length
-              ? 'No check-ins yet'
+              ? 'No reports filed'
               : recent.length === 1
-                ? '1 check-in'
+                ? '1 report'
                 : recent.length +
-                  ' check-ins across ' +
+                  ' reports across ' +
                   days.size +
                   (days.size === 1 ? ' day' : ' days')}
           </Label>

@@ -1,4 +1,4 @@
-import { View } from 'react-native';
+import { View } from '@/components/themed';
 import { Icon } from '@/components/art/symbols';
 import { Button, Label, center, row } from '@/components/ui';
 import { colors } from '@/constants/precinct';

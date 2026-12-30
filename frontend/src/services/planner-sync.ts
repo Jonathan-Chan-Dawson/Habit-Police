@@ -32,23 +32,45 @@ export function reconcile(base: Backup | undefined, local: Backup, remote: Backu
     }));
   }
   const a = base?.journal, b = local.journal, c = remote.journal;
+  const previous = base?.focus;
+  const focus = pick(previous, local.focus, remote.focus);
+  const kept = focus === local.focus ? local : remote;
+  const other = kept === local ? remote : local;
+  // Saving a timer adds minutes and removes its review in one action. If the
+  // user keeps an edited review instead, don't import the other device's save
+  // for that same row. Unrelated dates, items and discarded timers merge normally.
+  const keepReview = previous && focus && focus.id === previous.id && focus.day === previous.day &&
+    (other.focus?.id !== previous.id || other.focus.day !== previous.day) &&
+    (other.journal.entries[previous.day]?.[previous.id]?.amount ?? 0) >
+      (a?.entries[previous.day]?.[previous.id]?.amount ?? 0);
   const entries: Backup['journal']['entries'] = {};
   for (const day of [...new Set([...Object.keys(b.entries), ...Object.keys(c.entries)])].sort()) {
     const items = records(a?.entries[day], b.entries[day] ?? {}, c.entries[day] ?? {});
+    if (keepReview && day === previous.day) {
+      const original = kept.journal.entries[day]?.[previous.id];
+      if (original) items[previous.id] = original;
+      else delete items[previous.id];
+    }
     if (Object.keys(items).length) entries[day] = items;
   }
   const pins = [...new Set([...local.pins, ...remote.pins])].filter(id =>
     pick(!!base?.pins.includes(id), local.pins.includes(id), remote.pins.includes(id)));
-  const prior = base?.settings ?? { viewMode: 'Detective', sunday: false };
+  const { groupLabels: priorLabels, ...prior } = base?.settings ?? { viewMode: 'Detective', sunday: false };
+  const { groupLabels: localLabels, ...localSettings } = local.settings;
+  const { groupLabels: remoteLabels, ...remoteSettings } = remote.settings;
+  const groupLabels = records(priorLabels, localLabels ?? {}, remoteLabels ?? {});
   const result = backup.parse({
-    settings: records<unknown>(prior, local.settings, remote.settings),
+    settings: {
+      ...records<unknown>(prior, localSettings, remoteSettings),
+      ...(Object.keys(groupLabels).length ? { groupLabels } : {}),
+    },
     journal: {
       entries, goals: records(a?.goals, b.goals, c.goals),
       ...pick({ light: a?.light ?? '', stretchDay: a?.stretchDay },
         { light: b.light, stretchDay: b.stretchDay }, { light: c.light, stretchDay: c.stretchDay }),
     },
     routines: records(base?.routines, local.routines, remote.routines),
-    focus: pick(base?.focus, local.focus, remote.focus),
+    focus,
     pins: pins.sort(),
     ...Object.fromEntries((['starts', 'weekdays', 'notes', 'steps', 'checks', 'offsets', 'reminderTimes'] as const).map(key =>
       [key, records<unknown>(base?.[key], local[key], remote[key])])),

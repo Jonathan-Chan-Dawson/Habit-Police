@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activeStreak } from '../src/features/academy/demo-progress.ts';
+import { activeStreak, logDemoPractice, saveDemoProgress } from '../src/features/academy/demo-progress.ts';
 
 test('demo streaks span consecutive local practice days and expire after a gap', () => {
   const progress = { xp: 75, level: 5, streak: 6 };
@@ -34,6 +34,29 @@ test('practice carries excess XP into the next level without repeating the award
   assert.equal(result.level, 9);
   assert.equal(result.xp, 9);
   assert.equal(practiceOnce(id, initial), undefined);
+});
+
+test('demo check-offs announce a new rank, a new level, or both once', () => {
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  for (const [streak, xp, rank, promoted, level] of [
+    [2, 0, 'Private', true, undefined],
+    [4, 60, 'Corporal', true, undefined],
+    [6, 75, 'Sergeant', true, 3],
+    [3, 80, 'Private', false, 3],
+  ]) {
+    const id = 'award-' + streak;
+    const initial = { level: 2, xp, day: yesterday.toDateString(), streak, best: streak };
+    saveDemoProgress(id, initial);
+    assert.deepEqual(logDemoPractice(id, initial).award, { rank, promoted, level });
+    assert.equal(logDemoPractice(id, initial), undefined);
+  }
+  const prior = { level: 3, xp: 10, day: yesterday.toDateString(), streak: 2, best: 5 };
+  saveDemoProgress('rebuild', prior);
+  assert.equal(logDemoPractice('rebuild', prior).award, undefined);
+  saveDemoProgress('mission-first', { ...prior, best: 2 });
+  practiceOnce('mission-first', prior, true);
+  assert.equal(logDemoPractice('mission-first', prior).award, undefined);
 });
 
 
