@@ -55,7 +55,7 @@ function TinyOfficer({ size, level, motion }: { size: number; level: number; mot
   const blink = useOfficerBlink(motion);
   const outline = usePalette()?.light ? ink : '#ffe3af';
   const undercover = level === 6;
-  const cap = level === 1 || level === 3 || level === 5;
+  const cap = level === 1 || level === 3 || level === 4 || level === 5;
   const suit = level === 4 ? cream : undercover ? '#374052' : '#4278c5';
   return (
     <Svg width={size} height={size} viewBox="0 0 160 160">
@@ -70,34 +70,49 @@ function TinyOfficer({ size, level, motion }: { size: number; level: number; mot
           <Path fill={suit} d="M47 108q24 15 65-4l-3 15q-34 31-62 4Z" />
           <Path d="M69 114l5 14 7-14" fill={gold} strokeWidth="3"/>
         </G>}
-        <G transform="rotate(-16 91 115)">
+        {undercover ? <Path d="M103 111l-7 8 3 5" fill="none" stroke="#84909e" strokeWidth="2"/> : <G transform="rotate(-16 91 115)">
           <Path d="M80 108l11-4 11 4q0 14-11 18-11-4-11-18Z" strokeWidth="3" fill={gold} />
           <Star x={91} y={114} size={6} color="#9c5429" />
-        </G>
+        </G>}
         <G transform={level === 1 ? 'translate(0 9)' : undefined}>
-          {undercover ? <Path d="M53 78h55l-6 13Q90 98 84 83H77Q68 97 56 89Z" fill={ink}/> :
+          {undercover ? <G>
+            <Path d="M53 79h56" />
+            {[67,94].map(x => <G key={x}>
+              <Circle cx={x} cy="81" r="11" fill="#172132" strokeWidth="3"/>
+              <Path d={'M'+(x-5)+' 80l4-4'} stroke="#939eac" strokeWidth="2"/>
+            </G>)}
+          </G> :
             [67,92].map((x,i)=><G key={x} transform={'translate('+x+' '+(i ? 82 : 80)+')'}>
               {blink ? <Path d="M-6 0h12" /> : <>
-                <Ellipse rx={i ? 11 : 9} ry={i ? 14 : 11} fill="white" strokeWidth="3" />
-                <Circle cx="-3" cy="1" r="4" fill={ink} stroke="none"/>
+                <Ellipse rx={level === 0 && i ? 16 : i ? 11 : 9} ry={level === 0 && i ? 18 : i ? 14 : 11} fill="white" strokeWidth="3" />
+                <Circle cx={level === 0 && !i ? 4 : -3} cy={level === 0 && i ? -4 : 1} r="4" fill={ink} stroke="none"/>
               </>}
               {level === 4 && <Circle r="15" strokeWidth="3" fill="none"/>}
             </G>)}
-          <Path d="M56 68l12 4m17 0 13-6M72 98q7 0 10-4" fill="none" />
+          {level === 0 ? <G>
+            <Path d="M52 65l14 5M86 56l16-2" fill="none"/>
+            <Path d="M63 97q7 2 14-2-2 17-14 2Z" fill={cream} strokeWidth="3"/>
+          </G> : <Path d="M56 68l12 4m17 0 13-6M72 98q7 0 10-4" fill="none" />}
           {undercover && <Path d="M80 94q-7-9-16 1l-7-1q7 13 23 5 15 8 23-6l-8 2q-8-10-15-1Z" fill="#583228" strokeWidth="2" />}
         </G>
-        {level === 0 && <Path d="M76 56q-7-15 4-13 7 4-3 9" fill="none" stroke={outline} />}
+        {level === 0 && <Path d="M76 53q-18-20-4-22 14 1-1 12M75 47q9-18 18-13" fill="none" stroke={outline} />}
+        {undercover && <G transform="rotate(-6 80 50)">
+          <Path d="M49 58L56 31Q61 26 79 32Q102 25 105 32L112 58L129 65Q81 74 32 65Z" fill="#343e50" stroke="#6c7786" strokeWidth="2"/>
+          <Path d="M51 49Q81 54 110 48L112 58Q83 65 49 58Z" fill="#161e30" strokeWidth="2"/>
+        </G>}
         {level === 2 && <Path d="M45 69l19-11 6-23 35 5 7 23 14 12Z" fill="#db904b" />}
         {level === 3 && <G>
           <Rect x="108" y="68" width="16" height="25" rx="7" fill="#3f698e"/>
           <Path d="M116 92q0 12-23 10" fill="none" />
           <Rect x="86" y="98" width="11" height="7" rx="3" fill={ink} />
         </G>}
-        {cap && <G transform={level === 1 ? 'translate(-29 6) scale(1.38) rotate(9 80 50)' : 'rotate(-7 80 50)'}>
-          <Path d="M46 55L33 36L79 16L129 36L115 56Z" fill="#477bd5"/>
+        {cap && <G transform={level === 1 ? 'translate(4 16) scale(.93) rotate(11 80 50)' : 'rotate(-7 80 50)'}>
+          <Path d="M46 55L33 36L79 16L129 36L115 56Z" fill={level >= 4 ? gold : '#477bd5'}/>
+          {level >= 4 && <Path d="M48 36L79 23L111 35" fill="none" stroke="#fff1ae" strokeWidth="4"/>}
           <Path d="M46 51Q82 44 117 53L114 63L43 61Z" fill="#233867"/>
-          <Path d="M44 60Q77 55 114 62Q69 76 38 64Z" fill="#3962a3"/>
-          <Star x={80} y={39} size={11} color={gold}/>
+          <Path d="M44 60Q77 55 114 62Q69 76 38 64Z" fill={level === 5 ? '#ee9d2e' : '#3962a3'}/>
+          {level === 5 && <Path d="M52 45l-23-7 10 15 17 5M109 45l23-7-10 15-17 5" fill={cream} strokeWidth="3"/>}
+          <Star x={80} y={39} size={11} color={level === 4 ? '#39d6d1' : gold}/>
         </G>}
         {level === 2 && <G>
           <Path d="M26 72L29 99" stroke={gold} strokeWidth="7" />
@@ -111,8 +126,8 @@ function TinyOfficer({ size, level, motion }: { size: number; level: number; mot
 }
 
 // The ringing phone disappears mid-tumble. Only Bean remains on the line.
-export function HotlineBean({ width, level, motion, debut, onLand }: {
-  width: number; level: number; motion: boolean; debut: boolean; onLand: () => void;
+export function HotlineBean({ width, level, motion, debut, onLand, shake }: {
+  width: number; level: number; motion: boolean; debut: boolean; onLand: () => void; shake: Animated.Value;
 }) {
   const [time] = useState(() => new Animated.Value(motion ? 0 : 1));
   useEffect(() => {
@@ -138,7 +153,7 @@ export function HotlineBean({ width, level, motion, debut, onLand }: {
   const floor = unit * 176;
   return (
     <View style={{ width, height: unit * 202, overflow: 'hidden' }}>
-      <View style={{ position: 'absolute', top: floor - unit * 4, alignSelf: 'center',
+      <Animated.View style={{ position: 'absolute', top: floor - unit * 4, alignSelf: 'center',
         width: size * .66, height: unit * 9, borderRadius: 99, backgroundColor: '#07152b38' }} />
       {debut && <Animated.View pointerEvents="none" style={{ position: 'absolute', left: unit * 62, top: -unit * 28,
         opacity: time.interpolate({ inputRange: [0,.44,.64,1], outputRange: [1,1,0,0] }),
@@ -157,7 +172,9 @@ export function HotlineBean({ width, level, motion, debut, onLand }: {
       </Animated.View>}
       <Animated.View style={{ position: 'absolute', left: (width - size) / 2, top: floor - size * .925,
         opacity: debut ? time.interpolate({ inputRange: [0,.31,.4,1], outputRange: [0,0,1,1] }) : 1,
-        transform: [
+        transform: !debut && motion ? [
+          { rotate: shake.interpolate({ inputRange: [-1,1], outputRange: ['-7deg','7deg'] }) },
+        ] : [
           { translateX: debut ? time.interpolate({ inputRange: [0,.31,.54,.79,1], outputRange: [0,0,unit * 38,0,0] }) : 0 },
           { translateY: Animated.multiply(hop, unit * (1 - level * .075)) },
           { rotate: time.interpolate({ inputRange: [0,.32,.66,.79,.9,1], outputRange: debut ?

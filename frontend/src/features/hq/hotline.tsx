@@ -32,7 +32,7 @@ function VoiceLine({ color, motion }: { color: string; motion: boolean }) {
 }
 
 export function Hotline() {
-  const { encounters: { book, rememberRank }, shift, motion, preferences, setPanel, appearance } = useSession();
+  const { encounters: { book, rememberRank }, shift, motion, preferences, setPanel, appearance, connected } = useSession();
   const { height, width } = useWindowDimensions();
   const compact = height < 700 || width < 350;
   const size = Math.max(140, Math.min(360, width - 70, height * (compact ? .36 : .43)));
@@ -43,12 +43,18 @@ export function Hotline() {
   const [entering, setEntering] = useState(animate);
   const landed = useCallback(() => setEntering(false), []);
   const playing = animate && entering;
-  const [tilt] = useState(() => new Animated.Value(0));
+  const [preview, setPreview] = useState<number>();
+  const selected = connected ? level : preview ?? level;
+  const [shake] = useState(() => new Animated.Value(0));
   function nudge() {
-    tilt.setValue(0);
-    Animated.timing(tilt, { toValue: 1, duration: 245, useNativeDriver: Platform.OS !== 'web' }).start();
+    shake.setValue(1);
+    Animated.spring(shake, { toValue: 0, friction: 4, tension: 180, useNativeDriver: Platform.OS !== 'web' }).start();
   }
-  const rank = ranks[level];
+  function browse(delta: number) {
+    shake.setValue(0);
+    setPreview((selected + delta + ranks.length) % ranks.length);
+  }
+  const rank = ranks[selected];
   const ready = !!book;
   useEffect(() => {
     if (ready) rememberRank(level);
@@ -59,17 +65,22 @@ export function Hotline() {
       <Label weight="heavy" size={14} color={radio} style={{ letterSpacing: 1.6 }}>OFFICER BEAN</Label>
       <View style={[center, { gap: 4, width: '100%' }]}>
         <View accessible={!animate || playing} accessibilityRole="image" accessibilityLabel={'Officer Bean, ' + rank.look}>
-          <Animated.View style={{ transform: animate ? [{ rotate: tilt.interpolate({
-            inputRange: [0, .28, .65, 1], outputRange: ['0deg', '-5deg', '3deg', '0deg'],
-          }) }] : [] }}>
-            <HotlineBean width={size} level={level} motion={animate} debut={playing} onLand={landed} />
-          </Animated.View>
+          <HotlineBean width={size} level={selected} shake={shake} motion={animate} debut={playing} onLand={landed} />
           {animate && !playing && (
             <Pressable accessibilityRole="button" accessibilityLabel={'Nudge Officer Bean, ' + rank.look}
               onPress={nudge} style={{ position: 'absolute', bottom: '10%', alignSelf: 'center',
                 width: size * .35, height: size * .38 }} />
           )}
         </View>
+        {!connected && !playing && <View style={[row, { position: 'absolute', top: size * .30 - 22,
+          width: '100%', maxWidth: 268, justifyContent: 'space-between' }]} pointerEvents="box-none">
+          {[-1, 1].map(delta => <Button key={delta} accessibilityLabel={delta < 0 ? 'Preview previous rank' : 'Preview next rank'}
+            onPress={() => browse(delta)} style={[center, { width: 44 }]}>
+            <View style={{ transform: [{ rotate: delta < 0 ? '180deg' : '0deg' }] }}>
+              <Icon name="right" size={21} color={radio} />
+            </View>
+          </Button>)}
+        </View>}
         <VoiceLine key={String(playing)} color={radio} motion={animate} />
         {funny && <View style={[center, { minHeight: compact ? 62 : 78, width: '100%', maxWidth: 340, paddingHorizontal: 6 }]}>
           <Label weight="heavy" size={compact ? 16 : 19} style={{ textAlign: 'center' }} accessibilityLiveRegion="polite">
@@ -83,7 +94,9 @@ export function Hotline() {
           <Icon name="back" color={radio} size={18}/>
           <Label weight="heavy" color={radio}>Return to HQ</Label>
         </Button>
-        <Label size={12} color={colors.muted} style={{ textAlign: 'center' }}>Voice preview · Mic off</Label>
+        <Label size={12} color={colors.muted} accessibilityLiveRegion="polite" style={{ textAlign: 'center' }}>
+          {selected === level ? 'Voice preview' : rank.name + ' preview'} · Mic off
+        </Label>
       </View>
     </View>
   );
